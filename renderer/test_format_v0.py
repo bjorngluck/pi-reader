@@ -18,6 +18,7 @@ HOST = os.environ.get("HOST_TEST", os.path.join(HERE, "c", "host_test"))
 def ns(**kw):
     base = dict(font="dejavu", size=17, bdf_size=20, line_spacing=1.4,
                 margins="36,40,28,40", ragged=False, images="skip", portrait=False,
+                orientation="landscape",
                 polarity=bookfmt.POLARITY_BLACK_IS_1, mode="d", codec="packbits",
                 hs_window=8, hs_lookahead=4, output=None, input=None)
     base.update(kw)

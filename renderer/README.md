@@ -35,7 +35,7 @@ Font/AA comparison, first 3 pages in all modes:
 Modes: `a` TTF anti-aliased then hard threshold, `b` TTF anti-aliased then
 Floyd-Steinberg (comparison only, never used for book text), `c` Terminus
 bitmap font, `d` TTF rendered by FreeType in mono mode (hinted, no AA).
-Per page it writes `mode-X_pNNN.png` (mode "1", native 800x480),
+Per page it writes `mode-X_pNNN.png` (mode "1", native 800x480 after rotation),
 `mode-X_pNNN_2x.png` (nearest-neighbour 2x for viewing) and `mode-X_pNNN.bin`
 (raw packed page, exactly 48000 bytes, asserted).
 
@@ -49,7 +49,8 @@ Build a whole book file (format in `../docs/FORMAT.md`):
 Build defaults: mode `d`, DejaVu Serif 17 px, justified, margins 36/40/28/40
 (top/right/bottom/left), images Floyd-Steinberg dithered (`--images
 placeholder` draws a box with the alt text, `--images skip` drops them),
-`--portrait` lays out 480x800 and rotates into the native buffer.
+`--orientation portrait` (the default) lays out 480x800 and rotates into the
+native 800x480 buffer. `--orientation landscape` lays out 800x480 directly.
 
 Measurements and determinism check (writes `results/bench.json`, about 3 min):
 
@@ -110,7 +111,9 @@ mismatches.
 
 Determinism: two separate `render.py build` runs of the illustrated EPUB give
 identical files (sha256 PackBits `ab0f04e6...a5ad32891`, heatshrink
-`6b073161...892a8a5652`, full hashes in `results/bench.json`).
+`6b073161...892a8a5652`, full hashes in `results/bench.json`). Those runs were
+landscape. The CLI default is now portrait, so pass `--orientation landscape`
+to reproduce them.
 
 Flash takeaway: a full novel is 9.4 to 12 MB compressed, so it will not fit in
 the Pico 2 W's 4 MB flash next to firmware. Plan on a microSD card (the page

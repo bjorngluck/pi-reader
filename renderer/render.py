@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """PC-side pre-render prototype for the 7.5in 800x480 1-bit e-reader.
 
+Default layout is portrait 480x800, rotated 90 degrees into the native
+800x480 panel buffer. `--orientation landscape` lays out 800x480 directly.
+
 Subcommands:
   preview  render the first N pages in several modes to PNG + raw 1bpp buffers
   build    paginate a whole book into an EPBK v0 book file (see ../docs/FORMAT.md)
@@ -522,6 +525,20 @@ def page_to_raw(img1, polarity):
     return raw
 
 
+def is_portrait(args):
+    """True for a 480x800 layout that is rotated into the 800x480 buffer.
+
+    `--orientation` wins. Callers that still pass `portrait=True/False` and
+    no orientation keep the old flag (missing flag means landscape).
+    """
+    orient = getattr(args, "orientation", None)
+    if orient is not None:
+        if orient not in ("portrait", "landscape"):
+            raise SystemExit("orientation must be portrait or landscape")
+        return orient == "portrait"
+    return bool(getattr(args, "portrait", False))
+
+
 def to_native(img1, portrait):
     if portrait:
         return img1.transpose(Image.Transpose.ROTATE_90)
@@ -531,7 +548,7 @@ def to_native(img1, portrait):
 def make_layout(args, mode):
     fonts = FontSet(mode, ttf=args.font, size=args.size, line_spacing=args.line_spacing,
                     bdf_size=args.bdf_size)
-    pw, ph = (NATIVE_H, NATIVE_W) if args.portrait else (NATIVE_W, NATIVE_H)
+    pw, ph = (NATIVE_H, NATIVE_W) if is_portrait(args) else (NATIVE_W, NATIVE_H)
     margins = tuple(int(v) for v in args.margins.split(","))
     return Layout(fonts, pw, ph, margins=margins, justify=not args.ragged, images=args.images), fonts
 
@@ -547,7 +564,7 @@ def cmd_preview(args):
         if args.chapter:
             start = toc[args.chapter - 1][0]
         for i in range(start, min(start + args.pages, len(pages))):
-            img = to_native(lay.render(pages[i], i + 1, len(pages), mode), args.portrait)
+            img = to_native(lay.render(pages[i], i + 1, len(pages), mode), is_portrait(args))
             base = os.path.join(args.out, f"mode-{mode}_p{i + 1:03d}")
             img.save(base + ".png", optimize=False)
             img.resize((NATIVE_W * 2, NATIVE_H * 2), Image.Resampling.NEAREST).save(base + "_2x.png")
@@ -570,7 +587,7 @@ def build(args):
     raws, times = [], []
     for i, pg in enumerate(pages):
         t0 = time.perf_counter()
-        img = to_native(lay.render(pg, i + 1, len(pages), args.mode), args.portrait)
+        img = to_native(lay.render(pg, i + 1, len(pages), args.mode), is_portrait(args))
         raws.append((page_to_raw(img, args.polarity), pg["anchor"], pg["start_char"]))
         times.append(time.perf_counter() - t0)
     src_hash = hashlib.sha256(open(args.input, "rb").read()).hexdigest()
@@ -585,7 +602,7 @@ def build(args):
         "margins_trbl": args.margins,
         "justify": int(not args.ragged),
         "images": args.images,
-        "orientation": "portrait-rot90" if args.portrait else "landscape",
+        "orientation": "portrait" if is_portrait(args) else "landscape",
         "pillow": PIL.__version__,
         "freetype": features.version("freetype2"),
         "source_sha256": src_hash,
@@ -618,12 +635,13 @@ def add_common(p):
     p.add_argument("--margins", default="36,40,28,40", help="top,right,bottom,left px")
     p.add_argument("--ragged", action="store_true", help="ragged right instead of justified")
     p.add_argument("--images", default="dither", choices=["dither", "placeholder", "skip"])
-    p.add_argument("--portrait", action="store_true", help="lay out 480x800, rotate into native 800x480")
+    p.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait",
+                   help="portrait (default) lays out 480x800 and rotates into native 800x480; landscape lays out 800x480")
     p.add_argument("--polarity", type=int, default=bookfmt.POLARITY_BLACK_IS_1,
                    help="1 = bit set means black (controller native for 0x13), 0 = bit set means white")
 
 
-def main():
+def build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("preview")
@@ -644,7 +662,15 @@ def main():
     p.add_argument("--hs-window", type=int, default=8)
     p.add_argument("--hs-lookahead", type=int, default=4)
     p.set_defaults(func=cmd_build)
-    args = ap.parse_args()
+    return ap
+
+
+def parse_args(argv=None):
+    return build_parser().parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
     args.func(args)
 
 

@@ -1,0 +1,219 @@
+# Waveshare 7.5in V2 (800x480) on a Pico 2 W.
+#
+# Based on Pico_ePaper-7.5.py by the Waveshare team, MIT license:
+# https://github.com/waveshareteam/Pico_ePaper_Code/blob/main/python/Pico-ePaper-7.5.py
+# Init, full refresh, partial window refresh, and sleep follow that driver.
+# Grey-scale and the demo drawings are left out.
+#
+# Permission is granted, free of charge, to deal in this software without
+# restriction, subject to the MIT conditions in the Waveshare repository.
+# The software is provided as is, without warranty.
+#
+# Buffer convention: the Waveshare framebuffer is 1 = white. This driver's
+# display() and display_partial() keep that convention and invert on the way
+# to command 0x13, where the controller wants 1 = black.
+# EPBK pages are already 1 = black, so display_epbk() inverts relative to the
+# Waveshare buffer and writes those bytes to 0x13 unchanged.
+
+from machine import Pin, SPI
+import time
+
+CLK = 10
+DIN = 11
+CS = 9
+DC = 8
+RST = 12
+BUSY = 13
+
+WIDTH = 800
+HEIGHT = 480
+ROW_BYTES = WIDTH // 8
+BUF_BYTES = ROW_BYTES * HEIGHT
+
+
+class EPD:
+    def __init__(self):
+        self.width = WIDTH
+        self.height = HEIGHT
+        self.row_bytes = ROW_BYTES
+        self.buf_bytes = BUF_BYTES
+        self.partial_on = False
+        self.cs = Pin(CS, Pin.OUT, value=1)
+        self.dc = Pin(DC, Pin.OUT, value=0)
+        self.rst = Pin(RST, Pin.OUT, value=1)
+        self.busy = Pin(BUSY, Pin.IN, Pin.PULL_UP)
+        self.spi = SPI(1, baudrate=4000000, polarity=0, phase=0,
+                       sck=Pin(CLK), mosi=Pin(DIN))
+        self.init()
+
+    def send_command(self, command):
+        self.dc.value(0)
+        self.cs.value(0)
+        self.spi.write(bytearray((command,)))
+        self.cs.value(1)
+
+    def send_data(self, data):
+        self.dc.value(1)
+        self.cs.value(0)
+        self.spi.write(bytearray((data,)))
+        self.cs.value(1)
+
+    def send_bytes(self, buf):
+        self.dc.value(1)
+        self.cs.value(0)
+        self.spi.write(buf)
+        self.cs.value(1)
+
+    def reset(self):
+        self.rst.value(1)
+        time.sleep_ms(50)
+        self.rst.value(0)
+        time.sleep_ms(2)
+        self.rst.value(1)
+        time.sleep_ms(50)
+
+    def refresh(self):
+        """Send the refresh command. Return ms from that command until BUSY releases."""
+        t0 = time.ticks_ms()
+        self.send_command(0x12)
+        time.sleep_ms(100)
+        while self.busy.value() == 0:
+            self.send_command(0x71)
+            time.sleep_ms(1)
+        ms = time.ticks_diff(time.ticks_ms(), t0)
+        time.sleep_ms(20)
+        return ms
+
+    def init(self):
+        self.partial_on = False
+        self.reset()
+        self.send_command(0x06)
+        self.send_data(0x17)
+        self.send_data(0x17)
+        self.send_data(0x28)
+        self.send_data(0x17)
+
+        self.send_command(0x01)
+        self.send_data(0x07)
+        self.send_data(0x07)
+        self.send_data(0x28)
+        self.send_data(0x17)
+
+        self.send_command(0x04)
+        time.sleep_ms(100)
+        self._wait_ready()
+
+        self.send_command(0x00)
+        self.send_data(0x1F)
+
+        self.send_command(0x61)
+        self.send_data(0x03)
+        self.send_data(0x20)
+        self.send_data(0x01)
+        self.send_data(0xE0)
+
+        self.send_command(0x15)
+        self.send_data(0x00)
+
+        self.send_command(0x50)
+        self.send_data(0x10)
+        self.send_data(0x07)
+
+        self.send_command(0x60)
+        self.send_data(0x22)
+        return 0
+
+    def init_part(self):
+        """Partial mode. Only on panels sold after 2023-10-24."""
+        self.reset()
+        self.send_command(0x00)
+        self.send_data(0x1F)
+        self.send_command(0x04)
+        time.sleep_ms(100)
+        self._wait_ready()
+        self.send_command(0xE0)
+        self.send_data(0x02)
+        self.send_command(0xE5)
+        self.send_data(0x6E)
+        self.partial_on = True
+        return 0
+
+    def _wait_ready(self):
+        while self.busy.value() == 0:
+            self.send_command(0x71)
+            time.sleep_ms(20)
+        time.sleep_ms(20)
+
+    def _rows(self, image, invert):
+        row = self.row_bytes
+        for y in range(self.height):
+            part = image[y * row:(y + 1) * row]
+            if invert:
+                part = bytes(b ^ 0xFF for b in part)
+            self.send_bytes(part)
+
+    def display(self, image):
+        """Full refresh. image is 48000 bytes, 1 = white."""
+        if len(image) != self.buf_bytes:
+            raise ValueError("need %d bytes" % self.buf_bytes)
+        self.send_command(0x10)
+        self._rows(image, False)
+        self.send_command(0x13)
+        self._rows(image, True)
+        return self.refresh()
+
+    def display_epbk(self, image):
+        """Full refresh of an EPBK page, 1 = black. 0x13 gets the bytes as stored."""
+        if len(image) != self.buf_bytes:
+            raise ValueError("need %d bytes" % self.buf_bytes)
+        self.send_command(0x10)
+        self._rows(image, True)
+        self.send_command(0x13)
+        self._rows(image, False)
+        return self.refresh()
+
+    def display_partial(self, image, x, y, w, h):
+        """Partial window. image is the window only, row-major, 1 = white.
+
+        x and w are pixels and must be multiples of 8. The first call switches
+        the controller into partial mode (init_part).
+        """
+        if x % 8 or w % 8:
+            raise ValueError("x and w must be multiples of 8")
+        if x < 0 or y < 0 or x + w > self.width or y + h > self.height:
+            raise ValueError("window outside the panel")
+        wb = w // 8
+        if len(image) != wb * h:
+            raise ValueError("window buffer length")
+        if not self.partial_on:
+            self.init_part()
+        xend = x + w
+        yend = y + h
+        self.send_command(0x50)
+        self.send_data(0xA9)
+        self.send_data(0x07)
+        self.send_command(0x91)
+        self.send_command(0x90)
+        self.send_data(x // 256)
+        self.send_data(x % 256)
+        self.send_data((xend - 1) // 256)
+        self.send_data((xend - 1) % 256)
+        self.send_data(y // 256)
+        self.send_data(y % 256)
+        self.send_data((yend - 1) // 256)
+        self.send_data((yend - 1) % 256)
+        self.send_data(0x01)
+        self.send_command(0x13)
+        for row in range(h):
+            src = image[row * wb:(row + 1) * wb]
+            self.send_bytes(bytes(b ^ 0xFF for b in src))
+        return self.refresh()
+
+    def sleep(self):
+        self.send_command(0x50)
+        self.send_data(0xF7)
+        self.send_command(0x02)
+        self._wait_ready()
+        self.send_command(0x07)
+        self.send_data(0xA5)
+        self.partial_on = False

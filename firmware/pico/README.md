@@ -1,3 +1,5 @@
 # firmware/pico
 
-Placeholder. Pico 2 W driver and page streaming firmware (build steps 2 to 4). Not started.
+Bench scripts for the panel, SD, buttons, and gauge live in `bench/pico/`.
+Update and reed notes are in `docs/firmware-notes.md`.
+The on-device reader application is not started.

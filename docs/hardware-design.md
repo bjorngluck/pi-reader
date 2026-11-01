@@ -114,7 +114,7 @@ Pico 2 W pins (bench wiring v0, buttons and sensors are active low with internal
 | microSD on SPI0 | GP18 CLK, GP19 MOSI, GP16 MISO, GP17 CS, 3V3, GND |
 | MAX17048 gauge (I2C, 0x36) | GP4 SDA, GP5 SCL, 3V3, GND, INT optional to GP22 |
 | Buttons | prev GP14, next GP15, menu GP20, back GP21, other leg of each tact to GND |
-| Reed switch (MKA14103) | one lead to a free GPIO with internal pull-up, other lead to GND, wakes the Pico when the cover magnet moves away. GPIO to be assigned in firmware (GP22 is only the optional gauge INT) |
+| Reed switch (MKA14103) | one lead to GP7 with internal pull-up, other lead to GND, wakes the Pico when the cover magnet moves away. GP22 stays the optional gauge INT |
 
 Power chain: LiPo 2800 mAh (protected cell) to the MAX17048 plug A, gauge plug B through a short JST PH jumper to the Amigo Pro BAT socket, Amigo DEVICE output to the Pico supply. The gauge sits in line and measures the cell. The older bench drawing `wiring.png` still shows a TP4056 and a Schottky diode, the Amigo Pro replaces them (see decision 8).
 
@@ -143,7 +143,7 @@ See `print-guide.md`.
 6. Reed wire routing through the 1 x 4 lead channels and out to the Pico.
 7. Magnet pull test: 4 + 4 bars 19 x 4.5 x 1.65, check polarity, hold and the reed trigger distance.
 8. Cap dish print test (bridging over the dish, see 4.2) and the tongue clearance coupon (0.2 per side may need 0.25 on this printer).
-9. Pico firmware update path: the Pico sits in the cavity with no USB, so updates must be flashed before closing or over Wi-Fi.
+9. Pico firmware update path: see `firmware-notes.md`. The core is flashed over USB with the case open, or through the SWD header. Application updates land in `/next` (sync) or `/update` (SD card) and roll back if the boot check fails.
 10. The back screw counterbores (d 4.2 x 1.4, `bed_cbore = true`, from v0.1) open onto the bed face. The step at z=1.4 is a short bridge (0.9 mm per side). Check it on the back corner coupon, else set `bed_cbore = false`.
 
 ## 11. Battery safety
