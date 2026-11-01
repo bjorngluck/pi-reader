@@ -25,6 +25,7 @@
 
 ## Input
 - 4 buttons, all wake the Pico: prev (GP14), next (GP15), menu (GP20), back (GP21). Internal pull-ups, to GND.
+- Cover reed on GP7, to GND, internal pull-up. A change wakes the Pico.
 - In menus: prev/next move, menu selects, back goes back. Hold back + menu: sync now.
 - Wake opens the last profile and book.
 - Menu: continue, library (sort by recent, title, author), switch profile, font size, sync now (v2).
