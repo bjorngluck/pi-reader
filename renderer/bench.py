@@ -22,7 +22,7 @@ PY = sys.executable
 
 def ns(**kw):
     base = dict(font="dejavu", size=17, bdf_size=20, line_spacing=1.4, margins="36,40,28,40",
-                ragged=False, images="dither", portrait=False,
+                ragged=False, images="dither", portrait=False, orientation="landscape",
                 polarity=bookfmt.POLARITY_BLACK_IS_1, mode="d", codec="packbits",
                 hs_window=8, hs_lookahead=4, output=None)
     base.update(kw)
@@ -104,7 +104,8 @@ def determinism(path, outdir):
         for k in range(2):
             o = os.path.join(outdir, f"det_{codec}_{k}.epbk")
             subprocess.run([PY, os.path.join(HERE, "render.py"), "build", path, "-o", o,
-                            "--codec", codec], check=True, capture_output=True)
+                            "--codec", codec, "--orientation", "landscape"],
+                           check=True, capture_output=True)
             hashes.append(sha(o))
         out[codec] = {"run1": hashes[0], "run2": hashes[1], "identical": hashes[0] == hashes[1]}
     return out

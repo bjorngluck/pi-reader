@@ -9,6 +9,11 @@ the panel. All integers are little-endian. Offsets are absolute file offsets.
 * 800 x 480 pixels, 1 bit per pixel, row-major, top row first.
 * 100 bytes per row, MSB first (bit 7 of byte 0 is pixel x=0).
 * Exactly 48000 bytes per page.
+* The stored page is always this 800 x 480 panel buffer (100 bytes per row).
+  The renderer default is portrait: text is laid out on a 480 x 800 page and
+  rotated 90 degrees into this buffer. `--orientation landscape` lays the text
+  out at 800 x 480 with no rotation. Render params record `orientation` as
+  `portrait` or `landscape`.
 * Polarity is stored in the header. Default and recommended: `polarity = 1`,
   a set bit means BLACK.
 
@@ -66,8 +71,8 @@ buffer (inverts it). Do not pass a buffer you want to reuse.
 | 0   | char[4]  | magic              | `EPBK` |
 | 4   | u16      | version            | 0 |
 | 6   | u16      | header_size        | 72 |
-| 8   | u16      | width              | 800 |
-| 10  | u16      | height             | 480 |
+| 8   | u16      | width              | 800, the stored panel buffer |
+| 10  | u16      | height             | 480, the stored panel buffer |
 | 12  | u8       | bpp                | 1 |
 | 13  | u8       | polarity           | 1 = set bit is black (default), 0 = set bit is white |
 | 14  | u8       | codec              | book default: 0 raw, 1 PackBits, 2 heatshrink (each page carries its own) |
