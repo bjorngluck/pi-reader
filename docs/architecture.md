@@ -1,0 +1,49 @@
+# Pi Reader architecture
+
+## Platform
+- Reader: Raspberry Pi Pico 2 W, runs directly off a 1S LiPo (TP4056 charger, no boost).
+- Bench only: Pi Zero 2 W for HAT tests.
+- Why: deep sleep between pages. Zero 2 W gets about 12 to 16 h on 10.4 Wh; Pico lasts weeks to months (about 3 weeks at 5 mA average, about 4 months at 1 mA).
+- Cost: pages are pre-rendered on a PC or gateway. The Pico does no layout.
+
+## Display
+- Waveshare 7.5in V2, 800x480, 1-bit. Full refresh about 5 s, partial about 0.3 s.
+- Partial refresh needs a panel sold after 2023-10-24. Bench gate 1 confirms it.
+- Panel deep sleeps between turns (RAM is lost), so on wake: re-send old frame, send new frame, partial refresh.
+- Periodic full refresh clears ghosting. Interval set from bench results.
+
+## Book pipeline
+- DRM-free EPUB (txt for tests) to pages on the PC. Deterministic re-render.
+- Format: see FORMAT.md. Header (magic, version, book-id hash, page count, render params, renderer version), page table, independently RLE-compressed pages, rows streamed to SPI (about 1 KB RAM).
+- Page table stores each page's start character offset.
+- Each book is rendered at 3 sizes, one file per size: `title.s17.epbk`. About 12 MB per size, about 36 MB per book. A 16 GB card holds about 400 books.
+
+## Storage (FAT32 microSD)
+- `/books/` each book once, all sizes, shared by all profiles.
+- `/profiles/<name>.json` per person: for each book-id, character offset, size, last-read time.
+- Position is a character offset, so a size change lands on the same sentence.
+
+## Input
+- 4 buttons, all wake the Pico: prev (GP14), next (GP15), menu (GP20), back (GP21). Internal pull-ups, to GND.
+- In menus: prev/next move, menu selects, back goes back. Hold back + menu: sync now.
+- Wake opens the last profile and book.
+- Menu: continue, library (sort by recent, title, author), switch profile, font size, sync now (v2).
+
+## Sync (v2, after bench Wi-Fi timing)
+- Wi-Fi is off by default.
+- Triggers: "sync now" in the menu, plus an optional daily timer wake (for example 03:00) that syncs and sleeps again.
+- Gateway: the PC renderer as a small service on a Pi on the home LAN. Holds the master copy of books and profiles.
+- Down: list of books, download queued books at the profile's size only (about 12 MB).
+- Two-way profiles: merge per book per profile, newest last-read time wins. The Pico sets its clock from the gateway on every sync.
+- Multiple readers: each reader has a device id. Profiles roam, so anyone can continue on any reader.
+- Battery: MAX17048 gauge on I2C (GP4 SDA, GP5 SCL, addr 0x36). Each sync uploads device id, charge %, voltage; gateway alerts below about 20%. Footer shows battery %.
+- Power estimate (unmeasured): state-only sync under 1 mAh per day; a new book about 1 to 2 mAh.
+
+## Build order
+1. Zero 2 W bench: confirm partial refresh, time partial vs full, ghosting cycle.
+2. Pico 2 W + panel on spi1, one page from flash.
+3. SD on spi0, stream a page from a real book file, time decode plus SPI.
+4. Buttons, deep sleep and wake, old-frame re-send then partial.
+5. Battery: TP4056, battery sense on VSYS/3.
+6. Library, profiles, font sizes (v1).
+7. Wi-Fi timing, then gateway and sync (v2).
