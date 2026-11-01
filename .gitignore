@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+renderer/input/
+renderer/out/
+renderer/results/
+renderer/fonts/pil-cache/
+renderer/c/host_test
+*.epbk
+*.csv
