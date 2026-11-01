@@ -14,7 +14,7 @@ DIY e-ink book reader. Pages are pre-rendered on a PC, the device only decodes a
 - `renderer/` PC renderer and book file tools (EPUB or text to EPBK pages)
 - `bench/` Pi Zero 2 W refresh and current test scripts
 - `firmware/pico/` Pico 2 W firmware
-- `hardware/`, `case/`, `docs/`
+- `hardware/`, `case/`, `docs/` (v0.3 case and hardware writeup: [`docs/hardware-design.md`](docs/hardware-design.md), [`docs/decisions.md`](docs/decisions.md), [`docs/print-guide.md`](docs/print-guide.md), [`docs/bom.md`](docs/bom.md))
 
 ## Build order
 
