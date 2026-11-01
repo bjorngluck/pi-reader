@@ -1,0 +1,28 @@
+# pi-reader
+
+DIY e-ink book reader. Pages are pre-rendered on a PC, the device only decodes and shows them.
+
+## Hardware
+
+- Waveshare 7.5in e-Paper HAT (V2), 800x480, black and white, SPI
+- Raspberry Pi Zero 2 W for the bench tests, Pico 2 W as the target brain
+- SD card on its own SPI bus for book files
+- 1S LiPo, TP4056 charger, MAX17048 fuel gauge
+
+## Layout
+
+- `renderer/` PC renderer and book file tools (EPUB or text to EPBK pages)
+- `bench/` Pi Zero 2 W refresh and current test scripts
+- `firmware/pico/` Pico 2 W firmware
+- `hardware/`, `case/`, `docs/`
+
+## Build order
+
+Each step is proven before the next.
+
+1. Zero 2 W bench: partial refresh check on the panel (`bench/`)
+2. Pico 2 W with the panel on spi1, one hardcoded page
+3. SD on spi0, stream a page from a book file, time decode plus SPI
+4. Buttons, deep sleep and wake
+5. TP4056 and MAX17048 battery gauge
+6. Wifi sync last
