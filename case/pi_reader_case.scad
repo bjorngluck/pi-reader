@@ -1,0 +1,867 @@
+// Pi Reader DIY e-ink reader case, v0.3 (parametric)
+// Portrait grip, spine on the RIGHT edge, M2 heat-set inserts, front/back split.
+//
+// Axes: X = width (0 left .. 146 right/spine), Y = height (0 bottom .. 181 top),
+//       Z = thickness (0 = outside face of the back, +Z toward the viewer).
+// All dimensions in mm.
+//
+// Render one part:   openscad -D 'part="back"' -o back.stl pi_reader_case.scad
+// v0.3:  tongue and groove joint (back tongue 0.8 wide x 1.0 tall into a 1.2 x 1.2 groove in the front, 0.2 per side) replaces the v0.2 lap joint.
+//        The front wall grows inward by 0.8 (45 degree ramp, prints without support) so each side of the groove keeps 0.8 of wall.
+//        The joint is broken over the SD slot, the Pico pocket, and the Amigo, USB-C and lead corridor along the top edge (joint_breaks).
+//        Cap faces carry a 0.3 deep spherical dish with the white symbols standing flush with the rim (cap tops stay at 14.0).
+// v0.2g: separate caps are the default again (btn_style = "caps"); the one-piece strip stays as btn_style = "strip".
+//        Caps redesigned for face-down printing without supports: 45 degree cone from the stem out to a 0.8 wide flange (no flat overhang).
+//        The front gets a matching conical funnel on its INSIDE face around each cap hole (0.2 clearance), which is also the cap's up-stop.
+// v0.2f: ONE-PIECE BUTTON STRIP (TPU 95A, black body + white inlays, same symbols as v0.2e) replaces the 4 loose caps (caps stay as non-default parts, btn_style = "caps").
+//        Each cap hangs from a 45 degree conical web sheet (0.6 normal thickness) that runs out to the plate edge, so printed face down it needs no support.
+//        Relief slits between the caps stop one press from moving its neighbours. A U-shaped lip on the inside of the front locates the strip (the bezel ring is the 4th side).
+//        extra parts: btnstrip | print_btnstrip_black | print_btnstrip_white | coupon_btnstrip | print_coupon_btnstrip_black/white
+// v0.2e: two-colour button caps: white symbol inlay 0.4 deep (2 layers of 0.2) flush in the cap face, black body, caps print FACE DOWN
+//        symbols as seen from the front, reader in portrait, spine on the right: prev '<', next '>', menu 3 bars, home house (cap order bottom to top)
+//        extra parts: print_caps_black | print_caps_white | caps_preview
+// v0.2d: black TPU screen_pad (0.5 thick, 4 wide frame + 1.2 line grid on 8 pitch) fills the foam gap; reed switch pocket (MKA14103) replaces the hall pocket
+//        screen_pad prints flat in black TPU with a 0.4 nozzle: 2 layers of 0.25 or 3 layers of 0.17 (0.5 total)
+// v0.2c: 19x4.5x1.65 bar magnets (pocket 19.4x4.9x1.85, long axis along Y), 2 in the bezel lugs on the left, 2 under the spine
+// v0.2b: viewing window cut through the clear front (bezel window + 0.5 per side, 0.4 chamfer outside)
+// v0.2: separate black bezel (drops into an inside recess of the clear front) and black screen backer
+// v0.1: 4 buttons, 8x2 magnets, SD on the left edge, PWR pin hole in the back floor, inline MAX17048
+// part = assembly | interior | exploded | back | front | bezel | backer | screen_pad | spine_plate | battery_insert | caps
+//        | print_back | print_front | print_bezel | print_backer | print_screen_pad | print_spine_plate | print_battery_insert | print_caps
+//        | coupon_corner | coupon_button_front | coupon_button_plate | print_coupon_*
+
+part = "assembly";
+echo_tables = true;
+btn_style = "caps";        // "caps" = 4 separate caps (default), "strip" = one-piece TPU button strip
+$fn = 40;
+
+// ============================ 1. PRINT RULES ============================
+nozzle        = 0.4;
+layer         = 0.2;
+fit           = 0.2;    // general fit clearance per side
+wall_t        = 2.0;    // shell wall (5 x 0.4)
+pocket_wall   = 1.2;    // component pocket walls (3 x 0.4)
+back_floor    = 1.2;    // back floor (6 layers)
+front_plate   = 1.2;    // front bezel plate / glass ledge
+insert_od     = 3.5;    // M2 heat-set insert
+insert_len    = 4.0;
+insert_hole_d = 3.2;
+insert_hole_depth = 6.5;
+screw_clear_d = 2.4;    // M2 screw clearance
+screw_cbore_d = 4.2;
+screw_cbore_depth = 1.4;
+// The back prints outside-face-down. A screw counterbore on that face is a recess on
+// the bed face. Set false to keep the face flat (screw heads then stand 1.3 proud).
+bed_cbore     = true;
+boss_d        = insert_hole_d + 2 * 1.6;
+
+// ============================ 2. OVERALL SIZE ============================
+case_w   = 146;
+case_h   = 181;
+corner_r = 6;
+spine_w  = 25;
+spine_x0 = case_w - spine_w;    // 121
+t_main   = 13.0;                // thickness over the screen
+t_spine  = 14.0;                // thickness at the spine grip
+spine_plate_t = t_spine - t_main;   // 1.0, separate flat plate (see report)
+spine_chamfer = 0.6;
+z_split  = 4.0;                 // split plane between back and front
+// tongue and groove joint (back tongue into a groove in the front half, both on the split plane)
+tongue_t = 0.8;                         // tongue width (2 perimeters)
+tongue_h = 1.0;                         // tongue height (5 layers)
+groove_w = tongue_t + 2 * fit;          // 1.2
+groove_d = tongue_h + fit;              // 1.2, 0.2 of air above the tongue
+joint_side = 0.8;                       // minimum wall each side of the groove (2 perimeters)
+joint_out = joint_side;                 // groove outer edge, inset from the outside face
+joint_wall = joint_out + groove_w + joint_side;   // 2.8, front wall thickness along the joint
+joint_ramp_dz = 0.1;                    // ledge ramp slice height (45 degrees: ramp height = ledge width)
+
+// ============================ 3. Z LEVELS ============================
+z_plate_in   = t_main - front_plate;    // 11.8 underside of the front plate
+glass_pocket_d = 1.6;
+z_glass_back = z_plate_in - glass_pocket_d;   // 10.2 top of the usable cavity
+cavity_h     = z_glass_back - back_floor;     // 9.0 clear behind the glass pocket
+
+// ============================ 3b. MAGNET AND GLASS-RING BASICS (used by the glass position) ============================
+mag_l = 19;  mag_w = 4.5;  mag_t = 1.65;                         // bar magnet 19 x 4.5 x 1.65, long axis along Y (the edge)
+mag_pocket_l = 19.4;  mag_pocket_w = 4.9;  mag_pocket_t = 1.85;  // pocket open from the inside, 0.2 per side + 0.2 depth
+mag_left_x = 6.9;                                        // left magnet column (lugs on the bezel)
+rim_w = 2.0;                                             // frame ring around the glass pocket
+
+// ============================ 4. E-INK GLASS ============================
+glass_w = 111.3;  glass_h = 170.8;  glass_t = 1.45;     // portrait: 111.3 wide, 170.8 tall
+glass_pocket_w = 111.6;  glass_pocket_h = 171.0;
+glass_x0 = 12.8;                                         // kept from v0.1 so nothing behind the glass moves
+glass_y0 = (case_h - glass_pocket_h) / 2;               // 5.0
+active_w = 97.92;  active_h = 163.2;
+// Borders in portrait. The ribbon is on the glass long edge, so it faces the spine (right).
+b_left = 3.0;  b_right_ribbon = 10.4;  b_topbot = 3.8;
+win_pad = 0.25;
+win_cut_extra = 0.5;      // front window is cut this much bigger per side than the bezel window, so the black bezel edge is the visible frame
+win_chamfer = 0.4;        // 45 degree chamfer on the outside edge of the front window (2 layers)
+glass_ox = (glass_pocket_w - glass_w) / 2;
+glass_oy = (glass_pocket_h - glass_h) / 2;
+win_x0 = glass_x0 + glass_ox + b_left - win_pad;
+win_y0 = glass_y0 + glass_oy + b_topbot - win_pad;
+win_w  = active_w + 2 * win_pad;                         // 98.42
+win_h  = active_h + 2 * win_pad;                         // 163.7
+glass_pocket_x1 = glass_x0 + glass_pocket_w;             // 120.6
+glass_pocket_y1 = glass_y0 + glass_pocket_h;             // 176.0
+glass_z0 = z_plate_in - glass_t;                         // glass pressed against the bezel / clear plate underside
+
+// ---- bezel (black, separate, drops into a recess on the INSIDE of the clear front) and backer ----
+bez_t = 0.6;                         // bezel body = recess depth, 3 layers; clear skin left outside = front_plate - bez_t
+bez_skin = front_plate - bez_t;      // 0.6
+foam_t = 0.5;                        // foam tape allowance between glass and backer
+backer_t = 1.2;                      // 6 layers
+z_backer_top = glass_z0 - foam_t;    // 9.85
+z_backer_bot = z_backer_top - backer_t;   // 8.65, everything behind it must stay below this
+backer_inset = 0.1;                  // backer is 0.1 smaller than the glass per side
+bk_notch_w = 21;  bk_notch_d = 3;    // ribbon relief in the backer edge, set back from the glass edge
+
+// ribbon (exits the long edge facing the spine)
+ribbon_w = 15;  ribbon_len = 24;  ribbon_t = 0.3;
+ribbon_from_top = 78.7;                                  // glass corner to ribbon edge, portrait top
+bend_r  = 3.0;                                           // inner bend radius, minimum
+ribbon_slot_w = ribbon_w + 2;
+ribbon_cy = glass_y0 + glass_oy + glass_h - (ribbon_from_top + ribbon_w / 2);
+ribbon_z  = glass_z0 + glass_t / 2;                      // exit height at the glass edge
+bend_rc   = bend_r + ribbon_t / 2;
+
+// ============================ 5. WAVESHARE DRIVER HAT ============================
+hat_l = 65;  hat_w = 30.5;  hat_stack = 5.65;  hat_pocket_depth = 6.2;
+hat_hole_d = 3;  hat_hole_end = 2.6;  hat_hole_side = 2.3;
+hat_pin_d = 2.6;  hat_pin_h = 1.2;
+hat_conn_from_end = 32.5;                // ASSUMPTION: FPC connector centred on the long edge
+hat_x1 = glass_pocket_x1 - (ribbon_len - PI * bend_rc);  // connector edge, ribbon return lands here
+hat_x0 = hat_x1 - hat_w;
+hat_y0 = ribbon_cy - hat_conn_from_end;
+
+// ============================ 6. BATTERY ============================
+cell_l = 80.41;  cell_w = 56.23;  cell_t = 5.05;         // PCM and leads on a short edge
+ins_in_l = 82;  ins_in_w = 58;  ins_in_h = 6.5;          // insert inside size (L along Y)
+ins_wall = 1.2;  ins_floor = 0.8;
+ins_x0 = 10.4;
+ins_w = ins_in_w + 2 * ins_wall;                         // 60.4
+ins_l = ins_in_l + 2 * ins_wall;                         // 84.4
+ins_y1 = 176.4;  ins_y0 = ins_y1 - ins_l;
+ins_h = ins_floor + ins_in_h;                            // 7.3
+lead_slot_w = 14;  lead_slot_from_left = 50;             // ASSUMPTION: PCM lead position
+lead_x = ins_x0 + ins_wall + lead_slot_from_left;
+lead_len = 90;
+pull_slot_w = 20;  pull_slot_l = 3;
+ins_loc_len = 8;  ins_loc_h = 2.0;
+
+// ============================ 7. LIPO AMIGO PRO ============================
+amg_w = 23;  amg_l = 35;  amg_pcb = 1.25;  amg_h = 6.9;
+amg_hole_d = 2.2;  amg_hole_in = 2.5;  amg_pin_d = 1.9;  amg_pin_h = amg_pcb + 0.4;   // locating pin above each post
+amg_usb_protrude = 1.0;  usb_gap = 0.2;
+amg_pocket_depth = 7.3;                                  // pocket tops stay <= 8.5, under the backer (8.65)
+amg_x0 = 117.6;                                          // shifted left to clear the rounded corner
+amg_y1 = case_h - wall_t - usb_gap - amg_usb_protrude;   // 177.8
+amg_y0 = amg_y1 - amg_l;
+amg_usb_x = 11.5;                                        // ASSUMPTION: USB-C centred on the edge
+amg_bat_x = 9.4;  amg_dev_x = 18.4;
+amg_pwr_x = 20.0;  amg_pwr_y = 22.0;                     // PWR button from board bottom-left (ASSUMED, between the JST end and the USB-C end)
+usb_cut_w = 9.5;  usb_cut_h = 3.6;
+// The Amigo is mounted COMPONENT SIDE DOWN so a pin through the back floor reaches the PWR button.
+// PCB sits on 4.5 mm posts at its three mounting holes, JST plugs rest on the floor.
+amg_pcb_z0 = back_floor + amg_h - amg_pcb;               // 6.85, underside of the PCB
+usb_z = amg_pcb_z0 - 1.6;                                // USB-C receptacle centre, hangs below the PCB (ASSUMED 3.2 high)
+amg_post_d = 4.5;
+usb_relief_w = 14;  usb_relief_h = 6;  relief_depth = 0.8;
+// PWR pin hole: plain through-hole in the back floor (the bed face stays flat, no recess), guide boss on the inner side
+pwr_hole_d = 2.2;  pwr_boss_d = 5.0;  pwr_boss_top = 4.2;  pwr_btn_h = 1.6;
+
+// ============================ 8. MAX17048 (inline: cell -> gauge -> Amigo BAT) ============================
+// Board 20.26 x 25.53 x 7.18. Both PH plugs sit on the SAME short edge (22.19 long with the plugs),
+// so mx_w runs along the plug axis (X here) and the plugs point at the Amigo.
+mx_w = 20.26;  mx_l = 25.53;  mx_h = 7.18;
+mx_plug_over = 22.19 - 20.26;                              // 1.93, plugs stick out past the short edge
+mx_plug_w = 6;  mx_plug_dy = 4;                            // each plug 6 wide, centred +-4 from the board centre line (ASSUMED)
+mx_clear_min = 10;                                         // clear space wanted past the plugs for the lead bend
+mx_x1 = 103.0;  mx_x0 = mx_x1 - mx_w;                      // board +X edge is the plug edge
+mx_y0 = 148.4;
+mx_cy = mx_y0 + mx_l / 2;
+mx_in_x0 = mx_x0 - fit;  mx_in_x1 = mx_x1 + mx_plug_over + fit;   // pocket mouth, right wall left open
+mx_in_y0 = mx_y0 - fit;  mx_in_l = mx_l + 2 * fit;
+mx_pocket_depth = 7.3;
+mx_plugA_y = mx_cy + mx_plug_dy;                           // cell lead
+mx_plugB_y = mx_cy - mx_plug_dy;                           // jumper to the Amigo BAT socket
+
+// ============================ 9. PICO 2 W ============================
+pico_w = 21;  pico_l = 51;  pico_pcb = 1.0;  pico_h = 4.0;
+pico_usb_over = 1.8;
+pico_hole_d = 2.1;  pico_hole_pitch_x = 11.4;  pico_hole_pitch_y = 47;  pico_hole_edge = 2.0;
+pico_pin_d = 1.8;  pico_pin_h = 1.2;
+pico_pocket_depth = 5.0;
+pico_in_w = pico_w + 2 * fit;
+pico_in_x0 = 36;                                          // moved off the spine into the main cavity, bottom edge
+pico_in_y0 = wall_t;
+pico_x0 = pico_in_x0 + fit;
+pico_y0 = pico_in_y0 + fit + pico_usb_over;              // micro USB faces the bottom edge
+
+// ============================ 10. D1 MINI microSD SHIELD (left long edge, lower third) ============================
+// Rotated: shield X extent = sd_l (26.2), Y extent = sd_w (27.9), card exits toward -X through the left wall.
+sd_w = 27.9;  sd_l = 26.2;  sd_h = 3.5;  sd_card_out = 2.5;
+sd_pocket_depth = 4.0;
+sd_cy = 38;                                              // slot centre along Y, lower third of the edge
+sd_x0 = wall_t + 0.4 + sd_card_out;                      // 4.9, card tip 0.4 from the wall
+sd_y0 = sd_cy - sd_w / 2;
+sd_card_y = sd_cy;                                       // ASSUMPTION: socket centred on the shield edge
+sd_slot_w = 12;  sd_slot_h = 1.6;  sd_finger = 1.5;
+sd_slot_z = back_floor + 1.6 + 0.8;                      // card mid-height above the shield PCB
+
+// ============================ 11. BUTTONS ============================
+btn_x = spine_x0 + spine_w / 2;                          // 133.5
+btn_pitch = 16;                                          // 4 buttons, evenly spaced
+btn_yc = case_h / 2;                                     // centred on the long edge (90.5)
+btn_y = [for (i = [0 : 3]) btn_yc + (i - 1.5) * btn_pitch];   // 66.5 82.5 98.5 114.5: prev, next, menu, home/back
+tact = 6;  tact_body_h = 3.4;  tact_plunger = 1.6;       // 5.0 total
+cap_w = 10;  cap_h = 12;  cap_r = 2;
+cap_clear = 0.3;  cap_pretravel = 0.3;
+cap_flange_extra = 0.8;  cap_flange_t = 0.8;   // flange 0.8 wide past the stem, 0.8 thick, then a 45 degree cone (height = width) up to the stem
+cap_fun_gap = 0.2;                                // clearance between the cap cone and the funnel in the front (horizontal and vertical at 45 degrees)
+cap_protrude = 0.0;       // raise above the spine face (adds to the 14 mm)
+pillar_w = 8;  pillar_seat = 1.0;
+z_flange_top = z_plate_in;
+z_plunger_top = z_flange_top - cap_flange_t - cap_pretravel;
+cap_z0 = z_plunger_top + cap_pretravel - cap_fun_gap;   // 10.8, modelled cap underside; at rest the cone touches the funnel 0.2 higher, so real pre-travel is 0.3
+z_tact_bottom = z_plunger_top - (tact_body_h + tact_plunger);
+z_pillar_top  = z_tact_bottom + pillar_seat;
+
+// ============================ 12. SCREWS, MAGNETS, HALL ============================
+// M2 heat-set inserts sit in the FRONT bosses; screws enter from the back.
+boss_pts = [[4.8, 14], [4.8, 90], [4.8, 167], [btn_x, 52], [btn_x, 131.7]];
+// 19 x 4.5 x 1.65 bars, pocket 19.4 x 4.9 x 1.85 open from the inside, hidden under the black front (bezel border / spine).
+mag_pad_m = 1.2;         // wall around each bar pocket (lug / pad)
+mag_pad_l = mag_pocket_l + 2 * mag_pad_m;  mag_pad_w = mag_pocket_w + 2 * mag_pad_m;
+mag_skin_left = 1.4;     // left border: front plate only
+mag_skin_spine = 1.6;    // spine: 0.6 front plate + 1.0 spine plate
+mag_pts = [[mag_left_x, 72, t_main - mag_skin_left], [mag_left_x, 140, t_main - mag_skin_left],
+           [btn_x, 12.3, t_spine - mag_skin_spine], [btn_x, 32.7, t_spine - mag_skin_spine]];   // x, y, pocket top z
+// Reed switch pocket (MKA14103, normally open): glass 2.0 dia x 14, axial leads. Pocket under the upper-left bar, long axis along Y.
+reed_pt = [mag_left_x, 140];                      // pocket centre, same x/y as the upper-left bar
+reed_pocket_l = 16.5;  reed_pocket_w = 2.6;  reed_pocket_d = 2.4;
+reed_chan_w = 1;  reed_chan_l = 4;                // lead channels at both ends
+reed_glass_d = 2.0;  reed_glass_l = 14;
+reed_mag_gap = 0.3;                               // post top to the bezel lug underside (bar pocket bottom)
+reed_post_top = mag_pts[1][2] - mag_pocket_t - reed_mag_gap;   // 9.45
+reed_post_w = 6.4;  reed_post_l = reed_pocket_l + 2 * reed_chan_l + 2 * 1.2;
+function left_mags() = [for (p = mag_pts) if (p[0] < spine_x0) p];     // carried by the bezel lugs
+function spine_mags() = [for (p = mag_pts) if (p[0] >= spine_x0) p];   // pads in the clear front, hidden by the black spine plate
+bez_x1 = glass_pocket_x1 + rim_w + fit;   // bezel right edge, just past the ring (runs under the black spine plate)
+
+// Joint breaks (x0 y0 x1 y1): no groove and no tongue here, the walls meet flat on the split plane.
+// left: microSD slot and shield pocket, bottom: Pico pocket, top: lead corridor, Amigo pocket and USB-C slot.
+joint_end_gap = 0.4;                    // the tongue stops this far before the groove ends
+joint_breaks = [
+    [-1, sd_y0 - fit - pocket_wall - 2, 12, sd_y0 + sd_w + fit + pocket_wall + 2],
+    [pico_in_x0 - pocket_wall - 2, -1, pico_in_x0 + pico_in_w + pocket_wall + 2, 12],
+    [lead_x - 3, case_h - 12, case_w + 1, case_h + 1]
+];
+
+// coil bay (spare battery lead)
+coil_c = [90, 133];  coil_r_in = 6;  coil_wall = 1.2;  coil_h = 5.0;  coil_gate = 8;
+
+// ============================ HELPERS ============================
+module rr2d(w, h, r) { hull() for (x = [r, w - r], y = [r, h - r]) translate([x, y]) circle(r = r); }
+module outline2d(inset = 0) { offset(r = -inset) rr2d(case_w, case_h, corner_r); }
+module stadium2d(w, h) { hull() { translate([-(w - h) / 2, 0]) circle(d = h); translate([(w - h) / 2, 0]) circle(d = h); } }
+module box(x0, y0, z0, w, l, h) { translate([x0, y0, z0]) cube([w, l, h]); }
+module pocket2d() { translate([glass_x0, glass_y0]) square([glass_pocket_w, glass_pocket_h]); }
+// prism along Y: stadium in XZ, from y0 going toward -Y by len
+module xcut(y, z, w, h, x0, len) { translate([x0, y, z]) rotate([90, 0, 90]) linear_extrude(len) stadium2d(w, h); }
+module ycut(x, z, w, h, y0, len) { translate([x, y0, z]) rotate([90, 0, 0]) linear_extrude(len) stadium2d(w, h); }
+module joint_band2d(i0, i1) { difference() { outline2d(i0); outline2d(i1); } }
+module joint_ok2d(grow = 0) { difference() { translate([-5, -5]) square([case_w + 10, case_h + 10]); for (b = joint_breaks) translate([b[0] - grow, b[1] - grow]) square([b[2] - b[0] + 2 * grow, b[3] - b[1] + 2 * grow]); } }
+// back tongue: stands on the back wall rim, centred in the 2.0 wall (inset 1.0 .. 1.8)
+module joint_tongue() { intersection() { translate([0, 0, z_split - 0.01]) linear_extrude(tongue_h + 0.01) joint_band2d(joint_out + fit, joint_out + fit + tongue_t); translate([0, 0, 0]) linear_extrude(20) joint_ok2d(joint_end_gap); } }
+// front groove (inset 0.8 .. 2.0), opens toward the back, never on the bed face
+module joint_groove() { intersection() { translate([0, 0, z_split - 0.01]) linear_extrude(groove_d + 0.01) joint_band2d(joint_out, joint_out + groove_w); linear_extrude(20) joint_ok2d(0); } }
+// inward ledge on the front wall behind the groove: full width over the groove depth, then a 45 degree ramp (no overhang when the front prints face down)
+module joint_ledge() {
+    w = joint_wall - wall_t;
+    intersection() {
+        union() {
+            translate([0, 0, z_split]) linear_extrude(groove_d) joint_band2d(wall_t, joint_wall);
+            for (k = [0 : round(w / joint_ramp_dz) - 1]) translate([0, 0, z_split + groove_d + k * joint_ramp_dz]) linear_extrude(joint_ramp_dz) joint_band2d(wall_t, joint_wall - k * joint_ramp_dz);
+        }
+        linear_extrude(20) joint_ok2d(-joint_end_gap);   // the ledge runs 0.4 into the break so no solid touches only along an edge
+    }
+}
+module clip_to_case() { intersection() { children(); linear_extrude(40) outline2d(wall_t); } }   // pockets stop at the wall inner face so they never enter the front half wall
+
+// open-top pocket walls: inner box x0,y0,w,l ; wall; height from floor
+module pocket_walls(x0, y0, w, l, depth, wall = pocket_wall) {
+    clip_to_case() difference() {
+        translate([x0 - wall, y0 - wall, back_floor - 0.4]) cube([w + 2 * wall, l + 2 * wall, depth + 0.4]);
+        translate([x0, y0, back_floor - 1]) cube([w, l, depth + 2]);
+    }
+}
+
+// ============================ WALL CUTS (both halves) ============================
+module wall_cuts() {
+    // USB-C through the top wall, flush to the amigo, with an outside finger relief
+    ycut(amg_x0 + amg_usb_x, usb_z, usb_cut_w, usb_cut_h, case_h + 1, wall_t + 4);
+    ycut(amg_x0 + amg_usb_x, usb_z, usb_relief_w, usb_relief_h, case_h + 1, 1 + relief_depth);
+    // microSD slot through the left wall
+    xcut(sd_card_y, sd_slot_z, sd_slot_w, sd_slot_h, -1, wall_t + 4);
+    xcut(sd_card_y, sd_slot_z, sd_slot_w + 2 * sd_finger, sd_slot_h + 2 * sd_finger, -1, 1 + relief_depth);
+}
+
+// ============================ BACK (clear PETG, prints outside face down) ============================
+module back_pockets() {
+    // hat: walls, locating pins, opening for the ribbon return strand
+    difference() {
+        pocket_walls(hat_x0 - fit, hat_y0 - fit, hat_w + 2 * fit, hat_l + 2 * fit, hat_pocket_depth);
+        translate([hat_x1 + fit - 0.5, ribbon_cy - ribbon_slot_w / 2, 0]) cube([pocket_wall + 1.5, ribbon_slot_w, 20]);
+    }
+    for (hx = [hat_hole_side, hat_w - hat_hole_side], hy = [hat_hole_end, hat_l - hat_hole_end])
+        translate([hat_x0 + hx, hat_y0 + hy, back_floor - 0.1]) cylinder(d = hat_pin_d, h = hat_pin_h + 0.1);
+    // amigo
+    difference() {
+        pocket_walls(amg_x0 - fit, amg_y0 - fit, amg_w + 2 * fit, amg_l + 2 * fit + usb_gap + 0.2, amg_pocket_depth);
+        // plug window for BAT and DEVICE leads
+        translate([amg_x0 + amg_bat_x - 4, amg_y0 - fit - pocket_wall - 0.5, 0]) cube([amg_dev_x - amg_bat_x + 8, pocket_wall + 1, 20]);
+    }
+    // posts under the PCB mounting holes (board is mounted component side down) plus locating pins
+    for (p = amg_holes()) translate([amg_x0 + p[0], amg_y0 + p[1], back_floor - 0.4]) {
+        cylinder(d = amg_post_d, h = amg_pcb_z0 - back_floor + 0.4);
+        cylinder(d = amg_pin_d, h = amg_pcb_z0 - back_floor + 0.4 + amg_pin_h);
+    }
+    // PWR pin guide boss on the inner face of the floor (the hole itself is cut in back())
+    translate([amg_x0 + amg_pwr_x, amg_y0 + amg_pwr_y, back_floor - 0.4]) cylinder(d = pwr_boss_d, h = pwr_boss_top - back_floor + 0.4);
+    // max17048: three walls, the plug side is open toward the Amigo
+
+    difference() {
+        pocket_walls(mx_in_x0, mx_in_y0, mx_in_x1 - mx_in_x0, mx_in_l, mx_pocket_depth);
+        translate([mx_in_x1 - 0.5, mx_in_y0 - pocket_wall - 1, 0]) cube([pocket_wall + 2, mx_in_l + 2 * pocket_wall + 2, 20]);
+    }
+    // pico, micro USB toward the bottom, no cutout (flash by opening the case)
+    pocket_walls(pico_in_x0, pico_in_y0, pico_in_w, pico_usb_over + pico_l + 2 * fit + 0.2, pico_pocket_depth);
+    for (hx = [-1, 1], hy = [pico_hole_edge, pico_hole_edge + pico_hole_pitch_y])
+        translate([pico_x0 + pico_w / 2 + hx * pico_hole_pitch_x / 2, pico_y0 + hy, back_floor - 0.1]) cylinder(d = pico_pin_d, h = pico_pin_h + 0.1);
+    // microSD shield, open toward the left (the case wall is the fourth wall, card slot cut through it)
+    clip_to_case() difference() {
+        translate([wall_t - 0.5, sd_y0 - fit - pocket_wall, back_floor - 0.4]) cube([sd_x0 + sd_l + fit + pocket_wall - wall_t + 0.5, sd_w + 2 * fit + 2 * pocket_wall, sd_pocket_depth + 0.4]);
+        translate([wall_t - 1, sd_y0 - fit, back_floor - 1]) cube([sd_x0 + sd_l + fit - wall_t + 1, sd_w + 2 * fit, sd_pocket_depth + 2]);
+    }
+    // button pillars with a seat for the 6x6 tactile
+    for (y = btn_y) difference() {
+        box(btn_x - pillar_w / 2, y - pillar_w / 2, back_floor - 0.4, pillar_w, pillar_w, z_pillar_top - back_floor + 0.4);
+        box(btn_x - (tact + 0.4) / 2, y - (tact + 0.4) / 2, z_pillar_top - pillar_seat, tact + 0.4, tact + 0.4, pillar_seat + 1);
+        box(btn_x - 1, y - pillar_w, z_pillar_top - pillar_seat, 2, 2 * pillar_w, pillar_seat + 1);   // wire slot
+    }
+    // reed switch post under the upper-left bar (pocket open upward, lead channels at both ends)
+    difference() {
+        box(reed_pt[0] - reed_post_w / 2, reed_pt[1] - reed_post_l / 2, back_floor - 0.4, reed_post_w, reed_post_l, reed_post_top - back_floor + 0.4);
+        box(reed_pt[0] - reed_pocket_w / 2, reed_pt[1] - reed_pocket_l / 2, reed_post_top - reed_pocket_d, reed_pocket_w, reed_pocket_l, reed_pocket_d + 1);
+        for (sy = [-1, 1]) box(reed_pt[0] - reed_chan_w / 2, reed_pt[1] + sy * (reed_pocket_l / 2 + reed_chan_l / 2 - 0.05) - reed_chan_l / 2, reed_post_top - reed_pocket_d, reed_chan_w, reed_chan_l + 0.1, reed_pocket_d + 1);
+    }
+    // battery insert locators (open at the top right for the lead corridor)
+    for (c = [[ins_x0, ins_y0, -1, -1], [ins_x0 + ins_w, ins_y0, 1, -1], [ins_x0, ins_y1, -1, 1]]) ins_locator(c);
+    // spare coil bay with a gate toward the lead corridor
+    difference() {
+        translate([coil_c[0], coil_c[1], back_floor - 0.4]) cylinder(r = coil_r_in + coil_wall, h = coil_h + 0.4);
+        translate([coil_c[0], coil_c[1], back_floor - 1]) cylinder(r = coil_r_in, h = coil_h + 2);
+        translate([coil_c[0] - coil_r_in - 3, coil_c[1] - coil_gate / 2, 0]) cube([6, coil_gate, 20]);
+    }
+}
+function amg_holes() = [[amg_hole_in, amg_l - amg_hole_in], [amg_w - amg_hole_in, amg_l - amg_hole_in], [amg_hole_in, amg_hole_in]];
+module ins_locator(c) {
+    cx = c[0]; cy = c[1]; sx = c[2]; sy = c[3]; g = fit; t = 1.2; L = ins_loc_len;
+    translate([min(cx + sx * g, cx + sx * (g + t)), min(cy + sy * (g + t), cy - sy * L), back_floor - 0.4])
+        cube([t, abs(sy * (g + t) + sy * L), ins_loc_h + 0.4]);
+    translate([min(cx + sx * (g + t), cx - sx * L), min(cy + sy * g, cy + sy * (g + t)), back_floor - 0.4])
+        cube([abs(sx * (g + t) + sx * L), t, ins_loc_h + 0.4]);
+}
+
+module back() {
+    difference() {
+        union() {
+            linear_extrude(back_floor) outline2d();
+            linear_extrude(z_split) difference() { outline2d(); outline2d(wall_t); }
+            joint_tongue();
+            for (p = boss_pts) translate([p[0], p[1], 0]) cylinder(d = boss_d, h = z_split);
+            back_pockets();
+        }
+        for (p = boss_pts) {
+            translate([p[0], p[1], -1]) cylinder(d = screw_clear_d, h = z_split + 2);
+            if (bed_cbore) translate([p[0], p[1], -1]) cylinder(d = screw_cbore_d, h = screw_cbore_depth + 1);
+        }
+        translate([amg_x0 + amg_pwr_x, amg_y0 + amg_pwr_y, -1]) cylinder(d = pwr_hole_d, h = pwr_boss_top + 2);   // plain through-hole
+        wall_cuts();
+    }
+}
+
+// ============================ FRONT (CLEAR PETG, prints outer face down) ============================
+// Clear plate with a through window (bezel window + 0.5 per side), chamfered outside edge, side walls, insert bosses, spine magnet pads.
+// The glass ring, the left magnet lugs and the window frame live on the separate black bezel.
+// bezel2d: the bezel footprint. Boss notches keep the bezel from hitting the insert bosses when it drops in.
+module bezel_outer2d() {
+    difference() {
+        intersection() { outline2d(wall_t + fit); translate([-1, -1]) square([bez_x1 + 1, case_h + 2]); }
+        for (p = boss_pts) if (p[0] < bez_x1) translate([p[0], p[1]]) circle(d = boss_d + 2 * fit);
+    }
+}
+module bezel2d() { difference() { bezel_outer2d(); translate([win_x0, win_y0]) square([win_w, win_h]); } }
+module front() {
+    difference() {
+        union() {
+            translate([0, 0, z_plate_in]) linear_extrude(front_plate) outline2d();
+            translate([0, 0, z_split]) linear_extrude(t_main - z_split) difference() { outline2d(); outline2d(wall_t); }
+            for (p = boss_pts) translate([p[0], p[1], z_split]) cylinder(d = boss_d, h = z_plate_in - z_split + 0.01);
+            for (p = spine_mags()) translate([p[0], p[1], p[2] - mag_pocket_t]) linear_extrude(z_plate_in - (p[2] - mag_pocket_t) + 0.01) square([mag_pad_w, mag_pad_l], center = true);
+            if (btn_style == "strip") strip_lip();
+            joint_ledge();
+        }
+        // groove for the back tongue
+        joint_groove();
+        // bezel recess on the INSIDE face of the plate (open toward the back, never on the bed face)
+        translate([0, 0, z_plate_in - 0.01]) linear_extrude(bez_t + 0.01) offset(delta = fit) bezel_outer2d();
+        // viewing window cut right through the clear plate (hazy PETG must not sit in front of the screen), chamfered outside edge
+        hull() {
+            translate([win_x0 - win_cut_extra, win_y0 - win_cut_extra, z_plate_in - 0.02]) cube([win_w + 2 * win_cut_extra, win_h + 2 * win_cut_extra, front_plate - win_chamfer + 0.02]);
+            translate([win_x0 - win_cut_extra - win_chamfer, win_y0 - win_cut_extra - win_chamfer, t_main - 0.01]) cube([win_w + 2 * (win_cut_extra + win_chamfer), win_h + 2 * (win_cut_extra + win_chamfer), 0.02]);
+        }
+        for (p = boss_pts) translate([p[0], p[1], z_split - 0.01]) cylinder(d = insert_hole_d, h = insert_hole_depth + 0.01);
+        for (p = spine_mags()) translate([p[0], p[1], p[2] - mag_pocket_t - 0.01]) linear_extrude(mag_pocket_t + 0.01) square([mag_pocket_w, mag_pocket_l], center = true);
+        cap_holes();
+        if (btn_style == "caps") cap_funnels();
+        wall_cuts();
+    }
+}
+
+// ============================ BEZEL (BLACK PETG, prints outer face down) ============================
+// 0.6 body in the recess, a ring around the glass and backer hanging down to the backer underside,
+// and two lugs that carry the left cover magnets (pockets open to the inside).
+module bezel() {
+    difference() {
+        union() {
+            translate([0, 0, z_plate_in]) linear_extrude(bez_t) bezel2d();
+            // glass and backer locating ring, ribbon notch cut below
+            translate([0, 0, z_backer_bot]) linear_extrude(z_plate_in - z_backer_bot + 0.01) intersection() {
+                difference() { offset(delta = rim_w) pocket2d(); pocket2d(); }
+                outline2d(wall_t + fit);
+            }
+            for (p = left_mags()) translate([p[0], p[1], p[2] - mag_pocket_t]) linear_extrude(z_plate_in - (p[2] - mag_pocket_t) + 0.01)
+                intersection() { square([mag_pad_w, mag_pad_l], center = true); translate([-p[0], -p[1]]) outline2d(wall_t + fit); }
+        }
+        // ribbon slot through the ring and the lower body
+        translate([glass_pocket_x1 - 1, ribbon_cy - ribbon_slot_w / 2, z_backer_bot - 1]) cube([rim_w + 3, ribbon_slot_w, z_plate_in - z_backer_bot + 1]);
+        for (p = left_mags()) translate([p[0], p[1], p[2] - mag_pocket_t - 0.01]) linear_extrude(mag_pocket_t + 0.01) square([mag_pocket_w, mag_pocket_l], center = true);
+    }
+}
+
+// ============================ BACKER (BLACK PETG, flat) ============================
+module backer2d() {
+    difference() {
+        translate([glass_x0 + glass_ox + backer_inset, glass_y0 + glass_oy + backer_inset]) square([glass_w - 2 * backer_inset, glass_h - 2 * backer_inset]);
+        translate([glass_x0 + glass_ox + glass_w - bk_notch_d, ribbon_cy - bk_notch_w / 2]) square([bk_notch_d + 1, bk_notch_w]);
+    }
+}
+module backer() { translate([0, 0, z_backer_bot]) linear_extrude(backer_t) backer2d(); }
+
+// ============================ SCREEN PAD (BLACK TPU, flat) ============================
+// Fills the foam gap between backer and glass: perimeter frame plus an open line grid, so it cushions instead of being solid.
+pad_t = foam_t;  pad_inset = 0.3;  pad_frame = 4;  pad_line = 1.2;  pad_pitch = 8;
+module pad2d() { offset(delta = -pad_inset) backer2d(); }     // keeps clear of the ribbon notch (notch grows by pad_inset)
+module screen_pad2d() {
+    bx0 = glass_x0 + glass_ox + backer_inset + pad_inset + pad_frame;  bx1 = glass_x0 + glass_ox + glass_w - backer_inset - pad_inset - pad_frame;
+    by0 = glass_y0 + glass_oy + backer_inset + pad_inset + pad_frame;  by1 = glass_y0 + glass_oy + glass_h - backer_inset - pad_inset - pad_frame;
+    nx = round((bx1 - bx0) / pad_pitch);  ny = round((by1 - by0) / pad_pitch);
+    union() {
+        difference() { pad2d(); offset(delta = -pad_frame) pad2d(); }
+        intersection() {
+            pad2d();
+            union() {
+                for (i = [1 : nx - 1]) translate([bx0 + i * (bx1 - bx0) / nx - pad_line / 2, by0 - 1]) square([pad_line, by1 - by0 + 2]);
+                for (j = [1 : ny - 1]) translate([bx0 - 1, by0 + j * (by1 - by0) / ny - pad_line / 2]) square([bx1 - bx0 + 2, pad_line]);
+            }
+        }
+    }
+}
+module screen_pad() { translate([0, 0, z_backer_top]) linear_extrude(pad_t) screen_pad2d(); }
+
+module cap_holes() {
+    for (y = btn_y) translate([btn_x, y, z_plate_in - 1]) linear_extrude(10) offset(delta = cap_clear) rr2d_c(cap_w, cap_h, cap_r);
+}
+// conical funnel on the INSIDE face of the front around each cap hole: matches the cap cone with cap_fun_gap, also the up-stop of the cap
+module cap_funnels() {
+    z_apex = cap_z0 + cap_flange_t + cap_flange_extra + cap_fun_gap;     // funnel cone height at the cap wall (12.6)
+    d0 = z_apex - z_plate_in;                                            // funnel mouth offset at the front underside (0.8)
+    for (y = btn_y) translate([btn_x, y, 0]) hull() {
+        translate([0, 0, z_plate_in - 0.02]) linear_extrude(0.001) offset(r = d0 + 0.02, $fn = 48) rr2d_c(cap_w, cap_h, cap_r);
+        translate([0, 0, z_apex - cap_clear]) linear_extrude(0.001) offset(r = cap_clear, $fn = 48) rr2d_c(cap_w, cap_h, cap_r);
+    }
+}
+module rr2d_c(w, h, r) { translate([-w / 2, -h / 2]) rr2d(w, h, r); }
+
+// ============================ SPINE PLATE (black PETG, flat, glued on the spine) ============================
+module spine_foot(x0) { intersection() { outline2d(); translate([x0, -1]) square([case_w, case_h + 2]); } }
+module spine_plate() {
+    difference() {
+        translate([0, 0, t_main]) union() {
+            linear_extrude(spine_plate_t - spine_chamfer) spine_foot(spine_x0);
+            hull() {
+                translate([0, 0, spine_plate_t - spine_chamfer - 0.01]) linear_extrude(0.01) spine_foot(spine_x0);
+                translate([0, 0, spine_plate_t - 0.01]) linear_extrude(0.01) spine_foot(spine_x0 + spine_chamfer);
+            }
+        }
+        for (y = btn_y) translate([btn_x, y, t_main - 1]) linear_extrude(5) offset(delta = cap_clear) rr2d_c(cap_w, cap_h, cap_r);
+    }
+}
+
+// ============================ BUTTON CAPS (print flange down) ============================
+cap_top = t_spine + cap_protrude - cap_z0;   // 3.2, face height above the cap underside
+cap_inlay_t = 0.4;  sym_line = 1.2;  sym_margin = 0.6;           // inlay depth, stroke width (min 0.8), margin to the cap edge
+cap_dish_d = 0.3;                         // dish depth at the centre
+cap_dish_a = cap_w / 2 - 0.8;  cap_dish_b = cap_h / 2 - 0.8;   // dish outline on the flat face (half axes), leaves a 0.8 flat rim
+cap_dish_C = 3.0;                         // sphere-like curvature radius along Z of the dish ellipsoid (larger = flatter)
+function dish_rho() = sqrt(2 * cap_dish_C * cap_dish_d - cap_dish_d * cap_dish_d) / cap_dish_C;
+module cap_dish() { translate([0, 0, cap_top - cap_dish_d + cap_dish_C]) scale([cap_dish_a / dish_rho(), cap_dish_b / dish_rho(), cap_dish_C]) sphere(r = 1, $fn = 64); }
+module cap_body_solid() {  // local origin: centre, flange underside at z=0, no dish
+    linear_extrude(cap_flange_t) rr2d_c(cap_w + 2 * cap_flange_extra, cap_h + 2 * cap_flange_extra, cap_r + cap_flange_extra);   // flange, vertical edge
+    hull() {   // 45 degree cone from the flange edge up to the stem: self-supporting when printed face down
+        translate([0, 0, cap_flange_t - 0.001]) linear_extrude(0.001) rr2d_c(cap_w + 2 * cap_flange_extra, cap_h + 2 * cap_flange_extra, cap_r + cap_flange_extra);
+        translate([0, 0, cap_flange_t + cap_flange_extra]) linear_extrude(0.001) rr2d_c(cap_w, cap_h, cap_r);
+    }
+    linear_extrude(cap_top) rr2d_c(cap_w, cap_h, cap_r);   // stem
+}
+// symbols in the cap-face frame: X right, Y up as seen from the front (reader in portrait, spine on the right)
+module stroke(a, b) { hull() { translate(a) circle(d = sym_line, $fn = 24); translate(b) circle(d = sym_line, $fn = 24); } }
+sym_ch_h = 3.4;  sym_ch_d = 3.2;                                   // chevron half-height and depth (centre line)
+sym_bar_w = 6.4;  sym_bar_pitch = 2.8;                              // menu bars
+sym_house_w = 6.4;  sym_house_wall = 3.8;  sym_house_roof = 3.4;  sym_door_w = 1.6;  sym_door_h = 2.6;   // home
+module cap_symbol2d(i) {
+    if (i == 0) { stroke([sym_ch_d / 2, sym_ch_h], [-sym_ch_d / 2, 0]); stroke([-sym_ch_d / 2, 0], [sym_ch_d / 2, -sym_ch_h]); }        // '<' prev
+    else if (i == 1) { stroke([-sym_ch_d / 2, sym_ch_h], [sym_ch_d / 2, 0]); stroke([sym_ch_d / 2, 0], [-sym_ch_d / 2, -sym_ch_h]); }  // '>' next
+    else if (i == 2) { for (k = [-1, 0, 1]) translate([-sym_bar_w / 2, k * sym_bar_pitch - sym_line / 2]) square([sym_bar_w, sym_line]); }   // menu
+    else {  // home, solid house with a door
+        yb = -(sym_house_wall + sym_house_roof) / 2;
+        difference() {
+            polygon([[-sym_house_w / 2, yb], [sym_house_w / 2, yb], [sym_house_w / 2, yb + sym_house_wall], [0, yb + sym_house_wall + sym_house_roof], [-sym_house_w / 2, yb + sym_house_wall]]);
+            translate([-sym_door_w / 2, yb - 0.01]) square([sym_door_w, sym_door_h + 0.01]);
+        }
+    }
+}
+module cap_white(i, top = cap_top) { translate([0, 0, top - cap_inlay_t]) linear_extrude(cap_inlay_t) cap_symbol2d(i); }
+module cap_body() { difference() { cap_body_solid(); cap_dish(); } }
+module cap_black(i) { difference() { cap_body(); translate([0, 0, cap_top - cap_inlay_t]) linear_extrude(cap_inlay_t + 0.01) cap_symbol2d(i); } }
+module cap(i = 0) { union() { cap_black(i); cap_white(i); } }   // whole cap with dish and standing symbols (colour split lives in cap_black / cap_white)
+
+// ============================ BATTERY INSERT (white or black PETG) ============================
+module battery_insert() {   // world position, sits on the back floor
+    translate([ins_x0, ins_y0, back_floor]) difference() {
+        cube([ins_w, ins_l, ins_h]);
+        translate([ins_wall, ins_wall, ins_floor]) cube([ins_in_w, ins_in_l, ins_in_h + 1]);
+        // lead slot in the top (PCM) wall, from 1.2 above the floor to the rim
+        translate([lead_x - ins_x0 - lead_slot_w / 2, ins_l - ins_wall - 0.5, ins_floor + 1.2]) cube([lead_slot_w, ins_wall + 1, ins_h]);
+        // pull-tape slot in the floor and a finger notch in the bottom wall
+        translate([ins_w / 2 - pull_slot_w / 2, ins_wall + 0.6, -1]) cube([pull_slot_w, pull_slot_l, ins_floor + 2]);
+        translate([ins_w / 2 - 8, -0.5, ins_floor + 3]) cube([16, ins_wall + 1, ins_h]);
+    }
+}
+
+// ============================ GHOST COMPONENTS ============================
+module comp_glass() { box(glass_x0 + glass_ox, glass_y0 + glass_oy, glass_z0, glass_w, glass_h, glass_t); }
+module comp_ribbon() {
+    cx = glass_x0 + glass_ox + glass_w;
+    translate([0, ribbon_cy + ribbon_w / 2, 0]) rotate([90, 0, 0]) linear_extrude(ribbon_w) {
+        intersection() {
+            translate([cx, ribbon_z - bend_rc]) difference() { circle(r = bend_rc + ribbon_t / 2); circle(r = bend_rc - ribbon_t / 2); }
+            translate([cx, 0]) square([20, 40]);
+        }
+        translate([hat_x1, ribbon_z - 2 * bend_rc - ribbon_t / 2]) square([cx - hat_x1, ribbon_t]);
+    }
+}
+module comp_hat() {
+    difference() {
+        box(hat_x0, hat_y0, back_floor, hat_w, hat_l, hat_stack);
+        for (hx = [hat_hole_side, hat_w - hat_hole_side], hy = [hat_hole_end, hat_l - hat_hole_end])
+            translate([hat_x0 + hx, hat_y0 + hy, 0]) cylinder(d = hat_hole_d, h = 20);
+    }
+}
+module comp_cell() { box(ins_x0 + ins_wall + (ins_in_w - cell_w) / 2, ins_y1 - ins_wall - 0.3 - cell_l, back_floor + ins_floor, cell_w, cell_l, cell_t); }
+module comp_amigo() {
+    difference() {
+        union() {
+            box(amg_x0, amg_y0, amg_pcb_z0, amg_w, amg_l, amg_pcb);
+            for (jx = [amg_bat_x, amg_dev_x]) box(amg_x0 + jx - 3.0, amg_y0 - 1.0, back_floor, 6, 6, amg_pcb_z0 - back_floor);
+            ycut(amg_x0 + amg_usb_x, usb_z, 9, 3.2, amg_y1 + amg_usb_protrude, 6 + amg_usb_protrude);   // USB-C shell is a stadium
+            box(amg_x0 + amg_pwr_x - 1.75, amg_y0 + amg_pwr_y - 1.75, amg_pcb_z0 - pwr_btn_h, 3.5, 3.5, pwr_btn_h);
+        }
+        for (p = amg_holes()) translate([amg_x0 + p[0], amg_y0 + p[1], 0]) cylinder(d = amg_hole_d, h = 20);
+    }
+}
+module comp_max() {
+    box(mx_x0, mx_y0, back_floor, mx_w, mx_l, 1.6);
+    box(mx_x0 + 3, mx_y0 + 6, back_floor + 1.6, mx_w - 11, mx_l - 12, 3.0);
+    for (py = [mx_plugA_y, mx_plugB_y]) box(mx_x1 - 3, py - mx_plug_w / 2, back_floor + 1.6, 3 + mx_plug_over, mx_plug_w, mx_h - 1.6);
+}
+module comp_pico() {
+    difference() {
+        box(pico_x0, pico_y0, back_floor, pico_w, pico_l, pico_pcb);
+        for (hx = [-1, 1], hy = [pico_hole_edge, pico_hole_edge + pico_hole_pitch_y])
+            translate([pico_x0 + pico_w / 2 + hx * pico_hole_pitch_x / 2, pico_y0 + hy, 0]) cylinder(d = pico_hole_d, h = 20);
+    }
+    box(pico_x0 + 3, pico_y0 + 4, back_floor + pico_pcb, pico_w - 6, pico_l - 8, pico_h - pico_pcb);
+    box(pico_x0 + pico_w / 2 - 4, pico_y0 - pico_usb_over, back_floor + pico_pcb, 8, pico_usb_over, 2.6);
+}
+module comp_sd() {
+    box(sd_x0, sd_y0, back_floor, sd_l, sd_w, sd_h);
+    box(sd_x0 - sd_card_out, sd_card_y - 5.5, sd_slot_z - 0.5, sd_card_out + 1, 11, 1.0);
+}
+module comp_mags() { for (p = mag_pts) translate([p[0] - mag_w / 2, p[1] - mag_l / 2, p[2] - mag_t]) cube([mag_w, mag_l, mag_t]); }
+module comp_tact(y) { box(btn_x - tact / 2, y - tact / 2, z_tact_bottom, tact, tact, tact_body_h); translate([btn_x, y, z_tact_bottom + tact_body_h]) cylinder(d = 3.5, h = tact_plunger); }
+module comp_reed() {
+    translate([reed_pt[0], reed_pt[1] - reed_glass_l / 2, reed_post_top - reed_pocket_d + reed_glass_d / 2]) rotate([-90, 0, 0]) cylinder(d = reed_glass_d, h = reed_glass_l, $fn = 24);
+    for (sy = [0, 1]) translate([reed_pt[0], reed_pt[1] + (sy ? reed_glass_l / 2 : -reed_glass_l / 2 - reed_chan_l), reed_post_top - reed_pocket_d + reed_glass_d / 2 - 0.25]) cube([0.5, reed_chan_l, 0.5]);
+}
+module comp_hall() { comp_reed(); }
+module lead(pts, z = 4.5) { for (i = [0 : len(pts) - 2]) hull() { translate([pts[i][0], pts[i][1], z]) cylinder(d = 2, h = 1.5, $fn = 12); translate([pts[i + 1][0], pts[i + 1][1], z]) cylinder(d = 2, h = 1.5, $fn = 12); } }
+mx_clear_x = mx_x1 + mx_plug_over + 4;
+lead1 = [[lead_x, ins_y1 - 2], [lead_x, ins_y1 + 1.0], [mx_clear_x, ins_y1 + 1.0], [mx_clear_x, mx_plugA_y], [mx_x1 + 1, mx_plugA_y]];
+lead2 = [[mx_x1 + 1, mx_plugB_y], [mx_x1 + 3.5, mx_plugB_y], [mx_x1 + 3.5, 139], [amg_x0 + amg_bat_x, 139], [amg_x0 + amg_bat_x, amg_y0 + 1]];
+function plen(p) = len(p) < 2 ? 0 : norm(p[0] - p[1]) + plen([for (i = [1 : len(p) - 1]) p[i]]);
+module components_solid() {
+    comp_glass(); comp_ribbon(); comp_hat(); comp_cell(); comp_amigo(); comp_max(); comp_pico(); comp_sd();
+    for (y = btn_y) comp_tact(y);
+    comp_hall(); comp_mags();
+}
+module ghosts(a = 0.45) {
+    color([0.55, 0.55, 0.5]) difference() { comp_glass(); translate([glass_x0 + glass_ox + 1.2, glass_y0 + glass_oy + 1.2, glass_z0 - 1]) cube([glass_w - 2.4, glass_h - 2.4, glass_t + 2]); }   // frame only, so the parts behind stay visible
+    color([1, 0.5, 0, 0.8]) comp_ribbon();
+    color([0, 0.6, 0.2, a + 0.15]) comp_hat();
+    color([0.9, 0.8, 0.1, a + 0.15]) comp_cell();
+    color([0.9, 0.1, 0.2, a + 0.15]) comp_amigo();
+    color([0, 0.6, 0.7, a + 0.15]) comp_max();
+    color([0.1, 0.5, 0.1, a + 0.15]) comp_pico();
+    color([0.2, 0.3, 0.9, a + 0.15]) comp_sd();
+    color([0.7, 0.7, 0.7, 0.9]) for (y = btn_y) comp_tact(y);
+    color([0.4, 0.2, 0.6, 0.9]) comp_hall();
+    color([0.3, 0.3, 0.35, 0.9]) comp_mags();
+    color([1, 0.3, 0.3, 0.9]) { lead(lead1); lead(lead2); }
+}
+
+// ============================ ASSEMBLIES ============================
+module caps_assembled() { for (i = [0 : len(btn_y) - 1]) translate([btn_x, btn_y[i], cap_z0]) cap(i); }
+module caps_assembled_black() { for (i = [0 : len(btn_y) - 1]) translate([btn_x, btn_y[i], cap_z0]) cap_black(i); }
+module caps_assembled_white() { for (i = [0 : len(btn_y) - 1]) translate([btn_x, btn_y[i], cap_z0]) cap_white(i); }
+module assembly(show_front = true, show_back = true, front_alpha = 0.3, section = false) {
+    // draw order matters in the OpenSCAD preview: the translucent halves go last, or they hide the black parts behind them
+    color([0.95, 0.95, 0.95]) battery_insert();
+    color([0.05, 0.05, 0.05]) backer();
+    color([0.22, 0.22, 0.25]) screen_pad();
+    if (show_front) color([0.05, 0.05, 0.05]) bezel();
+    if (show_front) color([0.82, 0.84, 0.78]) comp_glass();
+    if (show_front) color([0.1, 0.1, 0.1]) spine_plate();
+    color([0.85, 0.15, 0.15]) buttons_assembled();
+    if (show_back) color([0.75, 0.9, 1.0, 0.3]) back();
+    if (show_front) color([0.75, 0.9, 1.0, front_alpha]) front();
+}
+
+// ============================ PRINT ORIENTATION ============================
+module print_back() { back(); }
+module print_front() { translate([0, case_h, t_main]) rotate([180, 0, 0]) front(); }
+module print_bezel() { translate([0, case_h, z_plate_in + bez_t]) rotate([180, 0, 0]) bezel(); }
+module print_backer() { translate([0, 0, -z_backer_bot]) backer(); }
+module print_screen_pad() { translate([0, 0, -z_backer_top]) screen_pad(); }
+module print_spine_plate() { translate([0, case_h, t_spine]) rotate([180, 0, 0]) spine_plate(); }
+module print_battery_insert() { translate([-ins_x0, -ins_y0, -back_floor]) battery_insert(); }
+// caps print FACE DOWN: rotate 180 about X puts the face on the bed and, seen from below (through the bed), the symbol reads upright and unmirrored
+cap_pitch_print = cap_w + 2 * cap_flange_extra + 4;
+module print_cap_place(i) { translate([cap_w / 2 + cap_flange_extra + i * cap_pitch_print, cap_h / 2 + cap_flange_extra, cap_top]) rotate([180, 0, 0]) children(); }
+module print_caps() { for (i = [0 : len(btn_y) - 1]) print_cap_place(i) cap(i); }
+module print_caps_black() { for (i = [0 : len(btn_y) - 1]) print_cap_place(i) cap_black(i); }
+module print_coupon_cap_black() { for (i = [0, 1]) print_cap_place(i) cap_black(i); }
+module print_coupon_cap_white() { for (i = [0, 1]) print_cap_place(i) cap_white(i); }
+module print_caps_white() { for (i = [0 : len(btn_y) - 1]) print_cap_place(i) cap_white(i); }
+// ============================ ONE-PIECE BUTTON STRIP (TPU 95A, prints FACE DOWN) ============================
+// Cap bodies (cap_w x cap_h, z strip_z_cap0..strip_z_top) pass through the front and spine-plate holes (0.3 per side).
+// Around each cap a 45 degree conical sheet (the web, constant 0.6 normal thickness) runs outward and DOWN (toward the back) for strip_e.
+// Face down that is a 45 degree overhang everywhere, so the flange needs no support. The sheets of neighbouring caps meet in a valley
+// halfway between the caps. A slit in each valley (open to the left, right-hand rail intact) decouples the caps but keeps one piece.
+strip_z_cap0 = z_plunger_top + cap_pretravel;           // 11.0, cap underside: plunger top 10.7 + 0.3 pre-travel
+strip_z_top = t_spine + cap_protrude;                    // 14.0
+strip_z_a = z_plate_in + cap_clear;                      // 12.1, sheet top at the cap wall: reaches the front underside exactly at the hole edge
+strip_e = (btn_pitch - cap_h) / 2;                       // 2.0, reach of each sheet (half the gap between caps)
+strip_tn = 0.6;  strip_tv = strip_tn * sqrt(2);          // normal and vertical sheet thickness (0.85)
+strip_margin = 1.5;                                      // plate edge past the cap HOLE edge
+strip_x0 = btn_x - cap_w / 2 - cap_clear - strip_margin; // 126.7, 0.1 clear of the bezel ring (bez_x1 126.6)
+strip_x1 = btn_x + cap_w / 2 + cap_clear + strip_margin; // 140.3
+strip_slit_w = 0.8;
+strip_ribbon_x = glass_x0 + glass_ox + glass_w + bend_rc + ribbon_t / 2 + 0.3;   // sheet stays right of this where the ribbon passes
+strip_lip_w = 0.8;  strip_lip_gap = 0.2;  strip_lip_z0 = 10.0;   // locating lip on the inside of the front
+function strip_y0(ids = [0, 1, 2, 3]) = btn_y[ids[0]] - cap_h / 2 - cap_clear - strip_margin;
+function strip_y1(ids = [0, 1, 2, 3]) = btn_y[ids[len(ids) - 1]] + cap_h / 2 + cap_clear + strip_margin;
+module cap_outline2d() { rr2d_c(cap_w, cap_h, cap_r); }
+module strip_sheet_solid() {   // solid cone-frustum of one cap, local origin at the cap centre, z absolute
+    hull() {
+        translate([0, 0, strip_z_a - 0.001]) linear_extrude(0.001) cap_outline2d();
+        translate([0, 0, strip_z_a - strip_e - strip_tv]) linear_extrude(0.001) offset(r = strip_e + strip_tv, $fn = 48) cap_outline2d();   // cone continues one sheet thickness below the edge so the sheet keeps its full thickness
+    }
+}
+module strip_sheet(ids) {
+    intersection() {
+        difference() {
+            union() for (i = ids) translate([btn_x, btn_y[i], 0]) strip_sheet_solid();
+            translate([0, 0, -strip_tv]) union() for (i = ids) translate([btn_x, btn_y[i], 0]) strip_sheet_solid();
+        }
+        translate([strip_x0, strip_y0(ids), 0]) cube([strip_x1 - strip_x0, strip_y1(ids) - strip_y0(ids), 20]);
+    }
+}
+module btnstrip_solid(ids = [0, 1, 2, 3]) {
+    difference() {
+        union() {
+            strip_sheet(ids);
+            for (i = ids) translate([btn_x, btn_y[i], strip_z_cap0]) linear_extrude(strip_z_top - strip_z_cap0) cap_outline2d();
+        }
+        // relief slits in the valleys between caps, open to the left, the right-hand rail (x past the caps) keeps it one piece
+        for (k = [0 : len(ids) - 2]) let (yv = (btn_y[ids[k]] + btn_y[ids[k + 1]]) / 2)
+            translate([strip_x0 - 1, yv - strip_slit_w / 2, 0]) cube([(btn_x + cap_w / 2) - (strip_x0 - 1), strip_slit_w, 20]);
+        // notch in the left edge where the glass ribbon bend swings past the strip (comp_ribbon apex plus 0.3)
+        translate([strip_x0 - 1, ribbon_cy - ribbon_w / 2 - 0.5, 0]) cube([strip_ribbon_x - (strip_x0 - 1), ribbon_w + 1, 20]);
+    }
+}
+module btnstrip_white(ids = [0, 1, 2, 3]) { for (i = ids) translate([btn_x, btn_y[i], strip_z_cap0]) cap_white(i, strip_z_top - strip_z_cap0); }
+module btnstrip_black(ids = [0, 1, 2, 3]) {
+    difference() {
+        btnstrip_solid(ids);
+        for (i = ids) translate([btn_x, btn_y[i], strip_z_top - cap_inlay_t]) linear_extrude(cap_inlay_t + 0.01) cap_symbol2d(i);
+    }
+}
+module btnstrip(ids = [0, 1, 2, 3]) { btnstrip_solid(ids); }
+module btnstrip_assembled() { btnstrip(); }
+module buttons_assembled() { if (btn_style == "strip") btnstrip_assembled(); else caps_assembled(); }
+// locating lip on the inside of the front: U shape (top, bottom, outer side) around the strip, the bezel ring closes the 4th side
+module strip_lip() {
+    y0 = strip_y0() - strip_lip_gap;  y1 = strip_y1() + strip_lip_gap;  x1 = strip_x1 + strip_lip_gap;
+    translate([strip_x0, 0, strip_lip_z0]) {
+        translate([0, y1, 0]) cube([x1 - strip_x0 + strip_lip_w, strip_lip_w, z_plate_in - strip_lip_z0 + 0.01]);
+        translate([0, y0 - strip_lip_w, 0]) cube([x1 - strip_x0 + strip_lip_w, strip_lip_w, z_plate_in - strip_lip_z0 + 0.01]);
+        translate([x1 - strip_x0, y0 - strip_lip_w, 0]) cube([strip_lip_w, y1 - y0 + 2 * strip_lip_w, z_plate_in - strip_lip_z0 + 0.01]);
+    }
+}
+// print orientation: face down (rotate 180 about X), origin at the strip corner, seen through the bed the symbols read upright
+module print_btnstrip_place(ids = [0, 1, 2, 3]) { translate([-strip_x0, strip_y1(ids), strip_z_top]) rotate([180, 0, 0]) children(); }
+module print_btnstrip_black() { print_btnstrip_place() btnstrip_black(); }
+module print_btnstrip_white() { print_btnstrip_place() btnstrip_white(); }
+coupon_ids = [0, 1];
+module coupon_btnstrip() { btnstrip_solid(coupon_ids); }
+module print_coupon_btnstrip_black() { print_btnstrip_place(coupon_ids) btnstrip_black(coupon_ids); }
+module print_coupon_btnstrip_white() { print_btnstrip_place(coupon_ids) btnstrip_white(coupon_ids); }
+
+// test coupons: front-corner (glass pocket, insert boss, magnet pad, groove and ledge) with its back-corner twin (tongue), and the spine button patch and spine button patch
+cpn_c = [0, 0, 47, 47];          // x0 y0 x1 y1
+cpn_b = [118, 56, 146, 126];
+module coupon_box(c, h = 20) { translate([c[0], c[1], 0]) cube([c[2] - c[0], c[3] - c[1], h]); }
+module coupon_corner() { intersection() { front(); coupon_box(cpn_c); } }
+module coupon_back_corner() { intersection() { back(); coupon_box(cpn_c); } }   // matches coupon_corner: tongue meets groove
+module coupon_bezel_corner() { intersection() { bezel(); coupon_box(cpn_c, 30); } }
+module coupon_button_front() { intersection() { front(); coupon_box(cpn_b); } }
+module coupon_button_plate() { intersection() { spine_plate(); coupon_box(cpn_b); } }
+module print_coupon_corner() { translate([-cpn_c[0], cpn_c[3], t_main]) rotate([180, 0, 0]) coupon_corner(); }
+module print_coupon_back_corner() { translate([-cpn_c[0], -cpn_c[1], 0]) coupon_back_corner(); }   // outside face down, no flip
+module print_coupon_bezel_corner() { translate([-cpn_c[0], cpn_c[3], z_plate_in + bez_t]) rotate([180, 0, 0]) coupon_bezel_corner(); }
+module print_coupon_button_front() { translate([-cpn_b[0], cpn_b[3], t_main]) rotate([180, 0, 0]) coupon_button_front(); }
+module print_coupon_button_plate() { translate([-cpn_b[0], cpn_b[3], t_spine]) rotate([180, 0, 0]) coupon_button_plate(); }
+
+// ============================ STACK-UP TABLE ============================
+function r2(v) = round(v * 100) / 100;
+module row(name, top, note) {
+    echo(str(name, " | top of part z=", r2(top), " | clear to ", note));
+}
+module stack_tables() {
+    echo("=== PI READER STACK-UP (z measured from the outside of the back) ===");
+    echo(str("outer ", case_w, " x ", case_h, " mm; thickness main ", t_main, ", spine ", t_spine));
+    echo(str("cavity behind glass pocket: floor top ", back_floor, " to glass back ", z_glass_back, " = ", r2(cavity_h), " (", r2(cavity_h + glass_pocket_d), " incl. glass pocket)"));
+    echo(str("ZONE glass      : back floor ", back_floor, " + cavity ", r2(cavity_h), " + glass pocket ", glass_pocket_d, " + front plate ", front_plate, " = ", r2(back_floor + cavity_h + glass_pocket_d + front_plate), " (limit 13)"));
+    echo(str("front plate  : ", front_plate, " = clear skin ", r2(bez_skin), " (outside) + bezel recess ", bez_t, " (inside); through window ", r2(win_w + 2 * win_cut_extra), " x ", r2(win_h + 2 * win_cut_extra), " at (", r2(win_x0 - win_cut_extra), ",", r2(win_y0 - win_cut_extra), "), chamfer ", win_chamfer, ", skin overlaps the bezel by >= ", r2(min(win_x0, win_y0, case_h - win_y0 - win_h, bez_x1 - win_x0 - win_w) - wall_t - fit - win_cut_extra), " around the window"));
+    echo(str("glass stack  : plate/bezel underside z=", z_plate_in, ", glass z=", r2(glass_z0), "..", z_plate_in, ", foam ", foam_t, " (z ", r2(z_backer_top), "..", r2(glass_z0), "), backer ", backer_t, " (z ", r2(z_backer_bot), "..", r2(z_backer_top), ")"));
+    echo(str("behind backer: insert top ", r2(back_floor + ins_h), ", gauge ", r2(back_floor + mx_h), ", amigo ", r2(back_floor + amg_h), ", pocket tops ", r2(back_floor + amg_pocket_depth), "/", r2(back_floor + mx_pocket_depth), ", amigo pin tops ", r2(amg_pcb_z0 + amg_pin_h), "; min clearance to backer ", r2(z_backer_bot - max(back_floor + ins_h, back_floor + mx_h, back_floor + amg_pocket_depth, back_floor + mx_pocket_depth, amg_pcb_z0 + amg_pin_h))));
+    echo(str("bezel        : body x 0..", r2(bez_x1), " (outline inset ", r2(wall_t + fit), "), ", bez_t, " thick + ring down to z=", r2(z_backer_bot), " (total ", r2(z_plate_in + bez_t - z_backer_bot), "), window ", r2(win_w), " x ", r2(win_h), " at (", r2(win_x0), ",", r2(win_y0), "), ring ", rim_w, " wide, 2 magnet lugs ", r2(mag_pad_w), " x ", r2(mag_pad_l), ", 3 boss notches d", boss_d + 2 * fit));
+    echo(str("backer       : ", r2(glass_w - 2 * backer_inset), " x ", r2(glass_h - 2 * backer_inset), " x ", backer_t, " at x ", r2(glass_x0 + glass_ox + backer_inset), ", y ", r2(glass_y0 + glass_oy + backer_inset), ", ribbon notch ", bk_notch_w, " wide x ", bk_notch_d, " deep, ribbon bend r ", bend_r, " clear"));
+    echo(str("ZONE spine plate: ", t_main, " + plate ", spine_plate_t, " = ", t_main + spine_plate_t, " (limit 14)"));
+    echo(str("ZONE button cap : cap top z=", t_spine + cap_protrude, " (limit 14, cap_protrude=", cap_protrude, ")"));
+    echo(str("battery  : insert top z=", r2(back_floor + ins_h), ", cell top z=", r2(back_floor + ins_floor + cell_t), ", glass back z=", r2(z_glass_back), ", gap over insert ", r2(z_glass_back - back_floor - ins_h), ", over cell ", r2(z_glass_back - back_floor - ins_floor - cell_t)));
+    echo(str("cell pocket slack: ", ins_in_l - cell_l, " x ", ins_in_w - cell_w, " x ", ins_in_h - cell_t, " (L x W x T)"));
+    echo(str("hat      : stack top z=", r2(back_floor + hat_stack), " in pocket to z=", r2(back_floor + hat_pocket_depth), ", gap to glass back ", r2(z_glass_back - back_floor - hat_stack)));
+    echo(str("amigo    : component side down, PCB z=", r2(amg_pcb_z0), "..", r2(amg_pcb_z0 + amg_pcb), " (top ", r2(back_floor + amg_h), "), pocket to z=", r2(back_floor + amg_pocket_depth), ", gap to front plate underside ", r2(z_plate_in - back_floor - amg_h), "; posts d", amg_post_d, " to z=", r2(amg_pcb_z0), ", USB-C centre z=", r2(usb_z)));
+    echo(str("pwr pin  : through-hole d", pwr_hole_d, " at (", r2(amg_x0 + amg_pwr_x), ",", r2(amg_y0 + amg_pwr_y), ") in the back floor, guide boss d", pwr_boss_d, " to z=", pwr_boss_top, ", button underside z=", r2(amg_pcb_z0 - pwr_btn_h), ", pin gap ", r2(amg_pcb_z0 - pwr_btn_h - pwr_boss_top)));
+    echo(str("max17048 : board x ", r2(mx_x0), "..", r2(mx_x1), ", y ", r2(mx_y0), "..", r2(mx_y0 + mx_l), ", plug edge +X, plugs to x=", r2(mx_x1 + mx_plug_over), ", top z=", r2(back_floor + mx_h), ", gap to glass back ", r2(z_glass_back - back_floor - mx_h), ", clear past plugs to Amigo pocket wall ", r2((amg_x0 - fit - pocket_wall) - (mx_x1 + mx_plug_over + fit)), " (min ", mx_clear_min, ")"));
+    echo(str("pico     : top z=", r2(back_floor + pico_h), ", pocket to z=", r2(back_floor + pico_pocket_depth), ", gap to front plate underside ", r2(z_plate_in - back_floor - pico_h)));
+    echo(str("microSD  : left edge, slot centre y=", sd_card_y, ", shield x ", r2(sd_x0), "..", r2(sd_x0 + sd_l), ", y ", r2(sd_y0), "..", r2(sd_y0 + sd_w), ", top z=", r2(back_floor + sd_h), ", pocket to z=", r2(back_floor + sd_pocket_depth), ", slot ", sd_slot_w, " x ", sd_slot_h, " at z=", r2(sd_slot_z)));
+    echo(str("button   : y=", btn_y, " x=", btn_x, " pitch ", btn_pitch, ", pillar top z=", r2(z_pillar_top), ", tact body bottom z=", r2(z_tact_bottom), ", plunger top z=", r2(z_plunger_top), ", cap (", btn_style, ") underside z=", r2(cap_z0), ", flange ", cap_flange_extra, " wide x ", cap_flange_t, " thick + 45 deg cone ", cap_flange_extra, " high, funnel gap ", cap_fun_gap, ", cap rests on the funnel, pre-travel at rest = ", cap_pretravel));
+    echo(str("joint    : tongue ", tongue_t, " wide x ", tongue_h, " tall (inset ", joint_out + fit, "..", joint_out + fit + tongue_t, "), groove ", groove_w, " x ", groove_d, " (inset ", joint_out, "..", joint_out + groove_w, "), clearance ", fit, " per side and ", r2(groove_d - tongue_h), " on top, wall each side of the groove ", joint_out, " outside / ", r2(joint_wall - joint_out - groove_w), " inside, front wall ", joint_wall, " over the joint (ledge ", r2(joint_wall - wall_t), " wide, 45 deg ramp to z=", r2(z_split + groove_d + joint_wall - wall_t), "), ", len(joint_breaks), " breaks"));
+    echo(str("cap dish : ", cap_dish_d, " deep ellipsoidal dish ", 2 * cap_dish_a, " x ", 2 * cap_dish_b, " on the ", cap_w, " x ", cap_h, " face, 0.8 flat rim at z=", t_spine + cap_protrude, ", white symbols stand flush with the rim (", cap_inlay_t, " thick, ", r2(cap_dish_d), " proud of the dish floor)"));
+    echo(str("ribbon   : exits glass edge at z=", r2(ribbon_z), ", return strand z=", r2(ribbon_z - 2 * bend_rc), ", bend inner r=", bend_r, ", return strand ends at hat edge x=", r2(hat_x1), " (connector z ~", r2(back_floor + 1.61 + 0.5), " ASSUMED)"));
+    echo(str("ribbon bay apex x=", r2(glass_pocket_x1 + bend_rc + ribbon_t), ", ribbon centre y=", r2(ribbon_cy)));
+    echo(str("insert   : screw boss insert hole top z=", z_split + insert_hole_depth, " vs plate underside ", z_plate_in, " = skin ", r2(t_main - z_split - insert_hole_depth), " over insert (limit ok if >= 1.2)"));
+    echo(str("screws   : M2 x ", z_split - (bed_cbore ? screw_cbore_depth : 0) + insert_len - 0.4, " recommended (M2x6), ", len(boss_pts), " pcs"));
+    for (p = mag_pts) echo(str("magnet   : (", p[0], ",", p[1], ") pocket z=", r2(p[2] - mag_pocket_t), "..", r2(p[2]), ", skin to the outside face ", r2((p[0] > spine_x0 ? t_spine : t_main) - p[2]), " (spine skin includes the 1.0 spine plate)"));
+    echo(str("reed     : MKA14103 pocket ", reed_pocket_l, " x ", reed_pocket_w, " x ", reed_pocket_d, " at (", reed_pt[0], ",", reed_pt[1], "), lead channels ", reed_chan_w, " x ", reed_chan_l, " each end, post top z=", r2(reed_post_top), ", glass top z=", r2(reed_post_top - reed_pocket_d + reed_glass_d), ", bar underside z=", r2(mag_pts[1][2] - mag_pocket_t), ", gap post/glass to bar ", reed_mag_gap, "/", r2(mag_pts[1][2] - mag_pocket_t - (reed_post_top - reed_pocket_d + reed_glass_d))));
+    echo(str("screen_pad: z ", r2(z_backer_top), "..", r2(z_backer_top + pad_t), ", ", pad_t, " thick, size ", r2(glass_w - 2 * backer_inset - 2 * pad_inset), " x ", r2(glass_h - 2 * backer_inset - 2 * pad_inset), ", frame ", pad_frame, ", grid ", pad_line, " lines on ~", pad_pitch, " pitch"));
+    echo(str("lead 1 (cell PCM to gauge plug A) path ", r2(plen(lead1)), " of ", lead_len, " mm, spare ", r2(lead_len - plen(lead1)), " mm (coil bay circumference ", r2(2 * PI * (coil_r_in - 1)), ")"));
+    echo(str("lead 2 (gauge plug B to Amigo BAT) jumper path ", r2(plen(lead2)), " mm"));
+    echo(str("front window ", r2(win_w), " x ", r2(win_h), " at (", r2(win_x0), ",", r2(win_y0), "); bezel left ", r2(win_x0), ", right ", r2(case_w - win_x0 - win_w), ", bottom ", r2(win_y0), ", top ", r2(case_h - win_y0 - win_h)));
+    echo(str("hat pocket x ", r2(hat_x0), "..", r2(hat_x1), ", y ", r2(hat_y0), "..", r2(hat_y0 + hat_l)));
+}
+
+// ============================ DISPATCH ============================
+if (echo_tables) stack_tables();
+if (part == "assembly") assembly();
+else if (part == "interior") { color([0.75, 0.9, 1.0, 0.45]) back(); color([0.95, 0.95, 0.95]) battery_insert(); ghosts(); color([0.05, 0.05, 0.05, 0.5]) backer(); color([0.25, 0.25, 0.3, 0.9]) screen_pad(); color([0.05, 0.05, 0.05, 0.6]) bezel(); }
+else if (part == "exploded") { assembly_exploded(); }
+else if (part == "back") back();
+else if (part == "front") front();
+else if (part == "bezel") bezel();
+else if (part == "backer") backer();
+else if (part == "screen_pad") screen_pad();
+else if (part == "print_screen_pad") print_screen_pad();
+else if (part == "spine_plate") spine_plate();
+else if (part == "battery_insert") battery_insert();
+else if (part == "caps") caps_assembled();
+else if (part == "print_back") print_back();
+else if (part == "print_front") print_front();
+else if (part == "print_bezel") print_bezel();
+else if (part == "print_backer") print_backer();
+else if (part == "print_spine_plate") print_spine_plate();
+else if (part == "print_battery_insert") print_battery_insert();
+else if (part == "print_caps") print_caps();
+else if (part == "print_caps_black") print_caps_black();
+else if (part == "print_caps_white") print_caps_white();
+else if (part == "print_coupon_cap_black") print_coupon_cap_black();
+else if (part == "print_coupon_cap_white") print_coupon_cap_white();
+else if (part == "btnstrip") btnstrip();
+else if (part == "btnstrip_black") btnstrip_black();
+else if (part == "btnstrip_white") btnstrip_white();
+else if (part == "print_btnstrip_black") print_btnstrip_black();
+else if (part == "print_btnstrip_white") print_btnstrip_white();
+else if (part == "coupon_btnstrip") coupon_btnstrip();
+else if (part == "print_coupon_btnstrip_black") print_coupon_btnstrip_black();
+else if (part == "print_coupon_btnstrip_white") print_coupon_btnstrip_white();
+else if (part == "btnstrip_preview") { color([0.04, 0.04, 0.04]) btnstrip_black(); color([1, 1, 1]) btnstrip_white(); }
+else if (part == "caps_preview") { color([0.04, 0.04, 0.04]) caps_assembled_black(); color([1, 1, 1]) caps_assembled_white(); }
+else if (part == "coupon_corner") coupon_corner();
+else if (part == "coupon_button_front") coupon_button_front();
+else if (part == "coupon_button_plate") coupon_button_plate();
+else if (part == "coupon_bezel_corner") coupon_bezel_corner();
+else if (part == "coupon_back_corner") coupon_back_corner();
+else if (part == "print_coupon_back_corner") print_coupon_back_corner();
+else if (part == "print_coupon_bezel_corner") print_coupon_bezel_corner();
+else if (part == "print_coupon_corner") print_coupon_corner();
+else if (part == "print_coupon_button_front") print_coupon_button_front();
+else if (part == "print_coupon_button_plate") print_coupon_button_plate();
+
+module assembly_exploded() {
+    color([0.75, 0.9, 1.0, 0.4]) back();
+    color([0.95, 0.95, 0.95]) translate([0, 0, 8]) battery_insert();
+    color([0.05, 0.05, 0.05]) translate([0, 0, 22]) backer();
+    color([0.22, 0.22, 0.25]) translate([0, 0, 26]) screen_pad();
+    color([0.82, 0.84, 0.78]) translate([0, 0, 30]) comp_glass();
+    color([0.05, 0.05, 0.05]) translate([0, 0, 38]) bezel();
+    color([0.75, 0.9, 1.0, 0.3]) translate([0, 0, 50]) front();
+    color([0.1, 0.1, 0.1]) translate([0, 0, 64]) spine_plate();
+}
