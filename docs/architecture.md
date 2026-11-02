@@ -93,6 +93,15 @@ PC side (`tools/`):
 - Offline fallback: if the SD has `/update/` with a valid manifest, copy it to `/next` and follow the same path.
 - Core MicroPython: back off, USB plus BOOTSEL, or the SWD header.
 
+### 9a. Gateway updates (OTA)
+- `tools/publish.py` packs `app/` into a release on the gateway: manifest = {version, channel, min_core, files: [{path, sha256, size}]}.
+- Channels: `dev` and `stable`, chosen in `/settings.json`.
+- Manifest signed with HMAC-SHA256 using a per-reader key kept on the reader SD and the gateway only, never in the repo.
+- Flow: sync starts, reader fetches manifest. If newer and the signature is valid, show "update <v> ready. menu = install, back = later". Never install without a button press.
+- Install: download each file into `/next`, verify its hash, write the manifest last. Reboot, then the normal swap, trial and rollback (section 9).
+- Next sync reports {device id, version, result: installed | rolled_back | failed} to the gateway log.
+- Bench: USB plus `mpremote` stays the fast path while the back is off.
+
 ## 10. Sync (v2, stubbed in v1)
 - Wi-Fi off by default. Triggers: hold back + menu, menu "sync now", optional daily timer wake, optionally when charging starts.
 - Gateway: small service on a Pi on the home LAN. Holds the master books and profiles and runs the renderer.
@@ -104,9 +113,9 @@ PC side (`tools/`):
 ## 11. Milestones
 1. Read one book end to end in the simulator, then on the Pico: render, open, next and prev, position survives sleep.
 2. Menu, library with covers, size switch by offset, left-hand mode, cover sleep and wake.
-3. Profiles.
-4. Update path: `/next`, rollback, SD `/update`.
-5. Gateway, then sync.
+3. Minimal gateway (clock + updates) and the update path: `/next`, rollback, SD `/update`, OTA with confirm.
+4. Profiles.
+5. Full sync (profiles and books).
 6. Battery UI and low-battery alert.
 
 ## 12. Open (TBD from bench)
