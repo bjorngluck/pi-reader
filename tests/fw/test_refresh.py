@@ -29,22 +29,20 @@ def _streams(log):
 
 class RefreshTests(unittest.TestCase):
     def test_counter(self):
-        partials = 6
+        partials = 10
         kinds = []
-        for _ in range(8):
-            kind, partials = panel.plan(partials, 6)
+        for _ in range(12):
+            kind, partials = panel.plan(partials, 10)
             kinds.append(kind)
-        self.assertEqual(
-            kinds,
-            ["full", "partial", "partial", "partial", "partial", "partial", "partial", "full"],
-        )
+        self.assertEqual(kinds, ["full"] + ["partial"] * 10 + ["full"])
         self.assertEqual(partials, 0)
 
     def test_full_inverts_old_plane_only(self):
         hw = board.FakeHardware(os.path.join(HERE, "unused"))
-        view = panel.Panel(hw, every=6)
+        view = panel.Panel(hw)
+        self.assertEqual(view.every, 10)
         image = bytes((index * 3) & 0xFF for index in range(panel.PAGE))
-        nxt = view.show(image, 6)
+        nxt = view.show(image, 10)
         self.assertEqual(view.last_kind, "full")
         self.assertEqual(nxt, 0)
         streams = _streams(hw.log)

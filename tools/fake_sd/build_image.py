@@ -57,7 +57,7 @@ def build(dest):
     with open(os.path.join(profiles, "default.json"), "w", encoding="utf-8") as handle:
         json.dump(profile, handle)
     config = {
-        "full_every": 6,
+        "full_every": 10,
         "low_voltage": 3.3,
         "profile": "default",
         "sleep_ms": 3600000,
@@ -69,7 +69,7 @@ def build(dest):
         "profile": "default",
         "book": "demo.s17.epbk",
         "page": 0,
-        "partials": 6,
+        "partials": 10,
         "index": 0,
         "trial": "",
     }

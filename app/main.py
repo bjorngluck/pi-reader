@@ -52,7 +52,7 @@ def _isdir(path):
 
 def load_config(root):
     cfg = {
-        "full_every": 6,
+        "full_every": 10,
         "low_voltage": 3.3,
         "profile": "default",
         "sleep_ms": 3600000,

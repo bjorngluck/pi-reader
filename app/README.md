@@ -75,7 +75,7 @@ full refresh. Below `low_voltage` the device draws a low-battery screen and slee
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `full_every` | 6 | Full refresh after this many partials |
+| `full_every` | 10 | Full refresh after this many partials |
 | `low_voltage` | 3.3 | Sleep when the cell (or VSYS) is below this |
 | `profile` | `default` | Profile name when state has none |
 | `sleep_ms` | 3600000 | Timed light sleep. A pin edge wakes sooner |
