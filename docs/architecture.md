@@ -29,6 +29,7 @@ Status: v1 for the base build. Bench numbers still open are marked TBD.
 - Panel deep sleeps between turns, so its RAM is lost. On wake: send old frame, send new frame, partial refresh.
 - Full refresh every N partial refreshes (N TBD from bench ghosting count; default 10), plus always on: book open, menu exit, size change, wake from cover open.
 - The partial counter lives in `/state.json`.
+- 1-bit only: partial refresh works only in black and white. images are dithered on the PC. possible later: an optional 4-grey page type for covers and image pages only, drawn with a full refresh (header version bump). text pages stay 1-bit.
 
 ## 5. Book format (`.epbk`)
 - Rendered on the PC (later the gateway) from DRM-free EPUB. Recipes use the same path.
