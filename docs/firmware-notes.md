@@ -31,6 +31,7 @@ Host checks are `tests/fw/`. `tools/fake_sd/` builds a card folder and runs
 | microSD SPI0 | CLK GP18, MOSI GP19, MISO GP16, CS GP17 |
 | Buttons to GND, internal pull-ups | prev GP14, next GP15, menu GP20, back GP21 |
 | Reed (cover) to GND, internal pull-up | GP7 |
+| USB present | GP6 input, no pull. 100k/100k divider off USB 5V. High means USB is present |
 | MAX17048 I2C0, address 0x36 | SDA GP4, SCL GP5 |
 | VSYS fallback | ADC3 is VSYS/3 |
 
@@ -41,7 +42,8 @@ only, same bytes.
 ## Reed
 
 The cover reed is GP7, the other lead to GND, internal pull-up. A change on
-that pin wakes the Pico, same as the four buttons. Cover closed sleeps.
+that pin wakes the Pico, same as the four buttons. GP6 (USB present) is the
+other edge wake: no pull, high when the USB 5V divider is up. Cover closed sleeps.
 Opening the cover shows the book again. Hold back and menu together calls
 the sync stub.
 

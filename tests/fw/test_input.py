@@ -21,6 +21,16 @@ import sim
 
 
 class InputTests(unittest.TestCase):
+    def test_usb_present_is_gp6_and_idles_low(self):
+        self.assertEqual(board.USB_PRESENT, 6)
+        self.assertEqual(board.PINS["usb_present"], board.USB_PRESENT)
+        self.assertIn("usb_present", board.WAKE_NAMES)
+        self.assertIn("usb_present", board.EDGE_WAKE)
+        hw = board.FakeHardware(os.path.join(HERE, "unused"))
+        self.assertEqual(hw.pin_value("usb_present"), 0)
+        hw.pin_value("usb_present", 1)
+        self.assertEqual(hw.pin_value("usb_present"), 1)
+
     def test_classify_hold_and_single(self):
         idle = {name: 1 for name in ("prev", "next", "menu", "back", "reed")}
         self.assertEqual(input.classify(idle), "idle")

@@ -18,15 +18,21 @@ PINS = {
     "menu": 20,
     "back": 21,
     "reed": 7,
+    "usb_present": 6,
     "sda": 4,
     "scl": 5,
 }
+
+# GP6, input, no pull. A 100k/100k divider off USB 5V. High means USB is present.
+USB_PRESENT = PINS["usb_present"]
 
 GAUGE_ADDR = 0x36
 VSYS_ADC = 3
 
 BUTTONS = ("prev", "next", "menu", "back")
-WAKE_NAMES = BUTTONS + ("reed",)
+WAKE_NAMES = BUTTONS + ("reed", "usb_present")
+# Reed and USB present wake on either edge. Buttons wake on press (falling).
+EDGE_WAKE = ("reed", "usb_present")
 
 
 def app_dir():
@@ -55,6 +61,8 @@ class FakeHardware:
         ):
             self.pins[name] = 1
         self.pins["panel_dc"] = 0
+        # No USB until a test says so. High means the 5V divider is up.
+        self.pins["usb_present"] = 0
         self.log = []
         self.i2c_present = False
         self.i2c_mem = {}
@@ -153,7 +161,10 @@ class PicoHardware:
             "sd_cs": Pin(PINS["sd_cs"], Pin.OUT, value=1),
         }
         for name in WAKE_NAMES:
-            self._pins[name] = Pin(PINS[name], Pin.IN, Pin.PULL_UP)
+            if name == "usb_present":
+                self._pins[name] = Pin(PINS[name], Pin.IN)
+            else:
+                self._pins[name] = Pin(PINS[name], Pin.IN, Pin.PULL_UP)
 
     def pin_value(self, name, value=None):
         self._ensure()
@@ -215,7 +226,7 @@ class PicoHardware:
         pins = []
         for name in WAKE_NAMES:
             pin = self._pins[name]
-            if name == "reed":
+            if name in EDGE_WAKE:
                 pin.irq(latch(name), machine.Pin.IRQ_FALLING | machine.Pin.IRQ_RISING)
             else:
                 pin.irq(latch(name), machine.Pin.IRQ_FALLING)
