@@ -1,5 +1,7 @@
 # Pi Reader print guide v0.3
 
+> v0.4 (bare Pico, harness, USB and SWD openings) is a DRAFT, untested. Do not print the v0.4 back or front until the bench passes. The STLs and the print poses below are v0.3. The v0.4 scad changes only the back (flipped Pico pocket with posts, gates, BOOTSEL pin hole and boss, rotated gauge pocket) and the micro-B opening in both halves. The Pico pocket is in the inner face, the bed face has no recess apart from the 2.0 pin hole.
+
 Date: 2026-11-01. Printer assumptions: 0.4 mm nozzle, 0.4 mm line width, 0.2 mm layers (caps 0.1). No supports on any part. Never put a recess on the bed face (the only exceptions are the open counterbores of the back screws and the cap dish, both flagged below).
 
 STLs: `case/stl/print/` is in print pose (z=0 on the bed). `case/stl/` holds the same parts in assembly pose for viewing and for clash testing. Cap STLs `caps_black.stl` and `caps_white.stl` are already in print pose and must be loaded together so they share one origin (no auto-centre per file).

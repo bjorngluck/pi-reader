@@ -1,4 +1,4 @@
-// Clash test helper (v0.3). Usage: openscad -D 'a="comp_pico"' -D 'b="back"' -o out.stl clash_test.scad
+// Clash test helper (v0.3, v0.4 adds comp_harness). Usage: openscad -D 'a="comp_pico"' -D 'b="back"' -o out.stl clash_test.scad
 // The result is the intersection of a and b. No output file (empty geometry) means no contact at all.
 // A file with zero volume is face contact only. Run clash_test.sh to run every pair.
 include <pi_reader_case.scad>
@@ -31,6 +31,8 @@ module obj(n) {
   else if (n == "comp_sd") comp_sd();
   else if (n == "comp_reed") comp_reed();
   else if (n == "comp_mags") comp_mags();
+  else if (n == "comp_harness") comp_harness();
+  else if (n == "comp_leads") comp_leads();
   else if (n == "comp_tact") for (y = btn_y) comp_tact(y);
 }
 intersection() { obj(a); obj(b); }

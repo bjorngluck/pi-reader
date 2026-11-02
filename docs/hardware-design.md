@@ -1,6 +1,6 @@
-# Pi Reader hardware design v0.3
+# Pi Reader hardware design v0.3 / v0.4 draft
 
-Date: 2026-11-01. Case source: `case/pi_reader_case.scad` (OpenSCAD 2021.01). Status: designed and clash tested in CAD, not printed yet.
+Date: 2026-11-01 (v0.4 draft 2026-11-02). Case source: `case/pi_reader_case.scad` (OpenSCAD 2021.01). Status: v0.3 designed and clash tested in CAD, not printed yet. **v0.4 is a DRAFT, untested: do not print until the bench passes.** v0.4 changes only the Pico area, the wire harness and the access openings, see section 4a.
 
 Pi Reader is a DIY e-ink book reader. Pages are pre-rendered on a PC, the device only decodes and shows them. The case is a portrait grip with the spine on the right edge, a clear PETG shell, a black bezel, four buttons on the spine and bar magnets for a cover.
 
@@ -12,7 +12,7 @@ Pi Reader is a DIY e-ink book reader. Pages are pre-rendered on a PC, the device
 | Walls | 2.0 mm shell wall, 1.2 mm back floor, 1.2 mm front plate |
 | Panel | Waveshare 7.5in e-Paper, 800 x 480, glass 111.3 x 170.8 x 1.45 mm, active area 97.92 x 163.2 mm |
 | Window | 98.42 x 163.7 mm cut right through the clear front (0.25 mm per side around the active area), 0.4 mm chamfer outside |
-| Brain | Raspberry Pi Pico 2 W in a pocket in the cavity, no USB exposed |
+| Brain | Raspberry Pi Pico 2 W (bare board in v0.4) in a pocket in the cavity, USB micro-B opening in the bottom wall in v0.4 |
 | Power | 2800 mAh 1S LiPo, MAX17048 gauge, LiPo Amigo Pro charger (USB-C) |
 | Storage | microSD shield on the left edge |
 | Input | 4 tactile buttons under dished PETG caps on the spine, reed switch for the cover magnet |
@@ -60,7 +60,7 @@ X is width (0 to 146, spine on the right, spine plate from x=121). Y is height (
 | 6.85 to 8.1 | Amigo Pro PCB | | component side down, pocket to z=8.5 |
 | up to 7.05 | LiPo cell | 2800 mAh | cell top 7.05, 3.15 below the glass back |
 | up to 6.85 | e-ink HAT stack | | pocket to z=7.4 |
-| up to 5.2 | Pico 2 W | | pocket to z=6.2 |
+| up to 5.5 | Pico 2 W (v0.4b bare board, flipped: parts z 1.5 to 4.5, PCB 4.5 to 5.5, wire pads at 5.95, crossings to 7.3) | | pocket to z=7.0 in v0.4b (6.2 in v0.3), 1.65 under the backer |
 | up to 4.7 | microSD shield | | pocket to z=5.2 |
 | 4.0 to 5.2 | Tongue and groove | | tongue on the back z 4.0 to 5.0, groove in the front z 4.0 to 5.2 |
 | 1.2 to 8.5 | Battery insert | PETG | 7.3 tall |
@@ -96,9 +96,19 @@ Cap tops stay at z=14.0, flush with the spine plate. Each cap face carries a 0.3
 
 Print risk, flagged: the dish is a shallow recess on the bed face of the cap (0.3 deep, about 7 degrees at the edge). The first black layer in the dish bridges over air between the white strokes. Print the cap coupon first. The 0.3 dish depth is not a multiple of the 0.2 layer, so print the caps at 0.1 mm layers (tiny parts, the dish then resolves exactly). If the dish sags, set `cap_dish_d = 0` (flat, flush caps, symbols unchanged).
 
-## 5. Clash test (v0.3)
+## 4a. v0.4 draft: bare Pico, harness, access (UNTESTED, do not print until the bench passes)
+
+- Pico pocket (v0.4b, flipped): in the inner face of the back half only, inner 21.4 x 53.2 (21.4 x 51.4 board plus a 1.8 USB nose), flat floor, depth 5.8 (walls to z=7.0). The parts face the back and hang 0.3 off the floor (parts z 1.5 to 4.5, PCB z 4.5 to 5.5, four posts), skin behind the pocket 1.2, no recess on the bed face. Wire pads at z 5.95, crossings at z 6.85 (wire top 7.3). Gap from the wall tops to the backer underside 1.65, from the wire tops 1.35, limit 8.5 for pocket tops, so the shell stays 13.0. No stack-height problem.
+- Wires: 36 wires in `harness` (scad section 13), table and diagram in `harness.md`. Comb slots, band gates and pocket wall gates are cut into the back.
+- Access: micro-B opening 12.5 x 7.7 in the bottom wall (the USB shell z 1.9 to 4.5 sits inside it). SWD pads and the test point column are on the pad face, open to the cavity with the front off (no windows in v0.4b). BOOTSEL: 2.0 pin hole through the back at (43.2, 15.9) with a 4.0 boss, a foam hold-down is a bench item (decision 20).
+- microSD shield flipped (socket toward the back, ledge ring, card slot centre z=2.3, finger relief z 0.6 to 4.6), top z unchanged at 4.7, see decision 16. The MAX17048 gauge is NOT flipped (a flip puts the wire face 0.63 mm above the backer underside, decision 17), it is rotated 180 degrees about Z so the plugs face the cell, with own lanes for the two short leads (decision 19).
+- Renders: `case/png/v04/`. STLs are not regenerated for v0.4.
+
+## 5. Clash test (v0.3 text, rerun for v0.4b)
 
 167 pairs: every component ghost against every printed part, tact switches against all printed parts, printed against printed, component against component, and the joint clearance probe (the tongue grown by 0.19 mm on every side against the front). Result: no volume overlap anywhere. The only contacts are zero-volume face contacts (glass on bezel and pad, back floor under the hat, Amigo, gauge, Pico and SD, back on front at the split plane, spine plate on the front, backer on the pad, glass ribbon and hat ribbon). Sensitivity check: the same probe grown by 0.21 mm touches the front (11.4 mm3), so the 0.19 pass proves at least 0.19 clearance. `case/clash_test.sh` reruns all of it.
+
+v0.4b rerun (2026-11-02, flipped Pico, rotated gauge, 12 components including `comp_harness` and `comp_leads`): no volume overlap anywhere, every contact is a zero-volume face contact (the v0.3 list plus the lead 1 end on the battery insert and the lead 2 end on the Amigo BAT socket and the gauge plug). No Pico, harness or lead contact with any printed part. The `tongue_grown` probe against the front does not appear.
 
 ## 6. Component list
 
@@ -114,7 +124,8 @@ Pico 2 W pins (bench wiring v0, buttons and sensors are active low with internal
 | microSD on SPI0 | GP18 CLK, GP19 MOSI, GP16 MISO, GP17 CS, 3V3, GND |
 | MAX17048 gauge (I2C, 0x36) | GP4 SDA, GP5 SCL, 3V3, GND, INT optional to GP22 |
 | Buttons | prev GP14, next GP15, menu GP20, back GP21, other leg of each tact to GND |
-| Reed switch (MKA14103) | one lead to GP7 with internal pull-up, other lead to GND, wakes the Pico when the cover magnet moves away. GP22 stays the optional gauge INT |
+| USB present sense | Amigo 5V pad through a 100k / 100k divider to GP6 (v0.4 draft) |
+| Reed switch (MKA14103) | GP7 to GND, internal pull-up, wakes the Pico when the cover magnet moves away (GP22 is only the optional gauge INT) |
 
 Power chain: LiPo 2800 mAh (protected cell) to the MAX17048 plug A, gauge plug B through a short JST PH jumper to the Amigo Pro BAT socket, Amigo DEVICE output to the Pico supply. The gauge sits in line and measures the cell. The older bench drawing `wiring.png` still shows a TP4056 and a Schottky diode, the Amigo Pro replaces them (see decision 8).
 
@@ -140,10 +151,12 @@ See `print-guide.md`.
 3. JST PH plug dimensions on the MAX17048 and the Amigo (plug size and the 6 mm width, offset 4 mm each side of the centre line are assumed).
 4. SD socket centring on the shield (slot centre y=38 assumes a centred socket).
 5. HAT FPC connector position (assumed centred on the long edge, 32.5 mm from the end) and the ribbon return strand height (z about 3.31, assumed).
-6. Reed wire routing through the 1 x 4 lead channels and out to the Pico.
+6. Reed wire routing through the 1 x 4 lead channels and out to the Pico (v0.4 draft routes it, see `harness.md`, including the 1.0 mm pinch at the left boss).
 7. Magnet pull test: 4 + 4 bars 19 x 4.5 x 1.65, check polarity, hold and the reed trigger distance.
 8. Cap dish print test (bridging over the dish, see 4.2) and the tongue clearance coupon (0.2 per side may need 0.25 on this printer).
-9. Pico firmware update path: see `firmware-notes.md`. The core is flashed over USB with the case open, or through the SWD header. Application updates land in `/next` (sync) or `/update` (SD card) and roll back if the boot check fails.
+9. Pico firmware update path: v0.3 had no USB access. v0.4 draft adds a micro-B opening. SWD and the test points are open on the pad face with the case open. Updates over USB use `machine.bootloader()` (BOOTSEL by software), an unresponsive board needs BOOTSEL through the 2.0 pin hole in the back, or SWD with the case open. Wi-Fi update is not implemented. Unplug the Amigo DEVICE lead or the cell while flashing (VBUS back-feed unverified).
+12. v0.4b Pico flip: BOOTSEL position and height, the hold-down against the pin, the antenna keep-out (nine wires cross, five wrap round the north end, pins 17 and 24 on the edge) and Wi-Fi range need a bench check, see `harness.md`.
+11. v0.4 harness: HAT PWR GPIO is TBD, HAT connector, SD shield pad, gauge pad, tact leg and Amigo DEVICE polarity positions are assumed, see `harness.md` section 5.
 10. The back screw counterbores (d 4.2 x 1.4, `bed_cbore = true`, from v0.1) open onto the bed face. The step at z=1.4 is a short bridge (0.9 mm per side). Check it on the back corner coupon, else set `bed_cbore = false`.
 
 ## 11. Battery safety
@@ -157,4 +170,9 @@ See `print-guide.md`.
 
 ## 12. Decision log
 
-See `decisions.md`. Summary (all 2026-11-01): 4 buttons, clear PETG with black bezel and backer, open screen window, TPU screen pad instead of foam, reed instead of Hall sensor, bar magnets, Pico in the cavity without USB, Amigo Pro replacing the TP4056, separate PETG caps over the TPU strip, flush dished caps, tongue and groove joint.
+See `decisions.md`. Summary (all 2026-11-01): 4 buttons, clear PETG with black bezel and backer, open screen window, TPU screen pad instead of foam, reed instead of Hall sensor, bar magnets, Pico in the cavity (v0.4: bare board with a USB opening, decisions 12 to 15), Amigo Pro replacing the TP4056, separate PETG caps over the TPU strip, flush dished caps, tongue and groove joint.
+
+## bench checks added 2026-11-02
+
+- wifi rssi with the back fitted, compared to bare board. if range drops, move the pico antenna end, do not change the sync model.
+- time a full sync with the back fitted.
