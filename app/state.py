@@ -11,7 +11,7 @@ DEFAULTS = {
     "profile": "default",
     "book": "",
     "page": 0,
-    "partials": 6,
+    "partials": 10,
     "index": 0,
     "trial": "",
 }

@@ -146,7 +146,7 @@ def message_image(text):
 
 
 class Panel:
-    def __init__(self, hw, every=6):
+    def __init__(self, hw, every=10):
         self.hw = hw
         self.every = every
         self.last_kind = None

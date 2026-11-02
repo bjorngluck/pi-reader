@@ -14,7 +14,7 @@ library. Wi-Fi is not in this build. `sync.py` is a stub.
 | `app/board.py` | Pins and hardware. Fakes live here so host tests do not touch the chip |
 | `app/state.py` | `reading`, `menu`, `library`, `sleeping` in `/sd/state.json` |
 | `app/book.py` | EPBK v0 header, page table, PackBits, page and character offset |
-| `app/panel.py` | Driver, full and partial refresh, full frame every N partials |
+| `app/panel.py` | Driver, full and partial refresh, full frame every 10 partials by default |
 | `app/input.py` | Four buttons, reed, hold back+menu |
 | `app/library.py` | `/books`, `/profiles/<name>.json`, last-read list |
 | `app/gauge.py` | MAX17048 at 0x36, VSYS on ADC3 if the gauge is missing |
