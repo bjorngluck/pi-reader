@@ -21,6 +21,7 @@ Status: v1 for the base build. Bench numbers still open are marked TBD.
 | Gauge | I2C0 | SDA GP4, SCL GP5, addr 0x36, INT GP22 (reserved) |
 | Buttons | GPIO | prev GP14, next GP15, menu GP20, back GP21 (pull-up, to GND) |
 | Cover | GPIO | reed switch GP7 (pull-up, closed = sleep) |
+| USB present | GPIO | GP6, Amigo 5 V in via 100k/100k divider, wake on rising edge |
 
 ## 4. Display and refresh policy
 - Waveshare 7.5in V2, 800x480, 1-bit, used in portrait at 480x800, spine on the right.
@@ -97,8 +98,11 @@ PC side (`tools/`):
 - `tools/publish.py` packs `app/` into a release on the gateway: manifest = {version, channel, min_core, files: [{path, sha256, size}]}.
 - Channels: `dev` and `stable`, chosen in `/settings.json`.
 - Manifest signed with HMAC-SHA256 using a per-reader key kept on the reader SD and the gateway only, never in the repo.
-- Flow: sync starts, reader fetches manifest. If newer and the signature is valid, show "update <v> ready. menu = install, back = later". Never install without a button press.
-- Install: download each file into `/next`, verify its hash, write the manifest last. Reboot, then the normal swap, trial and rollback (section 9).
+- Triggers: USB plugged in (GP6 wake), menu "check for updates", or any sync.
+- Flow: fetch manifest. If newer and the signature is valid, download each file into `/next`, verify its hash, write the manifest last. Any mismatch: discard, install nothing.
+- Then show "update <v> ready, install?". Next installs, back skips. Never install without a button press.
+- Install: reboot, then the normal swap, trial and rollback (section 9).
+- Dev loop: `tools/publish.py --channel dev` bumps the version and publishes; one plug-in or menu tap pulls it.
 - Next sync reports {device id, version, result: installed | rolled_back | failed} to the gateway log.
 - Bench: USB plus `mpremote` stays the fast path while the back is off.
 
@@ -124,3 +128,6 @@ PC side (`tools/`):
 - Press-to-page time (target under 1 s).
 - Sleep current at the cell (sets runtime).
 - Wi-Fi connect and transfer time (sets sync cost).
+
+## 13. Later roadmap
+- Central management app on the gateway: authenticated web UI for library, profiles, reader fleet (versions, battery, update results) and releases. Reuse patterns from PiHerder.
