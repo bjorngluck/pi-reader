@@ -1,10 +1,21 @@
-# Pi Reader harness map v0.4d (DRAFT, untested, do not print until the bench passes)
+# Pi Reader harness map v0.4e (DRAFT, untested, do not print until the bench passes)
 
-Date: 2026-11-03 (v0.4d), first written 2026-11-02. Scope: the Pico 2 W is a bare board (no headers, 21 x 51 x 1.0 PCB, about 3 mm of parts including the RF can), mounted FLIPPED (components toward the clear back, flat pad face toward the cavity), and every connection is a soldered wire on that pad face. This file lists every wire, where it goes and how long to cut it. The geometry comes from `case/pi_reader_case.scad` section 13 (`harness`), the table is the output of `stack_tables()` (lines starting with `WIRE|`).
+Date: 2026-11-03 (v0.4e and v0.4d), first written 2026-11-02. Scope: the Pico 2 W is a bare board (no headers, 21 x 51 x 1.0 PCB, about 3 mm of parts including the RF can), mounted FLIPPED (components toward the clear back, flat pad face toward the cavity), and every connection is a soldered wire on that pad face. This file lists every wire, where it goes and how long to cut it. The geometry comes from `case/pi_reader_case.scad` section 13 (`harness`), the table is the output of `stack_tables()` (lines starting with `WIRE|`).
 
 Do not trust any length until a real board has been laid out in the case. Items marked ASSUMED or TBD are not verified.
 
-## 0. What changed from v0.4c to v0.4d
+## 0. What changed from v0.4d to v0.4e
+
+v0.4e moves the reed switch from y 140 to y 106 (see `hardware-design.md` section 4e: it has to sit away from every case magnet so the cover can switch it). Nothing else in the harness moved. Same 40 wires, same pins, the only two routes that changed are R01 and R02. The lead height above the post also changed (see 3).
+
+1. **R01 (GP7, pin 10) and R02 (GND, pin 13) are much shorter.** R01 is 103.3 mm routed (was 137.5, 34.2 mm shorter), cut 118.3 mm. R02 is 130.6 mm routed (was 169.3, 38.7 mm shorter), cut 145.6 mm. The reed is now 34 to 39 mm closer to where its wires go.
+2. **R01** leaves the south end of the glass (y 95.2), runs on to y 92.0 at the lead height, drops to z 4.2 at x 8.6, y 89.0 and joins the old common run (x 8.6, down to y 57, east to the Pico at z 1.75). **R02** leaves the north end (y 116.8, then y 120.5), drops to z 3.0 in the wall lane x 6.3 at y 121.5 and runs south along the outer wall past the post (the lane is 1.15 wide for a 0.9 wire, the tightest spot in the harness, unchanged) down to y 87.0, then x 6.8 (z 3.0, then z 1.75 at y 83.5) and joins the old common run. In v0.4d R02 started at y 155 and ran 47 mm further along the wall beside the cell insert.
+3. **Lead height.** The reed leads leave the post at z 9.9 (post top 10.45 minus 0.55), v0.4d had 0.65. The real MKA-14103 glass is 2.3 mm (it was modelled 2.0), so the glass top is now at z 10.35 and the wire has to stay clear of it. This only changes the first 3.5 mm of R01 and R02.
+4. **Totals.** 40 wires, **3939.9 mm routed, 4579.9 mm cut**: 72.9 mm shorter than v0.4d, 414.6 mm shorter than v0.4c, 497.8 mm shorter than v0.4b. The reed group is 233.9 mm routed (was 306.8), 263.9 mm cut (was 336.8).
+5. The wire against wire check reports 0 overlapping pairs on the final geometry.
+6. The case magnets and the cover are not wired, they only matter here because the reed is 22.9 mm from the nearest case magnet (cover off) and 5.1 mm from the trigger magnet in the cover (cover on).
+
+## 0a. Earlier: v0.4c to v0.4d
 
 v0.4d moves the Amigo 12.0 mm further west (x0 101.2, was 113.2) so it sits behind the screen, and makes the black trim uniform. The electronics are the same, the harness is still 40 wires with the same pins. 12 of the 40 routes changed (G01 to G05, L01 to L04, P02, P03, V03).
 
@@ -46,7 +57,7 @@ v0.4c is a case change (flat one piece front, tray and lid split at the front ed
 | SD SPI0 CLK, MOSI, MISO, CS | GP18, GP19, GP16, GP17 | 24, 25, 21, 22 | firmware pin map (fixed by the RP2350 SPI0 pin function, GP16 to GP19) |
 | USB present sense (Amigo 5V through a 100k / 100k divider, 2.5 V) | GP6 | 9 | firmware assigned, next to the reed on GP7 |
 | Buttons prev, next, menu, back | GP14, GP15, GP20, GP21 | 19, 20, 26, 27 | firmware pin map, pull-ups, other leg to GND |
-| Reed switch | GP7 to GND | 10 | hardware-design.md, main |
+| Reed switch | GP7 to GND | 10 | hardware-design.md section 4e |
 | Gauge SDA, SCL (I2C0) | GP4, GP5 | 6, 7 | address 0x36 |
 | Gauge INT (optional) | GP22 | 29 | docs only, firmware does not read it yet |
 | 3V3(OUT) | none | 36 | Pico |
@@ -95,18 +106,28 @@ All coordinates in the model frame (X 3.7 to 142.4 across, so the case is 138.7 
 | V01 | Amigo 5V pad (USB VBUS, ASSUMED position) | Divider IN (R1 100k) | 5V to divider | 30 | 9.6 | 15 | 24.6 | pink | +0.0 / +0.0 |
 | V02 | Divider GND (R2 100k) | Amigo GND pad (ASSUMED position) | GND | 30 | 16.8 | 15 | 31.8 | black | +0.0 / +0.0 |
 | V03 | Divider OUT (centre tap, 2.5 V) | Pico pin 9 GP6 (USB present) | USB sense | 30 | 207 | 15 | 222 | grey | -16.5 / -12.5 |
-| R01 | Pico pin 10 GP7 | Reed lead (south end) | reed to GND | 30 | 137.5 | 15 | 152.5 | green | +0.6 / +0.0 |
-| R02 | Pico pin 13 GND | Reed lead (north end) | GND | 30 | 169.3 | 15 | 184.3 | black | +2.4 / +0.0 |
+| R01 | Pico pin 10 GP7 | Reed lead (south end) | reed to GND | 30 | 103.3 | 15 | 118.3 | green | -33.6 / -34.2 |
+| R02 | Pico pin 13 GND | Reed lead (north end) | GND | 30 | 130.6 | 15 | 145.6 | black | -36.3 / -38.7 |
 | L01 | Cell lead + (red, PH2.0 plug at the gauge) | Gauge BAT-in plug A, pin + | cell + to gauge | 24 | 208 | 15 | 223 | red | +176.9 / +177.7 |
 | L02 | Cell lead - (black, PH2.0 plug at the gauge) | Gauge BAT-in plug A, pin - | cell - to gauge | 24 | 208 | 15 | 223 | black | +176.9 / +177.7 |
 | L03 | Gauge BAT-out plug B, pin + | Amigo BAT socket, pin + | gauge + to Amigo | 24 | 131.4 | 15 | 146.4 | red | +48.0 / +53.7 |
 | L04 | Gauge BAT-out plug B, pin - | Amigo BAT socket, pin - | gauge - to Amigo | 24 | 132.1 | 15 | 147.1 | black | +50.2 / +55.9 |
 
-Totals v0.4d: **40 wires, 4012.8 mm routed, 4652.8 mm cut length including slack** (541.7 mm of 26 AWG power wire cut, 679.5 mm routed of 24 AWG leads, the rest 28 to 30 AWG or stock cable wire).
+Totals v0.4e: **40 wires, 3939.9 mm routed, 4579.9 mm cut length including slack** (541.7 mm of 26 AWG power wire cut, 679.5 mm routed of 24 AWG leads, the rest 28 to 30 AWG or stock cable wire). v0.4d had 4012.8 mm routed, 4652.8 mm cut (the difference is R01 and R02, 72.9 mm).
 
-v0.4c had 40 wires, 4354.5 mm routed, 4994.5 mm cut. v0.4b had 4437.7 mm routed, 5077.7 mm cut. So v0.4d is **341.7 mm shorter routed and cut than v0.4c** (424.9 mm shorter than v0.4b), same wire count. The last column shows the change against v0.4b and against v0.4c.
+v0.4c had 40 wires, 4354.5 mm routed, 4994.5 mm cut. v0.4b had 4437.7 mm routed, 5077.7 mm cut. So v0.4e is **414.6 mm shorter routed and cut than v0.4c** (497.8 mm shorter than v0.4b), same wire count. The last column shows the change against v0.4b and against v0.4c.
 
-### 3a. Change against v0.4c (same 40 wires)
+### 3a0. Change against v0.4d (v0.4e, only the reed group)
+
+| Group | v0.4e routed | v0.4e cut | v0.4d routed | v0.4d cut | Change routed / cut |
+| --- | --- | --- | --- | --- | --- |
+| reed (R) | 233.9 | 263.9 | 306.8 | 336.8 | -72.9 / -72.9 |
+| all other groups | 3706.0 | 4316.0 | 3706.0 | 4316.0 | +0.0 / +0.0 |
+| **total** | **3939.9** | **4579.9** | 4012.8 | 4652.8 | **-72.9 / -72.9** |
+
+The table in 3a below is the v0.4d result against v0.4c and is kept as history: its reed row (306.8 / 336.8) and its total (4012.8 / 4652.8) are v0.4d numbers.
+
+### 3a. History: v0.4d change against v0.4c (same 40 wires)
 
 | Group | v0.4d routed | v0.4d cut | v0.4c routed | v0.4c cut | v0.4b routed | Change vs v0.4c routed / cut |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -164,7 +185,7 @@ Battery safety (applies to the whole build): the cell is a protected 1S LiPo (PC
 
 - Lanes north of the Pico: `lane(k) = [73.2 + 1.1 * (k % 5), 1.7 + 1.1 * floor(k / 5)]`, four layers of five lanes (z 1.7, 2.8, 3.9, 5.0, v0.4 had three). A wire takes lane `LK[i]` for wires H01 to H09, G01 to G05, V03 (`LK = [12, 16, 10, 11, 19, 7, 6, 5, 14, 4, 1, 9, 2, 0, 8]`). In v0.4d G01 to G05 keep their lane numbers in the script but their routes no longer use the lanes (they stay south of the HAT), so the lanes in use are those of H01 to H09 and V03. Within a layer wires nest (higher exit y further west), different layers need at least 0.9 to 1.1 mm of z.
 - `tools/wirecheck.py` (run it from `case/`) reads the `WPT|` lines of the scad and measures centre-line distance between every pair of wires in 3D. It flags a pair closer than the sum of the radii minus 0.05 mm. Shared pads, splice nodes and the two bunching points (H09 and S05 at the node) are whitelisted. `tools/lane_opt.py` is the local search that picked `LK`.
-- v0.4 had real overlaps (fixed in v0.4b, see that version). In v0.4d the changed routes (gauge, leads, P02, P03, V03) were re-checked: the first lead pair overlapped by 0.14 mm on the corner rows (fixed by turning each lead at its own x and offsetting the corner rows to y 134.4 and 136.4) and the dip ramps need 8 mm, a 4 mm ramp made the red and black closer than the sum of the radii in the slope. In v0.4c the changed routes were re-checked: the first west lane order crossed itself (the lower trunk rows have to end east of the higher rows, and the end runs need the opposite order), which is why the end runs hop over their neighbours at z 2.9, and R02 initially passed 0.72 mm from R01 at the post (fixed by rising to z 5.2 at y 105). Result now (v0.4d): 40 wires, 0 overlapping pairs.
+- v0.4 had real overlaps (fixed in v0.4b, see that version). In v0.4d the changed routes (gauge, leads, P02, P03, V03) were re-checked: the first lead pair overlapped by 0.14 mm on the corner rows (fixed by turning each lead at its own x and offsetting the corner rows to y 134.4 and 136.4) and the dip ramps need 8 mm, a 4 mm ramp made the red and black closer than the sum of the radii in the slope. In v0.4c the changed routes were re-checked: the first west lane order crossed itself (the lower trunk rows have to end east of the higher rows, and the end runs need the opposite order), which is why the end runs hop over their neighbours at z 2.9, and R02 initially passed 0.72 mm from R01 at the post (fixed by rising to z 5.2 at y 105). Result v0.4d: 40 wires, 0 overlapping pairs. Result now (v0.4e, reed moved to y 106 and R01, R02 rerouted): 40 wires, 0 overlapping pairs.
 - The check treats wires as stiff centre lines at their nominal OD. It does not model insulation squash, solder blobs or real bending radius. A bundle of 15 wires in four layers still needs patience at the first build.
 
 Notes on specific rows:
@@ -177,7 +198,7 @@ Notes on specific rows:
 - S01 to S06: the shield is internal at x 31.8 to 58, y 63.5 to 91.4 (north of the Pico antenna end), flipped (socket toward the clear back, PCB underside at z 3.1, top z 4.7). The card exits toward -X (card centre y 77.45, tip at x 29.3) and has 2.0 mm of finger slack on every side so it can be pulled out with the front half off. The wall is at x 2, so there are 27 mm free to the west. Shield pad positions are ASSUMED (six solder pads in one row on the +X edge of the shield, 2.54 pitch, order CLK, MISO, MOSI, CS, 3V3, GND). Order and pitch must be checked on the real shield. The four SPI wires (pins 21, 22, 24, 25) leave the +X wall at the antenna end and go north to the pads (34 to 50 mm). SD 3V3 (S05) comes from the 3V3 node and runs north along x 63.4 at z 7.95 to the shield (top 8.4, 0.25 under the backer, the tightest wire). SD GND (S06) leaves pin 23 and runs north along x 68. The shield sits 8.5 mm from the Pico antenna end (y 55): that is outside the datasheet keep-out but is closer than the v0.4 position, so check Wi-Fi RSSI against a bare Pico on the bench.
 - B01 to B08: each tact has its legs on the -Y and +Y faces of the pillar. The signal wire enters from the gap south of each pillar. The GND legs are chained: B05 from pin 23 to button 1, then B06 to B08 jumpers around the WEST side of the tact pockets (x 128.8, z 7.25; the east side is the pillar wall at x 137.5). Each jumper leaves its tact at x 133.4 and arrives at the next tact at x 134.5 over the next departure (arrival row z 8.35, 1.1 clear). A tact body fills its slot, so the jumpers cannot pass through the pillars. v0.4c: the wires reach the pillars on west lanes (x 124.4 S0, 125.4 GND, 126.4 S1, 127.4 S2, 128.4 S3, z 1.75), then run east at z 2.9 to x 132.9 (hopping over the neighbouring lane risers) and rise into the pillar slot at z 7.25. The slot floor is z 6.7, so the slot depth is unchanged. Tact leg positions on the +-Y faces are ASSUMED. B03 and B04 (pins 26 and 27) and B05 are on the +X wall and leave straight out. B01 and B02 (pins 19 and 20) are on the -X wall at the antenna end, so they leave west, rise to z 6.85, wrap round the north end and cross the lanes at z 6.15 into the free band under the HAT pocket.
 - V01 to V03 (USB present sense): the Amigo Pro breaks out a 5V pad (USB VBUS, per the Pimoroni board description, and a GND pad). Their position on the board is ASSUMED (west edge near the JST end, 2.54 pitch, soldered from the component side so the wire stays under the PCB at z 6.35). Check the pad names and positions on the real board before cutting wires. The divider is two 100k 0603 resistors in series, a 12 mm body under 3 mm heat shrink with three pigtails: IN (free end of R1, to 5V), GND (free end of R2) and OUT (the centre tap, 2.5 V). It sits at the Amigo end so no 5 V wire runs through the loom, only a 2.5 V line. It lies on the floor of the Amigo pocket at x 102.8, y 154.5 to 166.5 (v0.4d, 12.0 mm west of v0.4c). V03 is the one long wire: out of the Amigo pocket through the west gate at y 160.5 (z 2.7), west to x 95.5, south along x 95.5 to y 126.4 (z 3.9, between the Amigo pocket and the lead A column at x 97.0), west along y 126.4 to x 84.5, down to z 2.8 and on to lane x 76.5, south down the lane and over the board at z 6.85 to pin 9 (pin 9 is on the -X wall in the flipped layout). It is 207.0 mm routed (219.5 in v0.4c, 223.5 in v0.4b, 266.4 in v0.4). 2.5 V is inside the Pico input range (3.3 V max), the divider limits the current to 25 uA at 5 V. While the USB cable is not plugged in the node sits at 0 V through R2, so the line reads low, no pull is needed. The Pico own VBUS is not connected to the Amigo 5V, because it feeds VSYS inside the Pico and bypasses the Amigo power switch.
-- R01 and R02: the reed has two leads. R01 goes to GP7 (pin 10), R02 to GND (pin 13). The reed sits in a post at (8.75, 140), 0.4 mm west of the upper-left bar magnet (x 9.15) and parallel to it, post top z 10.45, 0.3 below the bar pocket bottom (z 10.75). The post is 3.8 wide (x 6.85 to 10.65), 0.15 clear of the glass ring at x 10.8, and the cell insert west wall is notched where the post passes. Lead exit notches in the post end walls start at z 9.2 and the leads run at z 9.8 (the bar magnet above leaves no room over the post top). R01 drops to z 4.2 at x 8.6 and runs over the cell insert locator. R02 leaves the north end of the post and runs along the outer wall at x 6.3 (z 3.0, wall inner face 5.7, post west face 6.85, so the lane is 1.15 wide for a 0.9 wire) down to y 108, rises to z 5.2 at y 105 and joins x 8.6 over R01 (1.0 apart). This lane beside the post is the tightest spot in the harness in v0.4c. The old pinch beside the boss at (4.8, 90) is gone, the middle left boss moved to y 50.
+- R01 and R02 (v0.4e): the reed has two leads. R01 goes to GP7 (pin 10), R02 to GND (pin 13). The reed sits in a post at (8.75, 106), glass 14.2 x 2.3 (MKA-14103 maximum body) in a 16.5 x 2.6 x 2.4 pocket, post x 6.85 to 10.65, y 92.55 to 119.45, post top z 10.45. It is no longer under a magnet: the nearest case magnet is 22.9 mm away, the cover trigger magnet (x 9.75, y 115) sits 5.1 mm above it only with the cover on. The leads run at z 9.9 (post top minus 0.55, the 2.3 glass top is z 10.35). R01 leaves the south end and drops to z 4.2 at x 8.6, y 89.0, then follows the common run (x 8.6 down to y 57, east at z 1.75 to the Pico). R02 leaves the north end, drops to z 3.0 in the wall lane x 6.3 (wall inner face 5.7, post west face 6.85, so the lane is 1.15 wide for a 0.9 wire, the tightest spot in the harness, unchanged from v0.4c) and runs south to y 87.0, then x 6.8 down to y 55.8. The post sits at y 92.55 to 119.45, so it is beside the cell insert corner locator (ends y 92.2), that is why the reed is at y 106 and not 105. Handling of the glass and the leads is in `hardware-design.md` section 4e.
 - Crossings (flip): pins 1 to 20 are on the -X wall but most of the loom goes east, so nine wires (pins 6, 7, 9, 11, 12, 14, 15, 16, 17: gauge SDA and SCL, USB sense, HAT DC, CS, CLK, DIN, RST, BUSY) cross over the board at z 6.85 (wire top 7.3 to 7.35, 1.3 under the backer underside at 8.65, 0.3 over the pocket wall top at 7.0). Each crosses on the row half a pitch (1.27) below its pad row and leaves through its own comb slot. The GND wires are picked on the side they leave from (pins 13 and 18 west, 23, 28, 33 and 38 east), so none of them crosses.
 - Antenna keep-out: the Pico 2 W datasheet asks for no material in the 14 x 9 area at the antenna end (about y 46 to 55). No wire crosses it in this model. The five signals at that end (pins 19 and 20 on the -X wall, 21, 22 and 24 on the +X wall) go round the north end of the pocket instead, 3 to 9 mm beyond the board end. In v0.4b the SD shield (a metal can and a card) sits just north of that, 8.5 mm from the antenna end. This is a risk for Wi-Fi range: check the RSSI against a bare Pico on the bench.
 - BOOTSEL: the button is on the component face, now toward the back. A 2.0 pin hole through the back skin at (43.2, 15.9) lines up with it, with a 4.0 boss on the inner face that stops a pin 0.4 short of the button. The pin pushes the button board away from the pin, so the board needs a hold-down (see decision 20 in `decisions.md`). With no USB opening, flashing the Pico needs the front half off (micro-B plug straight into the Pico, unplug the Amigo DEVICE lead or the cell first) or SWD on the pads.
@@ -186,7 +207,7 @@ Notes on specific rows:
 
 Renders for v0.4d are in `case/png/v04d/`. Top view of the model (front half removed, looking at the cavity from the front side, X to the right, Y up, USB end of the Pico at the bottom). Orange is the harness, green is the Pico (flipped, so you look at its pad face), blue the SD shield, the other colours are the other parts.
 
-![Harness top view](../case/png/v04d/04_harness_top.png)
+![Harness top view](../case/png/v04e/08_harness_top.png)
 
 Gauge and lead corridor (top view, the gauge in the south band, the corridor x 114 to 116 east of the HAT):
 
@@ -202,7 +223,7 @@ Section across the Pico and the SD shield (2 mm slab at x 47.5):
 
 Whole case and the printed back (the back tray with all walls, no USB opening for the Pico):
 
-![Assembly iso](../case/png/v04d/01_iso_assembly.png)
+![Assembly iso](../case/png/v04e/01_iso_assembly.png)
 ![Back, inside, walls closed](../case/png/v04d/05_back_view.png)
 
 Schematic (not to scale):
@@ -256,6 +277,7 @@ flowchart LR
 | Cell lead gauge (24 AWG or heavier needed), plug polarity of cell, gauge plugs and Amigo BAT | NOT verified, check with a meter before the first connection |
 | L lead OD 1.7 at the PH crimp | ASSUMED |
 | Lead corridor dip under the ribbon return strand (red z 3.9, black z 2.1 between y 81 and 98.5) | modelled, 0.9 mm under the ribbon and 0.05 above the floor for the black lead, bench check with the real ribbon height and lead OD |
+| Reed leads: bend radius and the 0.55 mm lead exit height against the 2.3 glass, R02 in the 1.15 wide wall lane (v0.4e) | modelled with stiff centre lines, bench check, the glass diameter is the datasheet maximum |
 | Cell lead made to length (208.0 mm routed, 223 mm cut) with a re-crimped PH2.0 at the cell end | new in v0.4d, polarity check with a meter before the first connection |
 | BOOTSEL button position on the Pico | taken from the datasheet drawing, about +-0.3 mm. Button height 1.5 assumed |
 | Pico hold-down against the BOOTSEL pin | not modelled, bench item |

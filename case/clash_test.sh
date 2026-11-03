@@ -15,8 +15,8 @@ print(round(abs(s),3))
 PY
 }
 run(){ openscad -D "a=\"$1\"" -D "b=\"$2\"" -o $OUT/$1__$2.stl clash_test.scad >/dev/null 2>&1; [ -f $OUT/$1__$2.stl ] && echo "CONTACT $1 x $2 VOL=$(vol $OUT/$1__$2.stl)"; }
-COMPS="comp_glass comp_ribbon comp_hat comp_cell comp_amigo comp_max comp_pico comp_sd comp_reed comp_mags comp_harness comp_plugs"
-PRINTED="back front bezel backer screen_pad battery_insert caps"
+COMPS="comp_cmags comp_glass comp_ribbon comp_hat comp_cell comp_amigo comp_max comp_pico comp_sd comp_reed comp_mags comp_harness comp_plugs"
+PRINTED="back front bezel cover backer screen_pad battery_insert caps"
 for c in $COMPS; do for p in $PRINTED; do run $c $p & done; wait; done
 for p in $PRINTED; do run comp_tact $p & done; wait
 for c in comp_tact; do for d in comp_harness; do run $c $d & done; done; wait

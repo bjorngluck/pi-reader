@@ -1,6 +1,6 @@
 # Pi Reader design decisions
 
-Entries 1 to 11 dated 2026-11-01 (design sessions v0.1 to v0.3), entries 12 to 20 are the v0.4 draft, entries 21 to 26 are v0.4b and entries 27 to 37 are v0.4c (2026-11-02) and entries 38 to 43 are v0.4d (2026-11-03). All of v0.4b, v0.4c and v0.4d are DRAFT, untested: do not print until the bench passes. Entries 27 to 37 sit before entries 13 to 26 in the file, search by number. Status of every entry is Accepted unless stated. Format: context, decision, why, consequences.
+Entries 1 to 11 dated 2026-11-01 (design sessions v0.1 to v0.3), entries 12 to 20 are the v0.4 draft, entries 21 to 26 are v0.4b and entries 27 to 37 are v0.4c (2026-11-02) and entries 38 to 44 are v0.4d (2026-11-03) and entries 45 to 50 are v0.4e (2026-11-03). All of v0.4b, v0.4c, v0.4d and v0.4e are DRAFT, untested: do not print until the bench passes. Entries 27 to 37 sit before entries 13 to 26 in the file, search by number. Status of every entry is Accepted unless stated. Format: context, decision, why, consequences.
 
 ## 1. Four buttons (prev, next, menu, back)
 
@@ -30,14 +30,14 @@ Entries 1 to 11 dated 2026-11-01 (design sessions v0.1 to v0.3), entries 12 to 2
 - Why: printable on the same printer, repeatable thickness, no foam sourcing, no foam creep, the grid keeps the glass supported without a hard surface.
 - Consequences: needs a slow TPU print, 2 layers of 0.25 or 3 of 0.17.
 
-## 5. Reed switch instead of a Hall sensor
+## 5. Reed switch instead of a Hall sensor (reed position superseded by decision 47: now at (8.75, 106))
 
 - Context: the cover magnet must wake the Pico, battery life is the key goal.
 - Decision: MKA14103 reed switch, one lead to a GPIO with pull-up, one to GND, in a 16.5 x 2.6 x 2.4 pocket at (6.9,140).
 - Why: a reed draws no current at rest and needs no supply pin, a Hall sensor draws power all the time.
 - Consequences: glass body is fragile, lead channels 1 x 4 protect the leads, the trigger distance needs a magnet test.
 
-## 6. Bar magnets 19 x 4.5 x 1.65 (4 + 4)
+## 6. Bar magnets 19 x 4.5 x 1.65 (4 + 4) (positions, count and glue superseded by decisions 45, 46 and 48: 9 magnets, symmetric columns, print-in)
 
 - Context: v0.1 had 8 x 2 round magnets for the cover.
 - Decision: bar magnets with the long axis along the edge: 2 in the bezel lugs (6.9,72) and (6.9,140), 2 under the spine (133.5,12.3) and (133.5,32.7), 4 more in the cover. Pockets 19.4 x 4.9 x 1.85.
@@ -316,3 +316,52 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Decision: re-route the 12 affected wires (G01 to G05, L01 to L04, P02, P03, V03) and report the measured totals: **40 wires, 4012.8 mm routed, 4652.8 mm cut**, 341.7 mm shorter than v0.4c (4354.5 / 4994.5) and 424.9 mm shorter than v0.4b (4437.7 / 5077.7). Gauge signals -819.0 mm, battery leads +465.0 mm, P02 and P03 +24.8 mm, V03 -12.5 mm.
 - Why: the saving is real but it comes from the gauge move, not from the Amigo move, and it is paid for with two much longer 24 AWG leads.
 - Consequences: wirecheck 0 overlaps, clash test 0 volume clashes, minimum gap behind the backer 1.10 (wire G03 hop at z 8.1) and 1.15 (pocket tops). The Amigo move alone made the wires longer, not shorter.
+
+## 44. Magnet and reed review: reed as placed is unproven, polarity rule set (v0.4d, 2026-11-03, analysis only) (superseded by decisions 45 to 50: the proposed fix is now applied, the polarity rule and the epoxy advice are replaced)
+
+- Context: Björn asked whether the magnets, the cover and the reed are handled safely.
+- Decision: no geometry changed. Polarity rule fixed in `hardware-design.md` section 4e (face A of every case magnet outward, face A of every cover magnet away from the case, mark and test before gluing, slip fit plus clear two-part epoxy, no superglue). Screws in the bosses to be stainless or brass.
+- Why: the reed sits 0.9 mm under M2 (0.6 mm with the real 2.3 mm glass), about 120 mT (N35) at the reed, 100 times its closing field. A stacked attracting cover adds to the field and cannot reverse it, so the reed cannot tell cover on from cover off. This corrects decision 5 (reed at (6.9, 140), now (8.75, 140)) and decision 6 (spine magnets now at y 14.0 and 34.4).
+- Consequences: proposed, not applied: reed to y 105 with a fifth trigger magnet in the cover 9 mm north of it (calculated open at most 1.2 AT, closed at least 72 AT for through-thickness magnets), reed model to 14.2 x 2.3. Magnet grade and magnetisation direction must be checked first. The bench list in section 4e decides.
+
+## 45. Symmetric magnet columns on both edges, nine magnets (v0.4e, supersedes the layout of decision 6)
+
+- Context: Björn asked for the magnets to be spaced the same on both sides and to use print-in magnets in the case, the lid and the cover.
+- Decision: two columns, left x 9.75 (bezel ears) and right x 130.5 (clear lid pads), each with magnets at y 31.5 and 149.5 (31.5 from the short edges, mirrored about the centre y 90.5). The cover has the four mates at the same x, y, plus a fifth trigger magnet at (9.75, 115). Total 9 bars 19 x 4.5 x 1.65.
+- Why: symmetric look and pull, no magnet near the buttons (the spine tact switch is 19.5 mm from R1), the left column at 9.75 gives the sealed ear a west wall, the right column at 130.5 keeps the pads clear of the bezel spine rim.
+- Consequences: the columns are 5.85 mm out of mirror (used in decision 49), R2 is 5.0 mm from the Amigo (new bench check), the cover is a new printed part of 4.2 mm (decision 48).
+
+## 46. Print-in sealed magnet pockets with a pause, no epoxy (v0.4e, supersedes the slip fit plus epoxy in decision 44)
+
+- Context: decision 44 assumed pockets open to the inside and magnets glued after printing, and the first notes said a print pause does not work. With the magnets in sealed pockets under a roof the pause does work.
+- Decision: every magnet sits in a sealed pocket 19.4 x 4.9 x 1.85 and is dropped in at a pause. Pause heights in the print pose: cover 3.2 (all five pockets), lid pads 3.2, bezel ears 2.6. Roofs 0.95 (cover) and 0.8 (lid, bezel), skins 1.4 (cover, lid) and 0.8 (bezel). Loading: cover left mates and trigger face A up, cover right mates face B up, lid right pads face B down, bezel left ears face A down.
+- Why: no glue, no haze on the clear lid, nothing can fall out or be pushed out by a repelling cover.
+- Consequences: a wrongly loaded magnet is lost unless the roof is cut open, a hardened nozzle can pull the magnet up, the roof layers heat the magnet (untested, bench item), two coupons (`coupon_pad`, `coupon_cover_corner`) added next to `coupon_bezel_corner`. Spare magnets are in the BOM (buy 12).
+
+## 47. Reed moved to (8.75, 106) with a trigger magnet in the cover (v0.4e, supersedes decision 5 position and applies the fix proposed in decision 44)
+
+- Context: the reed was 0.6 to 0.9 mm under a case magnet, so it could not tell the cover on from off.
+- Decision: reed at (8.75, 106), post y 92.55 to 119.45, glass 14.2 x 2.3, axis z 9.2, post top 10.45. The trigger magnet in the cover is at (9.75, 115), 9 mm north of the reed centre and 5.1 mm above the glass with the cover on. The nearest case magnet is 22.9 mm away.
+- Why (estimates from a small model, about +/-50 percent, ideal block magnets through the thickness): cover on at least 70 AT (N35) or 85 AT (N52) against a 35 AT worst pull-in, cover off at most 0.6 AT against a 4 AT drop-out.
+- Consequences: only valid if the magnets are magnetised through the 1.65 mm, so the stack test is the first bench item. GP7 is low with the cover on. R01 and R02 are rerouted (decision 50).
+
+## 48. Cover as a printed part (v0.4e)
+
+- Context: the cover was only a drawing until now.
+- Decision: a flat plate 138.7 x 181 x 4.2 on the lid face (z 14.0 to 18.2), skin 1.4, magnet z 15.4 to 17.05, roof 0.95, five sealed pockets. Printed inner face down (`print_cover`), exported in the assembly and print lists, included in the clash test and in the exploded view. Use an opaque colour for the cover so the magnets do not show.
+- Why: needed to place the trigger magnet and to test the polarity and fit before printing.
+- Consequences: the cover has no hinge in the model, a hinge or a locating feature would remove the residual flip (decision 49).
+
+## 49. Per-edge polarity, and the flip about the long axis as the one residual weak point (v0.4e, supersedes the polarity rule of decision 44)
+
+- Context: a cover put on the wrong way should repel or at least not close the reed.
+- Decision: face A is the face that pulls a compass needle's north end. Left case column face A out, right column face B out. Cover mates opposite to the case, trigger like the left mates (face B toward the case). Estimated forces (N35 / N52, negative is attraction): right way round -9.7 / -14.2 N, reed closed at least 70 / 85 AT. Turned 180 degrees in the plane -2.3 / -3.3 N (weak pull) with reed 0.6 / 0.7 AT. Flipped about the short axis +11.0 / +16.0 N (repels), 1.2 / 1.5 AT. Flipped about the long axis +2.7 / +3.9 N, sideways 2.5 / 3.6 N, 1.4 / 1.7 AT.
+- Why: a single polarity on all magnets makes the in-plane turn the state that can snap in out of register and moves the weak point there. Per-edge polarity with the 5.85 mm column offset leaves only the long axis flip, which can clamp 5.85 mm out of register (about -11 N N35). The reed stays open in every wrong state (at most 1.7 AT).
+- Consequences: documented as a compromise, a hinge or a one-sided locating feature removes it. Wrong-orientation tries are item 4 of the bench list.
+
+## 50. R01 and R02 rerouted, harness totals for v0.4e (v0.4e)
+
+- Context: the reed moved from y 140 to y 106.
+- Decision: R01 103.3 mm routed / 118.3 cut (34.2 mm shorter routed than v0.4d), R02 130.6 / 145.6 (38.7 mm shorter routed). Totals 40 wires, 3939.9 mm routed, 4579.9 mm cut. The lead height of the reed wires follows the post top (9.9).
+- Why: shorter wires, the reed is nearer the Pico.
+- Consequences: wirecheck 0 overlaps on the v0.4e model, see `harness.md`. The 1.15 mm lane west of the post is still the tightest spot.

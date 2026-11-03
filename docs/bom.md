@@ -1,6 +1,6 @@
-# Pi Reader bill of materials v0.3 (v0.4b, v0.4c and v0.4d draft changes marked)
+# Pi Reader bill of materials v0.3 (v0.4b to v0.4e draft changes marked)
 
-Date: 2026-11-01 (v0.4b and v0.4c draft notes 2026-11-02, v0.4d 2026-11-03, untested, DRAFT, do not print until the bench passes). v0.4d changes no part except the length and making of the two battery leads: the gauge moved to the south band, so the cell lead is 208.0 mm routed (223 mm cut) and has to be made to length, lead (b) is 131.4 / 132.1 mm routed. v0.4c changes only the case (flat one piece front, tray and lid, 138.7 x 181 x 14.0 mm) and the lengths of a few wires, no electronics part is added or removed. The spine plate (and its glue) is gone from the list. Quantities are for one reader. "Link" is an earlier project candidate from the project URL list, not re-checked for stock or price today. Parts with no link have no source recorded in the project yet.
+Date: 2026-11-01 (v0.4b and v0.4c draft notes 2026-11-02, v0.4d and v0.4e 2026-11-03, untested, DRAFT, do not print until the bench passes). v0.4e adds the folio cover and its 5 magnets (9 bar magnets in total, all PRINT-IN, no epoxy needed), moves the reed to y 106 and makes R01 and R02 shorter (wire totals in the wire row). v0.4d changes no part except the length and making of the two battery leads: the gauge moved to the south band, so the cell lead is 208.0 mm routed (223 mm cut) and has to be made to length, lead (b) is 131.4 / 132.1 mm routed. v0.4c changes only the case (flat one piece front, tray and lid, 138.7 x 181 x 14.0 mm) and the lengths of a few wires, no electronics part is added or removed. The spine plate (and its glue) is gone from the list. Quantities are for one reader. "Link" is an earlier project candidate from the project URL list, not re-checked for stock or price today. Parts with no link have no source recorded in the project yet.
 
 ## Electronics
 
@@ -15,11 +15,11 @@ Date: 2026-11-01 (v0.4b and v0.4c draft notes 2026-11-02, v0.4d 2026-11-03, unte
 | 2 | Battery power path leads, JST PH2.0 2 pin at both ends, 24 AWG or heavier silicone, red and black (v0.4d lengths) | (a) cell to the gauge BAT-in plug: 208.0 mm routed, cut 223.0 mm per wire (v0.4c 30.3 mm, the cell supplied 90 mm lead is too short, make the lead from new wire and re-crimp a PH2.0 plug at the cell end, one wire at a time). (b) gauge BAT-out plug to the Amigo BAT socket: 131.4 / 132.1 mm routed, cut 146.4 / 147.1 mm (v0.4c 77.7 / 76.2). Lengths in `harness.md` section 3c. Wire for the leads: about 1.0 m of 24 AWG (2 x 223 + 146.4 + 147.1 = 740 mm cut) | see sourcing below |
 | 1 | microSD shield (D1 mini style, 3V3, SPI) | 26.2 x 27.9, INTERNAL north of the Pico (x 31.8 to 58, y 63.5 to 91.4), flipped, card exits toward -X with 2 mm finger slack, no wall slot (v0.4b). Pad edge and order ASSUMED | none recorded |
 | 4 | Tactile switch 6 x 6 x 5 mm, 2 pin | plunger top z=11.7 in the v0.4c case (10.7 in v0.4b), 5-pack gives a spare | https://www.pishop.co.za/store/micro-tactile-push-button-switch-6x6x5mm-2p-5-pack (alt: https://www.pishop.co.za/store/micro-tactile-switch-6x6-pack-of-5) |
-| 1 | Reed switch MKA14103 | glass body in a 16.5 x 2.6 x 2.4 pocket, 1 x 4 lead channels | none recorded |
+| 1 | Reed switch MKA14103 | glass 14.2 x 2.3 max, leads 0.55, 44.7 total, pull-in 8 to 35 AT, drop-out 4 to 5 AT min. In a 16.5 x 2.6 x 2.4 pocket at (8.75, 106), 1 x 4 lead channels. Fragile glass: handling in hardware-design.md section 4e. Since v0.4e it is far from every case magnet (22.9 mm) and only the trigger magnet in the cover closes it. Buy 2 so one can go on the bench first | none recorded |
 | 1 | microSD card, 16 GB or more | 16 GB holds about 400 books | none recorded |
 | 2 | Resistor 100k, 0603 or 0805 | USB sense divider (v0.4 draft), series pair under 3 mm heat shrink, 12 mm body | none recorded |
 | 1 | Foam strip, closed cell, about 1 mm thick, 20 x 10 mm | hold-down for the Pico under the backer against the BOOTSEL pin (v0.4b draft, bench item, thickness to be checked) | none recorded |
-| 1 | Silicone hookup wire, 30 AWG (signals, about 3.2 m for the harness, the stock HAT cable wires are not counted), 26 AWG (power, about 0.5 m), 28 AWG for the SD 3V3 wire, 24 AWG red and black for the leads (about 0.75 m cut in total, buy 1 m), heat shrink | v0.4d: 40 wires, 4012.8 mm routed, 4652.8 mm cut (v0.4c: 4354.5 / 4994.5, v0.4b: 40 wires, 4437.7 / 5077.7, v0.4: 36 wires, 4620.3 / 5160.3), cut lengths in `harness.md` (routed + 15 mm slack, HAT cable wires + 20 mm loop). 7 colours suggested. A short 2 pin Amigo DEVICE plug lead is needed on the Amigo end (polarity ASSUMED, check) | none recorded |
+| 1 | Silicone hookup wire, 30 AWG (signals, about 3.2 m for the harness, the stock HAT cable wires are not counted), 26 AWG (power, about 0.5 m), 28 AWG for the SD 3V3 wire, 24 AWG red and black for the leads (about 0.75 m cut in total, buy 1 m), heat shrink | v0.4e: 40 wires, 3939.9 mm routed, 4579.9 mm cut (v0.4d: 4012.8 / 4652.8, v0.4c: 4354.5 / 4994.5, v0.4b: 40 wires, 4437.7 / 5077.7, v0.4: 36 wires, 4620.3 / 5160.3), cut lengths in `harness.md` (routed + 15 mm slack, HAT cable wires + 20 mm loop). 7 colours suggested. A short 2 pin Amigo DEVICE plug lead is needed on the Amigo end (polarity ASSUMED, check) | none recorded |
 
 ## Battery power path leads, sourcing (v0.4b, lengths updated for v0.4d)
 
@@ -37,15 +37,18 @@ Battery safety: the cell is a protected 1S LiPo. Charge only between 0 and 45 C.
 
 | Qty | Part | Notes |
 | --- | --- | --- |
-| 8 | Bar magnet 19 x 4.5 x 1.65 mm | 4 in the reader (2 in the bezel lugs at x=9.15, black ears under the clear lid in v0.4d, 2 in the lid pads under the spine at x=133.5), 4 in the cover (cover not modelled yet). Pocket 19.4 x 4.9 x 1.85. Check polarity |
+| 9 (buy 12) | Bar magnet 19 x 4.5 x 1.65 mm, magnetised THROUGH the 1.65 mm thickness | **All 9 are print-in (sealed pockets, loaded at a print pause, no epoxy).** 4 on the reader: 2 in black bezel ears at x 9.75 (y 31.5 and 149.5, pocket in the bezel, loaded at the bezel print pause at h 2.6), 2 in clear lid pads at x 130.5 (y 31.5 and 149.5, lid print pause at h 3.2). 5 in the cover: 4 mates at the same x and y, plus 1 trigger at (9.75, 115) with no mate, all cover pockets pause at h 3.2. Pocket 19.4 x 4.9 x 1.85. Polarity: left column face A out, right column face B out, cover opposite, trigger like the left mates (hardware-design.md section 4e, print-guide.md for the loading orientation). Grade N35 or N52 is not known: ask the seller, and ask for the magnetisation direction, the reed needs through-thickness. Buy 12: 9 to fit, 2 for the stack test and the reed bench test, 1 spare. A magnet cannot be taken out once the roof is printed over it, so a lost or wrong way round magnet means reprinting the part, or cutting the pocket open with a knife and gluing the new one in (see the spares note below) |
 | 5 | M2 heat-set insert, 3.2 mm hole x 6.5 deep | one per boss, pressed into the lid bosses from below (the hole is open at the lid post end, z 4.0) |
 | 5 | M2 x 6 screw | recommended 6.2, M2 x 6 fits with the counterbore. The screws enter from the outside of the tray (the printed bed face), through the 4.0 mm boss stub, into the insert in the lid |
+
+Spares and glue note (v0.4e). Epoxy is no longer part of the build: the magnets are held by the printed roof, not by glue. Keep a small pack of clear two-part epoxy only for rework, for example if a roof has to be cut open to replace a magnet (cut the roof with a hobby knife, tip the old magnet out, drop the new one in with face A as marked, close the hole with a drop of epoxy). Superglue is still out: its vapour hazes clear PETG. Do not heat the parts near fitted magnets (above about 80 C N35 and N52 start to lose strength), press the heat-set inserts into the lid bosses before any other work on the finished lid, and do not leave the reader in a hot car. Screws in the five bosses: stainless (A2) or brass.
 
 ## Filament
 
 | Material | Use | Parts |
 | --- | --- | --- |
 | Clear PETG | shell | back (tray), front (lid) |
+| PETG, any colour (the model shows tan, the colour is free, an opaque colour hides the magnets) | cover | folio cover plate 138.7 x 181 x 4.2, v0.4e |
 | Black PETG | bezel and mechanics | bezel, backer, cap bodies |
 | White PETG | cap symbols (assumed, white TPU is the alternative) | cap symbols |
 | Black TPU 95A | cushion | screen pad |
