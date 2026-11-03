@@ -1,28 +1,57 @@
-# Pi Reader print guide v0.4d draft
+# Pi Reader print guide v0.4e draft
 
-> **v0.4d (2026-11-03) is a DRAFT, untested. Do not print until the bench passes.** v0.4d keeps the v0.4c case (138.7 x 181 x 14.0) and changes the bezel (uniform 6.5 mm black trim, new outline 119.9 x 176.7 x 3.75), the tray (Amigo pocket 12.0 mm west, gauge pocket in the south band, coil bay removed) and the harness (4012.8 mm routed, 4652.8 mm cut, 341.7 mm shorter than v0.4c). Print only from `case/stl/v04d/`.
+> **v0.4e (2026-11-03) is a DRAFT, untested. Do not print until the bench passes (see the bench list in `hardware-design.md`).** v0.4e adds the folio cover (new part `cover.stl`), moves the magnets to a symmetric layout and makes every magnet pocket a sealed PRINT-IN pocket: the printer is paused, the magnet is dropped in, the roof is printed over it. No glue. This guide has a new section "Magnet pauses" below, read it before slicing the lid, the bezel and the cover. The reed also moved (y 106). Print only from `case/stl/v04e/`.
+
+
+> **v0.4d (2026-11-03) is a DRAFT, untested. Do not print until the bench passes.** v0.4d keeps the v0.4c case (138.7 x 181 x 14.0) and changes the bezel (uniform 6.5 mm black trim, new outline 119.9 x 176.7 x 3.75), the tray (Amigo pocket 12.0 mm west, gauge pocket in the south band, coil bay removed) and the harness (4012.8 mm routed, 4652.8 mm cut, 341.7 mm shorter than v0.4c). Print only from `case/stl/v04d/` (superseded by v0.4e above).
 
 > **v0.4c (2026-11-02) was a DRAFT, untested.** v0.4c changes the case: one flat clear front (the "lid", 14.0 mm total thickness everywhere, no spine plate, no 13/14 step), a deep clear tray that carries all the walls, glass, screen pad and backer 1.0 mm higher, and a narrower case (138.7 x 181 x 14.0, v0.4b was 146 x 181 x 13/14). The 40 wire harness is re-routed (4354.5 mm routed, 4994.5 mm cut, 83.2 mm shorter than v0.4b). Internal SD next to the Pico, no Pico USB opening, HAT stock cable soldered direct, PH2.0 battery leads and the BOOTSEL 2.0 pin hole all stay. Nothing in this guide has been printed.
 
-> Older drafts (v0.4, v0.4b) are superseded by this file. The STLs in `case/stl/` (without the `v04d` folder) are old leftovers (v0.3, v0.4b, v0.4c): print only from `case/stl/v04d/`.
+> Older drafts (v0.4, v0.4b) are superseded by this file. The STLs in `case/stl/` (without the `v04e` folder) are old leftovers (v0.3, v0.4b, v0.4c, v0.4d): print only from `case/stl/v04e/`.
 
 Date: 2026-11-03. Printer assumptions: 0.4 mm nozzle, 0.4 mm line width, 0.2 mm layers (caps 0.1). No supports on any part. Never put a recess on a bed face. The only things that open onto the bed are the tray counterbores (M2 screw heads, d 4.2 x 1.4, flagged below) and the cap dish (flagged below). The clear lid outside face is flat and prints directly on the bed.
 
-STLs: `case/stl/v04d/print/` is in print pose (z=0 on the bed). `case/stl/v04d/` holds the same parts in assembly pose for viewing and for clash testing. Re-export with `case/export_stl.sh`. The cap STLs `caps_black.stl` and `caps_white.stl` (also `coupon_cap_black.stl` and `coupon_cap_white.stl`) are already in print pose and must be loaded together so they share one origin (no auto centre per file).
+STLs: `case/stl/v04e/print/` is in print pose (z=0 on the bed). `case/stl/v04e/` holds the same parts in assembly pose for viewing and for clash testing. Re-export with `case/export_stl.sh`. The cap STLs `caps_black.stl` and `caps_white.stl` (also `coupon_cap_black.stl` and `coupon_cap_white.stl`) are already in print pose and must be loaded together so they share one origin (no auto centre per file).
 
 ## Parts
 
 | Part | STL (print pose) | Size in print pose | Material | Orientation | Layers and walls | Supports | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Tray (all walls) | `back.stl` | 138.7 x 181.0 x 12.8 | clear PETG | outside face down | 0.2, floor 1.2 (6 layers), wall 2.0 (5 perimeters) | none | groove 1.2 wide x 1.2 deep opens upward in the wall top, ledge ramp is 45 degrees, boss stubs and posts are solid. Counterbore d 4.2 x 1.4 opens onto the bed |
-| Lid (flat front) | `front.stl` | 138.7 x 181.0 x 10.0 | clear PETG | **outside face down, flat** | 0.2, plate 1.2 (6 layers), skin over the bezel 0.6 (3 layers) | none | window and button holes are cut through, so the outside face is flat apart from them. Tongue 0.8 wide x 1.0 tall, bosses, wall posts and magnet pads stand up from the plate. The M2 insert holes and magnet pockets open upward (away from the bed) |
-| Bezel | `bezel.stl` | 119.9 x 176.7 x 3.75 | black PETG | outer face down | 0.2, body 0.6 (3 layers), ring 2 wide | none | v0.4d: uniform 6.5 mm trim, one piece with a spine rim joined by two bridges. Total height 3.75, ring goes down to z 9.65 in the case. The two magnet lugs stand out as black ears (x 6.7 to 9.2) |
+| Lid (flat front) | `front.stl` | 138.7 x 181.0 x 10.0 | clear PETG | **outside face down, flat** | 0.2, plate 1.2 (6 layers), skin over the bezel 0.6 (3 layers) | none | window and button holes are cut through, so the outside face is flat apart from them. Tongue 0.8 wide x 1.0 tall, bosses, wall posts and the two right magnet pads stand up from the plate. The M2 insert holes open upward (away from the bed). **v0.4e: the two right magnet pockets (x 130.5, y 31.5 and 149.5) are sealed, 1.4 skin on the bed side, PAUSE at h 3.2, roof 0.8** |
+| Bezel | `bezel.stl` | 119.9 x 176.7 x 3.75 | black PETG | outer face down | 0.2, body 0.6 (3 layers), ring 2 wide | none | v0.4d: uniform 6.5 mm trim, one piece with a spine rim joined by two bridges. Total height 3.75, ring goes down to z 9.65 in the case. The two magnet ears (x 6.7 to 12.8, y 20.6 to 42.4 and 138.6 to 160.4) stand out as black ears west of x 9.2. v0.4e: the ears carry sealed magnet pockets (x 9.75, y 31.5 and 149.5), 0.8 skin on the bed, **PAUSE at h 2.6**, roof 0.8. The ear footprint is added to the 0.6 body so the ears are not floating in the print pose |
+| Cover (folio plate) | `cover.stl` | 138.7 x 181.0 x 4.2 | PETG, any opaque colour | **inner face (the face that sits on the lid) down, flat** | 0.2, skin 1.4 (7 layers), roof 0.95 | none | five sealed magnet pockets open upward, **PAUSE at h 3.2 for all five**, then 5 roof layers. The outer face is the top face of the print and is the cosmetic face. No hinge is modelled, this is the plate only |
 | Backer | `backer.stl` | 111.1 x 170.6 x 1.2 | black PETG | flat | 0.2, 1.2 (6 layers) | none | underside z 9.65 in the case (v0.4b 8.65) |
 | Screen pad | `screen_pad.stl` | 110.5 x 170.0 x 0.5 | black TPU | flat | 0.5 as 2 layers of 0.25 or 3 of 0.17 | none | slow, no retraction or minimal, direct drive preferred. The glass facing side is the first layer |
 | Battery insert | `battery_insert.stl` | 60.4 x 84.4 x 7.3 | PETG, any colour | flat | 0.2, floor 0.8, wall 1.2 | none | the west wall and floor edge are notched for the reed post |
 | Caps (4) | `caps_black.stl` + `caps_white.stl` | 58.4 x 13.6 x 2.2 | black PETG body, white PETG symbols | face down | **0.1**, symbols are the first 0.4 (white), then black | none | dish is 0.3 deep so use 0.1 layers. Colour change after the first 0.4 mm, or two extruders. Caps are 2.2 high now (v0.4b 3.2) because the spine plate is gone |
 
-There is no spine plate in v0.4c. Do not print `spine_plate.stl` from an old folder.
+There is no spine plate in v0.4c and later. Do not print `spine_plate.stl` from an old folder.
+
+## Magnet pauses (v0.4e, 9 print-in magnets)
+
+All nine magnets (19 x 4.5 x 1.65 bars, magnetised through the 1.65) are sealed into their parts at a print pause. Pocket 19.4 x 4.9 x 1.85. The model has a 1.85 deep well, the slicer builds it from 0.2 layers, so the well is 1.8 to 1.85 deep and the magnet (1.65) sits 0.15 to 0.2 below the top of the well. Walls around a pocket are 1.2 (0.6 on the west and east sides of the left bezel ears).
+
+| Part | Pockets | Pocket well in print pose (height above the bed) | Roof above the well | **PAUSE at (set after the layer that tops out at)** | Loading orientation at the pause |
+| --- | --- | --- | --- | --- | --- |
+| Cover | 5: left mates (x 9.75, y 31.5 and 149.5), trigger (x 9.75, y 115), right mates (x 130.5, y 31.5 and 149.5) | h 1.4 to 3.25 (skin 1.4 = 7 layers) | 0.95 (about 5 layers) | **h 3.2** (the next layer is the first of the roof, 3.2 to 3.4) | left mates and trigger: **face A UP**. Right mates: **face B UP** |
+| Lid | 2 right pads (x 130.5, y 31.5 and 149.5) | h 1.4 to 3.25 | 0.8 (4 layers) | **h 3.2** | right pads: **face B DOWN** (toward the bed) |
+| Bezel | 2 left ears (x 9.75, y 31.5 and 149.5) | h 0.8 to 2.65 (skin 0.8 = 4 layers) | 0.8 (4 layers) | **h 2.6** | left ears: **face A DOWN** (toward the bed) |
+
+Face A is the face that pulls the north end of a compass needle. Mark face A with a permanent marker dot on every magnet before the print, and keep the magnets in a small tray sorted into "A up" and "B up" if you load more than one. Orientation check, per part, with the printed face as the reference: the bed side of the lid and the bezel is the OUTSIDE of the reader and the bed side of the cover is the side that sits on the lid (the INSIDE of the cover). That gives the one rule: **left column face A toward the outside of the case, right column face B toward the outside, and in the cover the opposite faces toward the case.** See `hardware-design.md` section 4e for the reason and the wrong-way-round table.
+
+Why one pause height per part: all five cover pockets have the same depth, so one pause covers all five (h 3.2). The lid pads and the bezel ears are different parts, each with its own height.
+
+How to do the pause: set it in the slicer at the height in the table (slicers differ on whether the number is the last layer before the pause or the first layer after it, check in the layer preview that the layer shown just before the pause has the open pockets and the next layer closes them). Park the head away from the part. Drop the magnets in with tweezers or a non-magnetic tool, seat them flat with a plastic stick (they are only 0.15 to 0.2 below the layer plane, so check each lies flat and does not stand on edge or on another magnet), look along the layer to see none is proud, then resume. A hardened steel nozzle is magnetic: a magnet can jump up to it, so check, or use a brass nozzle for these parts.
+
+Print orientation check (no supports on any part): lid and bezel print outer face down, the cover inner face down, so the pause layers sit between the first layers and the roof and every pocket opens upward at the pause. The roof bridges 4.9 mm over a pocket that is mostly filled by the magnet (0.2 gap), so it is a short bridge. The magnet pocket in the cover is 3.2 mm from the bed and the roof 0.95 thick. No pause layer lands on a cosmetic surface: the lid pause is 3.2 mm inside the clear pad (its outer face is flat on the bed), the bezel pause is 2.6 mm above its black outer face (hidden under the clear lid, not seen), and the cover pause is 1.0 mm below its outer face, inside the body, not on a surface. A faint ring of the pause layer may show in the clear lid pad around the edge of the magnet. In the cover use an opaque colour, a 0.95 roof over a magnet shows its outline in a light or translucent filament.
+
+The right pads are visible through the clear lid (there is no spine plate) and the cover hides them while it is closed, so judge the faint pause ring on the lid coupon before printing the lid.
+
+Before the full parts, print the three magnet coupons and check the pause on them: `coupon_bezel_corner.stl` (left ear L1, pause at h 2.6), `coupon_pad.stl` (right pad R1 in a lid strip, pause at h 3.2) and `coupon_cover_corner.stl` (cover corner with one mate pocket, pause at h 3.2). Check the magnet seats flat, the roof closes cleanly, the magnet cannot be pushed out, and then do the stack test and the pull test from the bench list on the finished coupons.
+
+Reed switch: it is NOT printed in. The reed goes into its post in the tray after the print, see the handling in `hardware-design.md` section 4e (glass 2.3 mm max, never press it, do not bend a lead within 3 mm of the glass, solder joints at least 8 mm from the glass). Fit and test it with a meter before the tray is closed.
+
 
 ## Coupon test order
 
@@ -31,15 +60,16 @@ Print the small coupons before any full part. Each coupon is 1 to 3 hours or les
 1. `coupon_back_corner.stl` (47.0 x 47.0 x 12.8, tray corner) and `coupon_corner.stl` (47.0 x 47.0 x 10.0, lid corner): tongue 0.8 and groove 1.2 fit, 0.2 per side, walls 0.8, ledge ramp, the counterbore bridge and the insert hole. Close the two by hand, it should seat with light finger pressure and not rock. If it is too tight raise `fit` to 0.25, if loose lower it to 0.15 (`fit` at the top of the SCAD sets the groove width and depth and the other general fits, so re-run `clash_test.sh` after).
 2. `coupon_cap_black.stl` + `coupon_cap_white.stl` (two caps, 27.2 x 13.6 x 2.2): dish bridging at 0.1 layers, symbol legibility, flush top, flange and 45 degree cone.
 3. `coupon_button_front.stl` (24.4 x 70.0 x 2.2, lid strip with all four button funnels and the spine wall): cap travel, funnel gap 0.2, pre-travel 0.3. The caps sit flush with the flat front in the assembled stack, check this with the two caps from step 2 in the coupon. The old `coupon_button_plate` is gone.
-4. `coupon_bezel_corner.stl` (41.5 x 44.9 x 3.75): bezel corner, ring and the lug fit in the lid recess. In v0.4d also check the 1.95 mm recess edge (tongue root) at the top and bottom.
-5. Full parts: tray, lid, bezel, backer, battery insert, screen pad, caps.
+4. `coupon_bezel_corner.stl` (bezel corner, ring and the magnet ear with its sealed pocket, pause at h 2.6): the ear fits the lid recess, the pocket pause works. Also check the 1.95 mm recess edge (tongue root) at the top and bottom.
+4b. `coupon_pad.stl` (lid strip with the right magnet pad R1, sealed pocket, pause at h 3.2, 24.4 x 48.0 x 10.0 mm) and `coupon_cover_corner.stl` (cover corner with one mate pocket, pause at h 3.2, 47.0 x 47.0 x 4.2 mm): the magnet pauses, see the section above. Put the two coupons together with a pair of magnets in the right polarity (a cover mate over a case pad) to feel the pull.
+5. Full parts: tray, lid, bezel, cover, backer, battery insert, screen pad, caps.
 
 Print the tray and the lid last. They are the largest and the lid plate (1.2 mm over 138.7 x 181) is the part most likely to warp.
 
 ## Assembly order
 
 1. Fit the five M2 inserts (hole 3.2 x 6.5) into the lid bosses from the inner (open) side with a soldering iron, flush, straight. Screws enter later from the outside of the tray through the counterbore into them.
-2. Press the four magnets into their lid pockets (two on the left, two on the spine side, check polarity against the cover) and glue the reed switch into its post in the tray with the leads in the channels. The reed sits 0.3 mm under the upper left bar magnet pocket when the lid is closed.
+2. The magnets are already in the lid pads, the bezel ears and the cover (print-in, see the section on magnet pauses). Before closing, check the stack: with the cover on the lid, every pair pulls, the reed clicks with the cover down and releases when it is lifted (bench list). Glue the reed switch only with a dab of hot-melt or silicone on the lead at the post end (never rigid glue on the glass) and put it into its post in the tray (y 106) with the leads in the channels: do the heat-set inserts first, no soldering iron work near fitted magnets above 80 C.
 3. Place the tact switches on the tray pillars, solder the button, reed and SD wiring, keep leads in the channels. The HAT stock cable is cut to length and soldered direct to the Pico pads (routed + 20 mm loop, lay it first and cut last), and the battery leads are crimped by hand (the cell lead is 208 mm routed, 223 mm cut, see `bom.md`). Lay all wires with the tray on the bench and do the continuity checks in `harness.md` before closing.
 4. Seat the battery insert, cell, gauge, Amigo, Pico, SD shield (flipped, card toward the left wall, leave the 2 mm finger slack) and HAT in the tray. Keep the cell unplugged until all continuity checks pass.
 5. Build the front stack in the lid, lid face down on a soft surface: seat the four caps in their funnels from the inside, then the bezel, glass (with its ribbon), TPU screen pad and backer.

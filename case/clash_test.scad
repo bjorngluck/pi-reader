@@ -32,6 +32,8 @@ module obj(n) {
   else if (n == "comp_mags") comp_mags();
   else if (n == "comp_harness") comp_harness();
   else if (n == "comp_plugs") comp_plugs();
+  else if (n == "cover") cover_plate();
+  else if (n == "comp_cmags") comp_cmags();
   else if (n == "comp_tact") for (y = btn_y) comp_tact(y);
 }
 intersection() { obj(a); obj(b); }
