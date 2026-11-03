@@ -1,4 +1,4 @@
-# Pi Reader print guide v0.4e draft
+# Pi Reader print guide v0.4f draft (v0.4e plus the TPU cover)
 
 > **v0.4e (2026-11-03) is a DRAFT, untested. Do not print until the bench passes (see the bench list in `hardware-design.md`).** v0.4e adds the folio cover (new part `cover.stl`), moves the magnets to a symmetric layout and makes every magnet pocket a sealed PRINT-IN pocket: the printer is paused, the magnet is dropped in, the roof is printed over it. No glue. This guide has a new section "Magnet pauses" below, read it before slicing the lid, the bezel and the cover. The reed also moved (y 106). Print only from `case/stl/v04e/`.
 
@@ -20,7 +20,7 @@ STLs: `case/stl/v04e/print/` is in print pose (z=0 on the bed). `case/stl/v04e/`
 | Tray (all walls) | `back.stl` | 138.7 x 181.0 x 12.8 | clear PETG | outside face down | 0.2, floor 1.2 (6 layers), wall 2.0 (5 perimeters) | none | groove 1.2 wide x 1.2 deep opens upward in the wall top, ledge ramp is 45 degrees, boss stubs and posts are solid. Counterbore d 4.2 x 1.4 opens onto the bed |
 | Lid (flat front) | `front.stl` | 138.7 x 181.0 x 10.0 | clear PETG | **outside face down, flat** | 0.2, plate 1.2 (6 layers), skin over the bezel 0.6 (3 layers) | none | window and button holes are cut through, so the outside face is flat apart from them. Tongue 0.8 wide x 1.0 tall, bosses, wall posts and the two right magnet pads stand up from the plate. The M2 insert holes open upward (away from the bed). **v0.4e: the two right magnet pockets (x 130.5, y 31.5 and 149.5) are sealed, 1.4 skin on the bed side, PAUSE at h 3.2, roof 0.8** |
 | Bezel | `bezel.stl` | 119.9 x 176.7 x 3.75 | black PETG | outer face down | 0.2, body 0.6 (3 layers), ring 2 wide | none | v0.4d: uniform 6.5 mm trim, one piece with a spine rim joined by two bridges. Total height 3.75, ring goes down to z 9.65 in the case. The two magnet ears (x 6.7 to 12.8, y 20.6 to 42.4 and 138.6 to 160.4) stand out as black ears west of x 9.2. v0.4e: the ears carry sealed magnet pockets (x 9.75, y 31.5 and 149.5), 0.8 skin on the bed, **PAUSE at h 2.6**, roof 0.8. The ear footprint is added to the 0.6 body so the ears are not floating in the print pose |
-| Cover (folio plate) | `cover.stl` | 138.7 x 181.0 x 4.2 | PETG, any opaque colour | **inner face (the face that sits on the lid) down, flat** | 0.2, skin 1.4 (7 layers), roof 0.95 | none | five sealed magnet pockets open upward, **PAUSE at h 3.2 for all five**, then 5 roof layers. The outer face is the top face of the print and is the cosmetic face. No hinge is modelled, this is the plate only |
+| Cover (folio plate) | `cover.stl` | 138.7 x 181.0 x 4.2 | **clear TPU** (v0.4f, was PETG), see the section "Cover in clear TPU" below | **inner face (the face that sits on the lid) down, flat** | 0.2, skin 1.4 (7 layers), pocket 1.8 (9 layers), roof 1.0 (5 layers, the first is the bridge) | none | five sealed magnet pockets 19.6 x 5.1 x 1.8 open upward, **PAUSE at h 3.2 for all five**, then the roof. The outer face is the top face of the print and is the cosmetic face. No hinge is modelled, this is the plate only |
 | Backer | `backer.stl` | 111.1 x 170.6 x 1.2 | black PETG | flat | 0.2, 1.2 (6 layers) | none | underside z 9.65 in the case (v0.4b 8.65) |
 | Screen pad | `screen_pad.stl` | 110.5 x 170.0 x 0.5 | black TPU | flat | 0.5 as 2 layers of 0.25 or 3 of 0.17 | none | slow, no retraction or minimal, direct drive preferred. The glass facing side is the first layer |
 | Battery insert | `battery_insert.stl` | 60.4 x 84.4 x 7.3 | PETG, any colour | flat | 0.2, floor 0.8, wall 1.2 | none | the west wall and floor edge are notched for the reed post |
@@ -30,11 +30,11 @@ There is no spine plate in v0.4c and later. Do not print `spine_plate.stl` from 
 
 ## Magnet pauses (v0.4e, 9 print-in magnets)
 
-All nine magnets (19 x 4.5 x 1.65 bars, magnetised through the 1.65) are sealed into their parts at a print pause. Pocket 19.4 x 4.9 x 1.85. The model has a 1.85 deep well, the slicer builds it from 0.2 layers, so the well is 1.8 to 1.85 deep and the magnet (1.65) sits 0.15 to 0.2 below the top of the well. Walls around a pocket are 1.2 (0.6 on the west and east sides of the left bezel ears).
+All nine magnets (19 x 4.5 x 1.65 bars, magnetised through the 1.65) are sealed into their parts at a print pause. Pocket 19.4 x 4.9 x 1.85 in the PETG parts (lid and bezel). **The cover is clear TPU since v0.4f and its pockets are 19.6 x 5.1 x 1.8 (0.1 more per side, the well is 9 layers, 0.15 air above the magnet), see the next section.** The model has a 1.85 deep well, the slicer builds it from 0.2 layers, so the well is 1.8 to 1.85 deep and the magnet (1.65) sits 0.15 to 0.2 below the top of the well. Walls around a pocket are 1.2 (0.6 on the west and east sides of the left bezel ears).
 
 | Part | Pockets | Pocket well in print pose (height above the bed) | Roof above the well | **PAUSE at (set after the layer that tops out at)** | Loading orientation at the pause |
 | --- | --- | --- | --- | --- | --- |
-| Cover | 5: left mates (x 9.75, y 31.5 and 149.5), trigger (x 9.75, y 115), right mates (x 130.5, y 31.5 and 149.5) | h 1.4 to 3.25 (skin 1.4 = 7 layers) | 0.95 (about 5 layers) | **h 3.2** (the next layer is the first of the roof, 3.2 to 3.4) | left mates and trigger: **face A UP**. Right mates: **face B UP** |
+| Cover (clear TPU, pocket 19.6 x 5.1 x 1.8) | 5: left mates (x 9.75, y 31.5 and 149.5), trigger (x 9.75, y 115), right mates (x 130.5, y 31.5 and 149.5) | h 1.4 to 3.2 (skin 1.4 = 7 layers, 9 layers of well) | 1.0 (5 layers, the first one 3.2 to 3.4 is the bridge) | **h 3.2** (the next layer is the first of the roof, 3.2 to 3.4) | left mates and trigger: **face A UP**. Right mates: **face B UP** |
 | Lid | 2 right pads (x 130.5, y 31.5 and 149.5) | h 1.4 to 3.25 | 0.8 (4 layers) | **h 3.2** | right pads: **face B DOWN** (toward the bed) |
 | Bezel | 2 left ears (x 9.75, y 31.5 and 149.5) | h 0.8 to 2.65 (skin 0.8 = 4 layers) | 0.8 (4 layers) | **h 2.6** | left ears: **face A DOWN** (toward the bed) |
 
@@ -44,14 +44,44 @@ Why one pause height per part: all five cover pockets have the same depth, so on
 
 How to do the pause: set it in the slicer at the height in the table (slicers differ on whether the number is the last layer before the pause or the first layer after it, check in the layer preview that the layer shown just before the pause has the open pockets and the next layer closes them). Park the head away from the part. Drop the magnets in with tweezers or a non-magnetic tool, seat them flat with a plastic stick (they are only 0.15 to 0.2 below the layer plane, so check each lies flat and does not stand on edge or on another magnet), look along the layer to see none is proud, then resume. A hardened steel nozzle is magnetic: a magnet can jump up to it, so check, or use a brass nozzle for these parts.
 
-Print orientation check (no supports on any part): lid and bezel print outer face down, the cover inner face down, so the pause layers sit between the first layers and the roof and every pocket opens upward at the pause. The roof bridges 4.9 mm over a pocket that is mostly filled by the magnet (0.2 gap), so it is a short bridge. The magnet pocket in the cover is 3.2 mm from the bed and the roof 0.95 thick. No pause layer lands on a cosmetic surface: the lid pause is 3.2 mm inside the clear pad (its outer face is flat on the bed), the bezel pause is 2.6 mm above its black outer face (hidden under the clear lid, not seen), and the cover pause is 1.0 mm below its outer face, inside the body, not on a surface. A faint ring of the pause layer may show in the clear lid pad around the edge of the magnet. In the cover use an opaque colour, a 0.95 roof over a magnet shows its outline in a light or translucent filament.
+Print orientation check (no supports on any part): lid and bezel print outer face down, the cover inner face down, so the pause layers sit between the first layers and the roof and every pocket opens upward at the pause. In the lid and the bezel the roof bridges 4.9 mm over a pocket that is mostly filled by the magnet (0.2 gap), so it is a short bridge. In the cover the bridge spans 5.1 mm, the pause is 3.2 mm from the bed and the roof is 1.0 thick. No pause layer lands on a cosmetic surface: the lid pause is 3.2 mm inside the clear pad (its outer face is flat on the bed), the bezel pause is 2.6 mm above its black outer face (hidden under the clear lid, not seen), and the cover pause is 1.0 mm below its outer face, inside the body, not on a surface. A faint ring of the pause layer may show in the clear lid pad around the edge of the magnet. The cover is clear TPU, so the magnets and the pause ring are visible through it (accepted in v0.4f, decision 51).
 
 The right pads are visible through the clear lid (there is no spine plate) and the cover hides them while it is closed, so judge the faint pause ring on the lid coupon before printing the lid.
 
-Before the full parts, print the three magnet coupons and check the pause on them: `coupon_bezel_corner.stl` (left ear L1, pause at h 2.6), `coupon_pad.stl` (right pad R1 in a lid strip, pause at h 3.2) and `coupon_cover_corner.stl` (cover corner with one mate pocket, pause at h 3.2). Check the magnet seats flat, the roof closes cleanly, the magnet cannot be pushed out, and then do the stack test and the pull test from the bench list on the finished coupons.
+Before the full parts, print the three magnet coupons and check the pause on them: `coupon_bezel_corner.stl` (left ear L1, pause at h 2.6), `coupon_pad.stl` (right pad R1 in a lid strip, pause at h 3.2) and `coupon_cover_corner.stl` (cover corner with one mate pocket, pause at h 3.2, **print this one in clear TPU**, see the next section). Check the magnet seats flat, the roof closes cleanly, the magnet cannot be pushed out, and then do the stack test and the pull test from the bench list on the finished coupons.
 
 Reed switch: it is NOT printed in. The reed goes into its post in the tray after the print, see the handling in `hardware-design.md` section 4e (glass 2.3 mm max, never press it, do not bend a lead within 3 mm of the glass, solder joints at least 8 mm from the glass). Fit and test it with a meter before the tray is closed.
 
+
+
+## Cover in clear TPU (v0.4f, 2026-11-03, DRAFT, untested, decision 51)
+
+The cover is printed fully in clear TPU. The case parts stay PETG. Print it inner face down, flat, no supports, with the files `cover.stl` and `coupon_cover_corner.stl` from `case/stl/v04e/print/`.
+
+Pocket and layers (all from the model, 0.2 mm layers):
+
+| Item | Value | Why |
+| --- | --- | --- |
+| Pocket | 19.6 x 5.1 x 1.8 | magnet 19 x 4.5 x 1.65 plus 0.3 per side (the PETG pockets have 0.2). TPU flexes and swells less predictably |
+| Skin (inner face to pocket floor) | 1.4 = 7 layers | unchanged, so the magnet to magnet distance to the case and the trigger to reed distance are unchanged |
+| Air gap above the magnet | 0.15 | the well is 9 layers (1.8), the magnet is 1.65 |
+| Roof | 1.0 = 5 layers (first one h 3.2 to 3.4 is the bridge, then 4 solid layers) | total stays 4.2 |
+| Bridge span | 5.1 over the short side of the pocket | the long side (19.6) is supported by the walls, orient the bridge across the 5.1 |
+| **PAUSE** | **h 3.2** (same as the PETG cover). The magnets go in after the layer that tops out at 3.2 | |
+
+Suggested slicer settings (starting points, none tested on this printer):
+
+- Layer height 0.2, first layer 0.2. Speed 20 to 30 mm/s for everything, first layer 15 to 20 mm/s. Nozzle at the filament's low to middle range, bed per the spool.
+- Direct drive extruder preferred. On a bowden setup go even slower and expect strings.
+- Retraction off, or at most 0.5 to 1 mm at a slow speed. Use z hop off or small. Avoid combing across the pockets.
+- Bridge fan on (part fan high for the first roof layer, the layers over it can drop back to the filament's normal fan). Bridge speed about 15 to 20 mm/s, bridge flow 90 to 100 percent, bridge angle across the 5.1.
+- Pause at h 3.2 (check in the layer preview that the last layer before the pause has the open pockets and the next layer closes them).
+- Press the magnets in with a plastic tool. The pocket is 0.3 per side larger, so they should drop in, then seat them flat and check none stands on edge (the 0.15 air gap is small). If a magnet sits loose, a TPU pocket still closes over it, the roof holds it, no glue is needed. If you find a magnet that rattles after the roof, check it on the coupon before printing the cover. Do not use superglue anywhere near clear TPU parts you want to stay clear.
+- Re-check the nozzle after resuming: a hardened steel nozzle is magnetic, the magnets can jump up to it.
+
+**Warning: TPU bridges sag.** A 5.1 mm bridge can droop into the 0.15 gap and touch the magnet, or leave strings and a rough underside. That is only a cosmetic and fit problem here (the magnet is sealed, the roof is not structural), but check the coupon first: look at the roof from the top and with a light from the underside of the pocket by cutting the coupon open. If the bridge fails, the options in order are: slower bridge, higher fan, then a sacrificial 0.2 mm layer and a 3 layer bridge (change the pocket depth to 2.0, one layer more air), and last a thin PETG or paper sheet laid in at the pause.
+
+TPU makes a flexible cover, so it hugs the lid and the magnets pull it flat, but it can also let one corner peel. Check the cover on the lid for edge lift in the bench list (item 13).
 
 ## Coupon test order
 
@@ -61,7 +91,7 @@ Print the small coupons before any full part. Each coupon is 1 to 3 hours or les
 2. `coupon_cap_black.stl` + `coupon_cap_white.stl` (two caps, 27.2 x 13.6 x 2.2): dish bridging at 0.1 layers, symbol legibility, flush top, flange and 45 degree cone.
 3. `coupon_button_front.stl` (24.4 x 70.0 x 2.2, lid strip with all four button funnels and the spine wall): cap travel, funnel gap 0.2, pre-travel 0.3. The caps sit flush with the flat front in the assembled stack, check this with the two caps from step 2 in the coupon. The old `coupon_button_plate` is gone.
 4. `coupon_bezel_corner.stl` (bezel corner, ring and the magnet ear with its sealed pocket, pause at h 2.6): the ear fits the lid recess, the pocket pause works. Also check the 1.95 mm recess edge (tongue root) at the top and bottom.
-4b. `coupon_pad.stl` (lid strip with the right magnet pad R1, sealed pocket, pause at h 3.2, 24.4 x 48.0 x 10.0 mm) and `coupon_cover_corner.stl` (cover corner with one mate pocket, pause at h 3.2, 47.0 x 47.0 x 4.2 mm): the magnet pauses, see the section above. Put the two coupons together with a pair of magnets in the right polarity (a cover mate over a case pad) to feel the pull.
+4b. `coupon_pad.stl` (lid strip with the right magnet pad R1, sealed pocket, pause at h 3.2, 24.4 x 48.0 x 10.0 mm) and `coupon_cover_corner.stl` (cover corner with one mate pocket, clear TPU, pause at h 3.2, 47.0 x 47.0 x 4.2 mm): the magnet pauses, see the section above. Put the two coupons together with a pair of magnets in the right polarity (a cover mate over a case pad) to feel the pull.
 5. Full parts: tray, lid, bezel, cover, backer, battery insert, screen pad, caps.
 
 Print the tray and the lid last. They are the largest and the lid plate (1.2 mm over 138.7 x 181) is the part most likely to warp.
