@@ -917,15 +917,20 @@ module assembly(show_front = true, show_back = true, front_alpha = 0.3, section 
 
 // ============================ v0.4e: FOLIO COVER (flat plate, no hinge modelled) ============================
 // Cover sits on the lid front face (z 14.0). Magnets are enclosed in the plate: pockets printed open upward with the inner face on the bed (see print_cover),
-// print pause at h 3.2, magnets dropped in, roof printed over them. 1.4 mm skin toward the case, 0.95 mm roof on the outside.
-cov_t = 4.2;  cov_skin = 1.4;  cov_roof = cov_t - cov_skin - mag_pocket_t;     // 0.95
+// print pause at h 3.2, magnets dropped in, roof printed over them. 1.4 mm skin toward the case, 1.0 mm roof on the outside.
+// v0.4f: the cover is printed in clear TPU (case parts stay PETG). Own pocket sizes, 0.1 per side more than the PETG pockets (TPU flexes and swells less predictably):
+//   pocket 19.6 x 5.1 x 1.8 (magnet 19 x 4.5 x 1.65: 0.3 per side, 0.15 air gap above, depth is 9 layers of 0.2 so the pause lands on a layer boundary),
+//   skin 1.4 (7 layers, unchanged so the magnet to magnet distance and the trigger to reed distance are unchanged), roof 1.0 = 1 bridge layer + 4 solid layers.
+cov_pocket_l = mag_pocket_l + 0.2;  cov_pocket_w = mag_pocket_w + 0.2;  cov_pocket_t = 1.8;   // 19.6 x 5.1 x 1.8
+cov_t = 4.2;  cov_skin = 1.4;  cov_roof = cov_t - cov_skin - cov_pocket_t;     // 1.0
+cov_pause = cov_skin + cov_pocket_t;                                            // 3.2, pause after the layer that ends at this height
 cov_z0 = t_main;                                                                 // 14.0, rests on the lid
 cov_trig_dy = 9;                                                                 // trigger centre, north of the reed centre
 cov_mag_pts = concat([for (p = mag_pts) [p[0], p[1]]], [[mag_left_x, reed_pt[1] + cov_trig_dy]]);   // 4 mates (same x,y as the case magnets) + the trigger (5th, no mate)
 module cover_plate() {
     difference() {
         translate([0, 0, cov_z0]) linear_extrude(cov_t) outline2d(0);
-        for (p = cov_mag_pts) translate([p[0] - mag_pocket_w / 2, p[1] - mag_pocket_l / 2, cov_z0 + cov_skin]) cube([mag_pocket_w, mag_pocket_l, mag_pocket_t]);
+        for (p = cov_mag_pts) translate([p[0] - cov_pocket_w / 2, p[1] - cov_pocket_l / 2, cov_z0 + cov_skin]) cube([cov_pocket_w, cov_pocket_l, cov_pocket_t]);
     }
 }
 module comp_cmags() { for (p = cov_mag_pts) translate([p[0] - mag_w / 2, p[1] - mag_l / 2, cov_z0 + cov_skin]) cube([mag_w, mag_l, mag_t]); }
@@ -945,7 +950,8 @@ module cover_view(open = false, alpha = 0.3) {
 // ============================ PRINT ORIENTATION ============================
 module print_back() { back(); }
 module print_front() { translate([0, case_h, t_main]) rotate([180, 0, 0]) front(); }
-module print_cover() { translate([0, case_h, cov_z0 + cov_t]) rotate([180, 0, 0]) cover_plate(); }   // inner face on the bed, pockets open upward, pause at h 3.2
+module print_cover() { translate([0, 0, -cov_z0]) cover_plate(); }   // v0.4f fix: NO flip. The v0.4e line flipped it (outer face on the bed, pocket roof 1.4 and floor 0.95), which contradicted the print guide (inner face on the bed)
+//    // inner face on the bed, pockets open upward, pause at h 3.2 (clear TPU in v0.4f)
 module print_bezel() { translate([0, case_h, z_plate_in + bez_t]) rotate([180, 0, 0]) bezel(); }
 module print_backer() { translate([0, 0, -z_backer_bot]) backer(); }
 module print_screen_pad() { translate([0, 0, -z_backer_top]) screen_pad(); }
@@ -1045,7 +1051,7 @@ cpn_p = [118, 8, case_x1, 56];                   // v0.4e: lid strip with the ri
 module coupon_pad() { intersection() { front(); coupon_box(cpn_p); } }
 module coupon_cover_corner() { intersection() { cover_plate(); coupon_box(cpn_c, 30); } }     // v0.4e: cover corner with one mate pocket (L1)
 module print_coupon_pad() { translate([-cpn_p[0], cpn_p[3], t_main]) rotate([180, 0, 0]) coupon_pad(); }
-module print_coupon_cover_corner() { translate([-cpn_c[0], cpn_c[3], cov_z0 + cov_t]) rotate([180, 0, 0]) coupon_cover_corner(); }
+module print_coupon_cover_corner() { translate([-cpn_c[0], -cpn_c[1], -cov_z0]) coupon_cover_corner(); }   // v0.4f fix: inner face on the bed, no flip
 module print_coupon_corner() { translate([-cpn_c[0], cpn_c[3], t_main]) rotate([180, 0, 0]) coupon_corner(); }
 module print_coupon_back_corner() { translate([-cpn_c[0], -cpn_c[1], 0]) coupon_back_corner(); }   // outside face down, no flip
 module print_coupon_bezel_corner() { translate([-cpn_c[0], cpn_c[3], z_plate_in + bez_t]) rotate([180, 0, 0]) coupon_bezel_corner(); }
@@ -1092,6 +1098,7 @@ module stack_tables() {
     echo(str("ribbon bay apex x=", r2(glass_pocket_x1 + bend_rc + ribbon_t), ", ribbon centre y=", r2(ribbon_cy)));
     echo(str("insert   : lid boss insert hole z ", z_boss, "..", z_boss + insert_hole_depth, ", top ", z_boss + insert_hole_depth, " vs plate underside ", z_plate_in, " = ", r2(z_plate_in - z_boss - insert_hole_depth), " solid + ", front_plate, " plate over the hole, boss length ", z_split - z_boss));
     echo(str("screws   : M2 x ", z_boss - (bed_cbore ? screw_cbore_depth : 0) + insert_len - 0.4, " recommended (M2x6), ", len(boss_pts), " pcs"));
+    echo(str("cover TPU : pocket ", cov_pocket_w, " x ", cov_pocket_l, " x ", cov_pocket_t, " (magnet ", mag_w, " x ", mag_l, " x ", mag_t, ", air gap above ", r2(cov_pocket_t - mag_t), ", clearance per side ", r2((cov_pocket_w - mag_w) / 2), " x ", r2((cov_pocket_l - mag_l) / 2), "), skin ", cov_skin, ", roof ", r2(cov_roof), ", total ", cov_t, ", pause at h ", r2(cov_pause)));
     for (p = mag_pts) echo(str("magnet   : (", p[0], ",", p[1], ") pocket z=", r2(p[2] - mag_pocket_t), "..", r2(p[2]), ", skin to the outside face ", r2((p[0] > spine_x0 ? t_spine : t_main) - p[2])));
     echo(str("reed     : MKA14103 pocket ", reed_pocket_l, " x ", reed_pocket_w, " x ", reed_pocket_d, " at (", reed_pt[0], ",", reed_pt[1], "), lead channels ", reed_chan_w, " x ", reed_chan_l, " each end, post top z=", r2(reed_post_top), ", glass top z=", r2(reed_post_top - reed_pocket_d + reed_glass_d), ", bar underside z=", r2(mag_pts[1][2] - mag_pocket_t), ", gap post/glass to bar ", reed_mag_gap, "/", r2(mag_pts[1][2] - mag_pocket_t - (reed_post_top - reed_pocket_d + reed_glass_d))));
     echo(str("screen_pad: z ", r2(z_backer_top), "..", r2(z_backer_top + pad_t), ", ", pad_t, " thick, size ", r2(glass_w - 2 * backer_inset - 2 * pad_inset), " x ", r2(glass_h - 2 * backer_inset - 2 * pad_inset), ", frame ", pad_frame, ", grid ", pad_line, " lines on ~", pad_pitch, " pitch"));

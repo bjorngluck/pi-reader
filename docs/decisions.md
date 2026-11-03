@@ -345,7 +345,7 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Why (estimates from a small model, about +/-50 percent, ideal block magnets through the thickness): cover on at least 70 AT (N35) or 85 AT (N52) against a 35 AT worst pull-in, cover off at most 0.6 AT against a 4 AT drop-out.
 - Consequences: only valid if the magnets are magnetised through the 1.65 mm, so the stack test is the first bench item. GP7 is low with the cover on. R01 and R02 are rerouted (decision 50).
 
-## 48. Cover as a printed part (v0.4e)
+## 48. Cover as a printed part (v0.4e) (material and pocket superseded by decision 51: clear TPU, 19.6 x 5.1 x 1.8 pockets, roof 1.0)
 
 - Context: the cover was only a drawing until now.
 - Decision: a flat plate 138.7 x 181 x 4.2 on the lid face (z 14.0 to 18.2), skin 1.4, magnet z 15.4 to 17.05, roof 0.95, five sealed pockets. Printed inner face down (`print_cover`), exported in the assembly and print lists, included in the clash test and in the exploded view. Use an opaque colour for the cover so the magnets do not show.
@@ -365,3 +365,10 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Decision: R01 103.3 mm routed / 118.3 cut (34.2 mm shorter routed than v0.4d), R02 130.6 / 145.6 (38.7 mm shorter routed). Totals 40 wires, 3939.9 mm routed, 4579.9 mm cut. The lead height of the reed wires follows the post top (9.9).
 - Why: shorter wires, the reed is nearer the Pico.
 - Consequences: wirecheck 0 overlaps on the v0.4e model, see `harness.md`. The 1.15 mm lane west of the post is still the tightest spot.
+
+## 51. Cover printed fully in clear TPU, pockets and roof reworked (v0.4f, 2026-11-03, supersedes the PETG cover material in decision 48)
+
+- Context: Bjorn decided the magnetic cover is fully clear TPU. The case parts stay PETG. He is fine with a small air gap above the magnet and a bridged roof over it.
+- Decision: cover pockets 19.6 x 5.1 x 1.8 (0.1 more per side than the PETG pockets, 0.3 per side around the magnet), skin 1.4 (unchanged, so the magnet positions, the magnet to magnet distances and the polarity do not change), 0.15 air gap above the magnet (the well is 9 layers), roof 1.0 (the first layer 3.2 to 3.4 bridges the 5.1, then 4 solid layers), total 4.2 unchanged, **pause height 3.2 unchanged**. The pockets stay sealed, magnets are pressed in at the pause, no glue if snug. The print pose of the cover and of `coupon_cover_corner` is fixed: v0.4e exported them flipped (outer face on the bed), which contradicted the print guide, v0.4f exports them inner face down as documented.
+- Why: the 1.4 skin sets the magnet to magnet distance (pull force) and the trigger to reed distance, so it is kept. The thickness is kept by the roof: 1.4 + 1.8 + 1.0 = 4.2, and the pause stays at 3.2. A roof of only 2 to 3 layers (0.4 to 0.6) would need a thinner 3.8 to 4.0 cover or a thicker skin (weaker pull), so the roof is 5 layers with the first as the bridge. TPU swells and flexes, so the pocket is looser. A short air gap is fine since the magnet is sealed.
+- Consequences: the cover is clear, so the magnets and the pause ring show through (accepted). TPU bridges sag, so the coupon in TPU is checked first. New bench item 13 (magnet retention under flex, bridge quality). The 0.15 mm gap is a mix of the requested about 0.2 and the 0.2 mm layer height, a 0.2 gap would need a 2.0 well (0.35 gap) or a non-layer-aligned well.
