@@ -1,6 +1,6 @@
 # Pi Reader design decisions
 
-All entries dated 2026-11-01 (design sessions v0.1 to v0.3). Status of every entry is Accepted unless stated. Format: context, decision, why, consequences.
+Entries 1 to 11 dated 2026-11-01 (design sessions v0.1 to v0.3), entries 12 to 20 are the v0.4 draft, entries 21 to 26 are v0.4b and entries 27 to 37 are v0.4c (2026-11-02) and entries 38 to 43 are v0.4d (2026-11-03). All of v0.4b, v0.4c and v0.4d are DRAFT, untested: do not print until the bench passes. Entries 27 to 37 sit before entries 13 to 26 in the file, search by number. Status of every entry is Accepted unless stated. Format: context, decision, why, consequences.
 
 ## 1. Four buttons (prev, next, menu, back)
 
@@ -71,6 +71,7 @@ All entries dated 2026-11-01 (design sessions v0.1 to v0.3). Status of every ent
 - Decision: cap tops at z=14.0, flush with the spine plate, with a 0.3 deep elliptical dish (8.4 x 10.4, 0.8 flat rim). White symbols are flush with the rim.
 - Why: flush keeps the grip smooth and the thickness at 14, the dish gives a fingertip location, symbols stay readable and print as the first layers.
 - Consequences: the dish is a shallow recess on the bed face and 0.3 is not a multiple of 0.2, so print the caps at 0.1 mm layers and test the cap coupon first.
+- Superseded in part by decision 27: there is no spine plate in v0.4c, the caps are flush with the one piece front (z 14.0) and are 2.2 high (was 3.2).
 
 ## 11. Tongue and groove joint
 
@@ -78,6 +79,87 @@ All entries dated 2026-11-01 (design sessions v0.1 to v0.3). Status of every ent
 - Decision: tongue 0.8 x 1.0 on the back rim (inset 1.0 to 1.8, z 4.0 to 5.0) into a groove 1.2 x 1.2 in the front (0.2 per side, 0.2 above), full perimeter with breaks at the SD slot, Pico pocket and the lead corridor. Front wall thickened to 2.8 along the joint with a 45 degree ramp.
 - Why: aligns the halves, stiffens the seam, blocks light, and keeps 0.8 mm (2 perimeters) of wall each side of the groove with no supports and no bed-face recess.
 - Consequences: one more fit to tune (`fit`), the clash probe proves at least 0.19 clearance, the tongue stops 0.4 before a break.
+- Superseded in part by decision 29: the tongue and the groove swapped halves and moved to the front edge in v0.4c. The sizes (0.8 x 1.0 tongue, 1.2 x 1.2 groove, 0.2 per side) are unchanged.
+
+
+## 27. Flat one piece clear front, 14.0 mm everywhere (v0.4c)
+
+- Context: v0.4b had a 13.0 front with a 1.0 spine plate glued on top at the spine, so the case was 13 mm thick over the glass and 14 mm at the spine, and the plate was a separate part with a glue joint.
+- Decision: the front (lid) is one clear PETG part and the case is 14.0 mm thick everywhere. The outside face is fully flat. No spine plate, no 13 / 14 step.
+- Why: one part less, no glue, a flat face that prints on the bed with no supports, and a simpler section through the buttons. 14.0 is the same thickness the spine had, so the caps keep their top at z 14.0.
+- Consequences: the case is 1.0 mm thicker over the glass than v0.4b (13 to 14), the same at the spine. Spine plate, its print pose and its coupon are removed. The caps are 1.0 mm shorter (2.2 high, 11.8 to 14.0) because the funnel they sit on moved up with the stack (decision 34).
+
+## 28. Glass, screen pad and backer raised 1.0 mm together (v0.4c)
+
+- Context: with a 14.0 front the window well in the clear skin would be 2.2 deep if the glass stayed where it was. It must stay 1.2 deep (0.6 clear skin outside, 0.6 bezel recess inside) so the active area is close under the skin and the bezel recess stays as designed.
+- Decision: glass, TPU pad and backer move up 1.0 mm as a stack. Backer underside z 8.65 to 9.65, backer 9.65 to 10.85, pad 10.85 to 11.35, glass 11.35 to 12.8, plate and bezel underside 12.8. The window well stays 1.2 deep.
+- Why: everything behind the glass keeps its z, so all the clearances to the backer grow by 1.0 mm. The 0.27 mm gap over the gauge plugs, the tightest in v0.4b, becomes 1.27 mm.
+- Consequences: min clearance behind the backer 1.15 mm (insert top, pocket tops, Amigo pin tops at 8.5), gauge top 8.38 to 1.27, hat stack 6.85 to 2.8. The cavity behind the glass keeps its depth (1.2 floor to 11.2 glass back, 10 mm). See `hardware-design.md` for the full table.
+
+## 29. Split line moved to the front edge: deep tray and flat lid (v0.4c)
+
+- Context: with a flat 14.0 front, the old split (back 4 to 5 mm deep, front 8 to 9 mm deep with the walls) would put a thick part with a 1.2 plate on the bed. The request was a deep back carrying all walls and a flat lid.
+- Decision: the back is a tray with floor and every wall up to z 12.8. The front is a lid, a 1.2 plate (z 12.8 to 14.0) with the window, the bezel recess on the inside, the button funnels, the magnet pockets and the bosses. The tongue (0.8 x 1.0, inset 1.0 to 1.8) hangs from the lid underside and the groove (1.2 x 1.2, inset 0.8 to 2.0) is cut down into the tray wall top, 0.2 per side. The tray wall over the joint is 2.8 with a 0.8 wide inward ledge and a 45 degree ramp under it. M2 inserts (3.2 x 6.5 hole) sit in the lid bosses and the screws come in from the outside of the tray.
+- Why: the walls print as one tall tray with the outside face on the bed, the lid prints plate down with nothing overhanging (tongue and bosses stand up on it), no recess on any bed face other than the existing open counterbores and pin holes.
+- Consequences: the groove is cut into the tray wall top (1.2 wide x 1.2 deep, 0.8 of wall each side). The tongue is 1.0 high and hangs from a 1.2 mm lid plate. Every component now sits in the tray and the lid comes off as one piece, which is also how the Pico is flashed. The v0.4b clash probe was updated to the new halves (tongue grown 0.19 against the tray and the bezel).
+
+## 30. Narrower case, 138.7 x 181 x 14.0 (v0.4c)
+
+- Context: v0.4b was 146 x 181 with a 13.0 / 14.0 step. The request was a spine of about 15 to 16 mm, a left border of 6 to 7 mm and the Amigo fully behind the screen, with the 5 mm top and bottom borders kept.
+- Decision: width 138.7 (case x 3.7 to 142.4 in the model frame, glass unchanged), height 181 (unchanged), thickness 14.0. Left border (case edge to window) 12.0, spine from the glass pocket edge 18.0.
+- Why: the tray wall and ledge (3.0) and the lug wall beside the bezel ring cannot go under the glass because the glass, backer and pad occupy z 9.65 to 12.8 over the whole panel area, and the bar magnet pocket (4.9) must sit beside it. The spine is limited by the ribbon bend (outer extent x 127.85), the 11.6 wide cap flange, the 0.3 clearance to the tray ledge (x 139.6) and the wall.
+- Consequences: the 6 to 7 mm left border and the 15 to 16 mm spine were NOT reached. The saving is 7.3 mm in width (146 to 138.7), 3.7 mm on the left and 3.6 mm on the right. A narrower left border needs the bar magnets and the reed moved under the glass, but glass, pad and backer fill z 9.65 to 12.8 over the whole panel area, so there is no depth left for them. Only five screws fit (the left gap y 50 to 167 has no room for a boss between the lugs).
+
+## 31. Amigo moved 4.0 mm west, not fully behind the screen (v0.4c, superseded by 40)
+
+- Context: the request was the Amigo fully behind the glass (x up to 124.4) with USB-C still on the top edge and the PWR pin hole moved.
+- Decision: the Amigo x0 moves from 117.6 to 113.6 (x1 136.6), USB-C centre x 125.1 on the top edge, PWR pin hole at (133.6, 164.8). It stays partly under the spine.
+- Why: the pocket west wall (outer x 112.2) cannot go further west without crossing the V03 corridor at x 111.4 and the gauge wire columns (x 105.4 to 109.4) and the gauge pocket east wall at x 104.4. It could go about 12 mm further (x0 about 101.4) only if the gauge wires and the gauge were re-laid.
+- Consequences: a v0.4d option. P02, P03, L03, L04, V03 get 3 to 4 mm shorter each now and would get about 12 mm more each then (estimate, not routed).  SUPERSEDED by decision 40 (v0.4d): the Amigo is now at x0 101.2, and the estimate above was wrong (the gauge had to move first).
+
+## 32. Harness re-routed for v0.4c (v0.4c)
+
+- Context: the east wire strip beside the buttons is gone with the narrower case, the Amigo moved, the stack is 1.0 mm higher.
+- Decision: the buttons are fed from WEST lanes at x 124.4 (S0), 125.4 (GND), 126.4, 127.4, 128.4 (z 1.75, 1.0 pitch), the end runs hop over the neighbouring risers at z 2.9, the pillar slot wire is at z 7.25 and the jumpers hop at z 8.35 (was 6.25 and 7.35). P02 and P03 climb at x 139.6 and 138.8, L03 and L04 turn at x 111.0, R02 runs at x 6.3. The lane layers and the loom crossings are unchanged.
+- Why: the lanes are the only free corridor between the ribbon bend and the pillars. The pillar slot wire moves with the pillar top (6.7 to 7.7).
+- Consequences: 40 wires, 4354.5 mm routed, 4994.5 mm cut, 83.2 mm shorter than v0.4b (4437.7 / 5077.7), wire check 0 overlaps. The first lane order crossed itself, the end runs now hop over each other.
+
+## 33. Reed post moved and narrowed, cell insert notched (v0.4c)
+
+- Context: the reed must stay parallel to the upper-left bar magnet with a 0.3 gap. The bar pocket bottom is now z 10.75, the post top 10.45, but the glass ring is at x 10.8 and z 9.65 and up, so the old 4.2 wide post at x 7.05 to 11.25 would hit the ring.
+- Decision: the reed centre moves to x 8.75 (0.4 west of the bar at 9.15), the post is 3.8 wide (x 6.85 to 10.65, 0.15 off the ring) and the west wall of the cell insert is notched where the post passes. The wire lane beside the left wall is 1.15 wide.
+- Why: keeps the 0.3 gap to the bar and the 0.7 gap of the glass body below the bar.
+- Consequences: the post is 0.6 thick each side of the pocket, one perimeter plus fill. Check it on the first print. 0.4 mm of offset against the bar may change the reed trigger distance, which is a bench item.
+
+## 34. Button stack for the new front (v0.4c)
+
+- Context: the buttons live in the lid plate funnels at z 12.8 to 14.0, so the tact stack follows the front, not the back.
+- Decision: pillars 1.0 taller (top z 7.7, tact body bottom 6.7, plunger top 11.7), caps 2.2 high (underside 11.8, flange 11.8 to 12.6, face at 14.0 with the 0.3 dish), funnel gap 0.2 and pre-travel 0.3 as before.
+- Why: the funnel moves up 1.0 with the plate, so the tact and the cap keep their relation to it.
+- Consequences: caps are shorter, still 10 x 12. The cap coupon (`coupon_cap_*.stl`) is 2.2 high. The bed face of a cap is the 0.3 dish as before.
+
+## 35. Left bosses as lid posts, left wall notched (v0.4c)
+
+- Context: a boss hanging from the lid cannot be inside a tray wall, and the left border (3.7 to 12) is too narrow for a free boss with its own wall.
+- Decision: the three left bosses (x 7.0, y 14, 50, 167) are lid posts that merge with the lid underside and take the place of the tray wall where they are (the tray wall is notched, 0.2 clearance per side). The right bosses (x 133.5, y 52 and 131.7) stand free in the cavity. The tray carries a 4.0 mm boss stub under each screw, the lid carries the rest of the boss and the insert.
+- Why: keeps the case 3.7 mm narrower on the left, keeps the screws on the outside of the tray.
+- Consequences: five screws, same as v0.4b, but the left bosses are at y 14, 50 and 167 (the middle one moved from y 90 to 50, to keep the reed lane at the wall clear). The left gap between y 50 and 167 has no screw (117 mm), check for a gap in the seam.
+
+## 36. v0.4b clash test correction, comp_plugs tested empty geometry (v0.4c)
+
+- Context: in v0.4c work it turned out that `clash_test.scad` mapped `comp_plugs` to a module `comp_leads()` that does not exist in the scad. OpenSCAD gives a warning and returns empty geometry, so the v0.4b pairs for the plug bodies against every printed part and every component printed no contact and could not fail.
+- Decision: the mapping now points at the real `comp_plugs` module. The v0.4c clash run covers these pairs.
+- Why: a clash test that tests nothing must not count as a pass.
+- Consequences: the v0.4b "no clashes" result is valid for everything except the PH2.0 plug bodies, which are checked from v0.4c on (result in `hardware-design.md`).
+- Result: the first v0.4c run with the fixed mapping found two real clashes that v0.4b could not have shown. (1) The PH2.0 lead end points sat inside the plug housings (5.9 mm3, wire end caps entering the plug body). The end points now stop one wire radius (0.85 mm) short of the housing face, which is where a crimped plug would start anyway. The L01 to L04 lengths are 0.8 to 1.7 mm shorter. (2) The cell insert floor strip under the reed post foot overlapped the post by 0.25 mm in x (5.4 mm3), see decision 37.
+
+
+## 37. Cell insert notch runs through the floor under the reed post (v0.4c)
+
+- Context: the corrected clash run showed the insert floor (z 1.2 to 2.0, x from 10.4) overlapping the reed post foot (east face x 10.65) by 0.25 mm in x over the post length.
+- Decision: the notch for the post in the insert west wall now also cuts through the floor, from the west edge to 0.2 mm past the post east face (x 10.85), over the post length plus 0.4.
+- Why: the post and the insert both need that strip, the post wins, it carries the reed.
+- Consequences: the insert floor loses a 0.45 mm wide strip along its west edge over about 27 mm. The cell still rests on the rest of the floor. 0 volume clashes in the full run.
 
 ---
 
@@ -97,9 +179,11 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Context: with soldered wires the harness needs real channels or the build gets stuffed in on assembly.
 - Decision: `harness` in the scad lists 33 wires as 3D waypoints (36 with the USB sense line of decision 18) (see `harness.md`). Channels: comb slots at the Pico (plus half pitch slots for the crossing rows), gates in the HAT, gauge and SD pocket walls, a wider slot in the button pillars, notches in the reed post end walls, a lane north of the Pico at x 73.2 to 77.6, a power trunk along the east edge. With the flipped board (decision 12) nine signals cross over the board at z 6.85 (pins 6, 7, 9, 11, 12, 14, 15, 16, 17), five at the antenna end (pins 19, 20, 21, 22, 24) wrap around the north end of the pocket, and GND pins are picked on the side the group leaves from. The clash test has the component `comp_harness`.
 - Why: every wire has a measured length and a path that is clash-free against all printed parts.
-- Consequences: wire against wire overlap is not modelled. The pinch at the left boss (1.0 mm) is the tightest spot. Several pad positions are ASSUMED (see `harness.md`). Total 4620 mm routed, 5160 mm cut (was 4069 and 4609 before the flip and the gauge rotation).
+- Consequences: wire against wire overlap is not modelled. The pinch at the left boss (1.0 mm) is the tightest spot. Several pad positions are ASSUMED (see `harness.md`). Total 4620 mm routed, 5160 mm cut (was 4069 and 4609 before the flip and the gauge rotation). v0.4b numbers are in decision 23.
 
 ## 14. Access: USB micro-B opening, SWD and test points from the cavity, BOOTSEL pin hole
+
+> v0.4b: the micro-B opening is removed, see decision 22. The SWD, test point and BOOTSEL parts of this entry stand.
 
 - Context: flashing the Pico had no path in v0.3 (decision 7), and the bare board changes the geometry.
 - Decision: a 12.5 x 7.7 micro-B opening through the bottom (low Y) wall, in both halves, under the Pico USB nose. With the flipped board (decision 12) the SWD pads and the test point column are on the pad face, which looks into the cavity: they are reachable with the front half off, so the v0.4 floor windows are removed. BOOTSEL is now on the back side: a 2.0 pin hole through the back at the button, with a 4.0 boss on the inner face (top z 2.6, 0.4 under the button underside). Details in decision 20. The normal flashing route is still software: `machine.bootloader()` (or `mpremote bootloader`) over USB. For an unresponsive board, press BOOTSEL through the pin hole while plugging in, or use the SWD pads with the case open.
@@ -113,6 +197,8 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Consequences: needs a firmware and schematic decision before the first bench build.
 
 ## 16. microSD shield flipped, socket toward the clear back (draft, `sd_flip = true`)
+
+> v0.4b: the flip stands, the left wall slot and the left-edge position are removed, see decision 21.
 
 - Context: Björn approved flipping the shield and the gauge so the components face the clear back. Constraint from the room: the card must stay swappable with the case closed through the left-edge wall slot with finger relief.
 - Decision: the shield is turned over. The microSD socket (assumed 14.5 x 12.4 x 1.9, flush with the -X edge) hangs into the pocket toward the back with the 1.2 floor skin behind it. The PCB underside rests on a 1.6 wide ledge ring at z=3.1 that is open at the socket. The pad face looks into the cavity, so the SD wires solder on the inward side. The top stays at z=4.7, the same as before (1.2 skin + 1.9 socket + 1.6 PCB), so there is no stack-height change and no change to the harness lengths. The card mid-height mirrors about the PCB: slot centre z=2.3 (was 3.6), the 12 x 1.6 slot spans z 1.5 to 3.1. The finger relief is 15 wide and runs z 0.6 to 4.6: 1.5 above the slot, 0.9 below it, which leaves a 0.6 skin (3 layers) on the bed face instead of opening the relief to the outside face. The card still protrudes 2.5 and ends 0.4 from the inner wall face.
@@ -133,11 +219,11 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Why: the Pico must not see 5 V, and keeping 5 V out of the loom avoids a short risk.
 - Consequences: the Amigo 5V and GND pad positions are ASSUMED (check on the board). The wire is the longest signal wire, 266 mm routed after the flip (the pin 9 pad is now on the -X wall, so it crosses the board).
 
-## 19. Gauge rotated 180 degrees about Z, plugs toward the cell (closes the open decision of 17)
+## 19. Gauge rotated 180 degrees about Z, plugs toward the cell (closes the open decision of 17) (v0.4d: position superseded by 41)
 
 - Context: the gauge stays unflipped (decision 17), but Björn wants the two JST PH plugs (cell in, out to the Amigo BAT socket) to face the cell, with the two short leads in their own lane.
 - Decision: the gauge is turned 180 degrees about Z. The plugs are now on the -X edge (plug face at x 80.81, clear to the cell pocket wall 10.01, minimum 10), the pad row on the +X edge. The pocket west wall is open at the plugs, the east wall has a gate for the wires from z 1.8. Lead 1 (cell to plug A) runs out of the cell insert slot, east along y 177.4 and down its own lane at x 76.8: 31.9 mm of the 90 mm lead. Lead 2 (plug B to the Amigo BAT socket) leaves the plug to the west, runs down its own lane at x 79.3, along y 144.5, to x 114, then y 139 to the BAT socket: 68.2 mm path (was 46), the 200 mm jumper still fits. The five gauge signal wires G01 to G05 now fan out in their own rows (y 140.9 to 144.9) and columns (x 105.4 to 109.4) east of the pocket and enter through the +X gate at z 3.3, so they are 180 to 224 mm routed (were 159 to 226 mm).
-- Why: no height change (the unflipped gauge top stays at 8.38, 0.27 under the backer), the plugs face the cell and the leads are short and separate from the signal lanes.
+- Why: no height change (the unflipped gauge top stays at 8.38, 0.27 under the backer), the plugs face the cell and the leads are short and separate from the signal lanes.  v0.4d: the gauge moved to the south band with the plugs on the +X edge (decision 41), the plug face is no longer at x 80.81.
 - Consequences: the pad order after the rotation (VIN at the highest y) and the plug positions (4 mm each side of the centre line) are ASSUMED, check on the real board. No wire to wire overlap check for the lead lanes (they are at z 4.5 to 6.0, the gauge wires at z 1.7 to 3.3, the clash test has the new component `comp_leads`).
 
 ## 20. BOOTSEL pin hole and Pico hold-down
@@ -146,3 +232,87 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Decision: a 2.0 plain hole through the back skin at the button (x 43.2, y 15.9), with a 4.0 boss on the inner face, top z 2.6, so a pin stops 0.4 under the button underside (z 3.0, button assumed 1.5 high). No recess on the bed face (the hole is only 1.2 deep through the skin plus the boss).
 - Why: the unresponsive-board recovery needs the button without opening the case, and the hole does not weaken the back skin.
 - Consequences: a pin pushing the button pushes the board away from the pin, so the board needs a hold-down. Not modelled: a strip of foam (about 1 mm, compressed) on the backer underside above the board, a bench item (added to `bom.md`). The BOOTSEL position comes from the datasheet drawing (about 0.3 mm tolerance), the 2.0 pin is smaller than the 2.75 actuator, so a 0.3 position error still presses the button, check with the real board.
+
+## 21. microSD shield internal, right next to the Pico, no wall slot (v0.4b)
+
+- Context: Björn asked whether the card needs to be reachable with the case closed. In real terms it does not (card swaps are rare, the front half comes off with five M2 screws), and the long SPI runs from the Pico to the left edge were the worst of the long wires. He also did not want the card at the bottom.
+- Decision: the 12 x 1.6 slot, the finger relief and the shield pocket break in the left wall are removed. The shield (26.2 x 27.9) moves inside, directly north of the Pico (x 31.8 to 58, y 63.5 to 91.4, card centre y 77.45), and stays flipped (socket and components toward the clear back, PCB underside z 3.1, top z 4.7, so no stack change). The card exits toward -X with 2.0 mm of finger slack around the card outline (the tip is at x 29.3, the wall at x 2, 27 mm free), so with the front off a fingernail pops the card out. The left wall joint no longer has an SD break. The shield sits 8.5 mm from the Pico antenna end (y 55).
+- Why: shortest SPI runs the layout allows and no hole in the wall. The four SPI wires (pins 21, 22, 24, 25) drop from 62 to 82 mm to 34 to 50 mm.
+- Consequences: card changes need the front half off. The shield is close to the Pico antenna end: not RF tested, a bench RSSI check against a bare Pico is needed. If it hurts range, move the shield 10 to 15 mm north (the insert wall limits it) or put it back to the left edge. The SPI pins stay GP16 to GP19 (fixed by the SPI0 pin function, GP0 to GP3 would need firmware sign-off). Shield pad edge and order are ASSUMED.
+
+## 22. No micro-B opening for the Pico (v0.4b, supersedes the opening in decision 14)
+
+- Context: Björn: flashing is done with the front off, an opening in a clear case is not worth it.
+- Decision: the 12.5 x 7.7 micro-B opening is removed from the bottom wall in both halves, the wall is closed again (this restores decision 7 for the Pico). The BOOTSEL 2.0 pin hole and the SWD and test point access from the cavity stay as in decisions 14 and 20.
+- Why: one hole less in the wall of the clear case, the Amigo USB-C stays the only port.
+- Consequences: flashing needs the front half off, every firmware update opens the case. Check what else is powering the Pico (Amigo DEVICE lead, cell) before plugging a USB cable into it, this has not been verified.
+
+## 23. Harness re-routed to cut length (v0.4b)
+
+- Context: Björn found a lot of long wires. Some length is real (the east trunk and the gauge wires cross the whole case) but the button trunk, the SD wires and V03 were avoidable.
+- Decision: the buttons now cross the loom lanes at z 6.15 in a free band under the HAT pocket (rows y 38.4 to 47.8) and reach the east lanes at x 138 to 142 directly, the SD wires follow decision 21, V03 comes through the Amigo west gate and the corridor south of the gauge pocket. Totals: **40 wires, 4437.7 mm routed, 5077.7 mm cut** against v0.4 36 wires, 4620.3 routed, 5160.3 cut. That is 182.6 mm shorter routed and 82.6 mm shorter cut with the four L leads added. Like for like (the 36 original wires): 4210.2 routed, 4790.2 cut, that is 410.1 and 370.1 mm shorter. By group routed: buttons -320.8, SD -72.0, USB sense -42.9, HAT +16.5 (cut +56.5 with the 20 mm loop), gauge +7.3, reed +3.4, power -1.6.
+- Why: the savings are real but limited. An earlier estimate in the session was too high, these are the measured numbers from the model.
+- Consequences: the visible runs sit in channels in the clear back half. The Pico being in the south-west corner is what keeps most wires long: moving it east (v0.4c) would help more, but it moves the posts, keep-out and the wire plan and is not done. Wire lengths are still model numbers, check against a real build.
+
+## 24. HAT wired with the stock Waveshare cable, soldered direct to the Pico (v0.4b)
+
+- Context: the Waveshare 8 pin cable (20 cm) comes with the HAT. v0.4 modelled 30 AWG wires from a connector.
+- Decision: keep the stock cable, its plug stays on the HAT. The other end is cut to length and soldered directly onto the bare Pico pads as one neat bundle. Cut length is routed + 20 mm service loop (longest H06 135.8 mm, cable 200 mm). No dupont, no header, no connector at the Pico. H09 (PWR) is a separate wire, its Pico end is TBD.
+- Why: no new part (the cable is reused, see `bom.md`), no connector height at the Pico, the HAT end stays plug and play for service.
+- Consequences: the cable cannot be unplugged at the Pico end, service is at the HAT plug. The cable wire OD (1.0) and colour order are ASSUMED. Cutting is permanent, lay the cable first and cut last.
+
+## 25. Battery power path leads routed (v0.4b)
+
+- Context: the cell goes to the MAX17048 gauge BAT-in plug and the gauge BAT-out plug goes to the Amigo BAT socket. v0.4 drew them as gauge leads outside the wire table.
+- Decision: both leads are now wires in the table (L01 and L02 cell lead + and -, 31.1 mm routed each, L03 and L04 gauge to Amigo, 83.4 and 81.9 mm routed), PH2.0 2 pin at both ends, 24 AWG or heavier silicone, red and black. The gauge stays unflipped and rotated 180 degrees about Z so both PH plugs face the cell (plug top 8.38, 0.27 under the backer). The leads share one lane at x 74.8 (cell leads north, Amigo leads south), red at z 6.5 and black at z 4.7, the Amigo lead then runs along y 145.3 under the gauge pocket and south to the BAT socket. The plug bodies are in the clash test (`comp_plugs`).  v0.4d: lengths and routing superseded by decision 42 (208.0 and 131.4 / 132.1 mm routed).
+- Why: shortest neat route, no new lane, nothing crosses the signal wires.
+- Consequences: Björn crimps the two leads (PiShop has a 200 mm A-A PH2.0 jumper at R10.90, no pigtail, details in `bom.md`). PH2.0 crimp terminals may not take 24 AWG, check before buying wire, 26 AWG is the fallback. Plug polarity on the cell, gauge and Amigo is NOT verified, meter every plug before the first connection. The battery is a protected 1S LiPo, charge only between 0 and 45 C, never unattended.
+
+## 26. Lane layers, lane optimiser and a wire to wire check (v0.4b)
+
+- Context: v0.4 said wire against wire overlap was not checked. A check shows it had real overlaps (reed leads, power trunk, button jumpers, V03 against the L lane, H09 against S05).
+- Decision: a fourth lane layer at z 5.0 (lanes k 15 to 19), `tools/wirecheck.py` (3D centre-line distance for every pair of wires, shared pads, splice nodes and bunching points whitelisted, a pair is flagged below the sum of the radii minus 0.05 mm) and `tools/lane_opt.py` (local search over the lane vector `LK`). Fixes found by the check and the clash test: P03 to z 3.5 and x 142.4 (clear of P02 and of the front wall tongue at z 4.0), button jumpers round the west side of the tact pockets (x 128.8, arrival row z 7.35), V03 down to z 2.8 west of the gauge at row y 146.4, the lead pair y 145.3, G02 hop at z 3.9.
+- Why: stiff centre lines at their nominal OD must not touch, and no wire may touch a printed part.
+- Consequences: result 40 wires, 0 overlapping pairs. The check does not model insulation squash, solder blobs or bend radius. The lane map is `LK = [12, 16, 10, 11, 19, 7, 6, 5, 14, 4, 1, 9, 2, 0, 8]` (H01 to H09, G01 to G05, V03). Tightest clearances under the backer (underside z 8.65): pocket tops and pin tops 0.15, SD 3V3 wire S05 0.25, gauge plug top 0.27, P01 0.75, HAT cable tails 0.79. The clash test result is in `hardware-design.md` section 5.
+
+## 38. Uniform black trim, 6.5 mm on all four sides (v0.4d)
+
+- Context: Björn asked for the black trim around the screen to be the same size on the left and the right. In v0.4c the visible black was 9.0 on the left (window to the bezel edge at x 6.7), 12.5 on the right (to x 126.6, then the black button strip) and 5.65 at the top and bottom (to the bezel edge, 3.0 from the case edge). The 12 mm in the request is the window to case edge distance on the left, of which only 9.0 was black.
+- Decision: the bezel body is now a rounded rectangle (corner r 3) 6.5 mm beyond the window on every side: x 9.2 to 120.62, y 2.15 to 178.85. `trim_t = 6.5` in the scad. Window unchanged (98.42 x 163.7 at 15.7, 8.65).
+- Why 6.5, not 12: the limit is at the top and bottom, where the window is 8.65 from the case edge (5.0 to the glass pocket plus the 3.65 glass border). The bezel body sits in a recess on the inside of the lid, and the lid tongue root (inset 1.0 to 1.8) needs solid plate above it, so the recess edge must stay at least 1.8 from the case edge: bezel edge at inset 2.0 or more, trim 6.65 at most. 9.0 mm on all sides would need the case 4.7 mm taller and 12 mm would need about 11 mm taller (191.7 mm), which moves every top-referenced part (insert, Amigo, glass pocket) and was not done.
+- Consequences: the left black is 2.4 mm narrower than in v0.4c and the top and bottom 0.85 mm wider. Left of the black the lid is clear for 5.5 mm (case edge to x 9.2) and shows the left wall, the three lid wall posts and wire R02 (they were hidden under the bezel in v0.4c). The two magnet lugs stay and stick out as black ears from x 6.7 to 9.2 (2.5 mm of each 4.9 mm magnet pocket, the magnet itself x 6.9 to 11.4, is outside the black body). The reed post (x 6.85 to 10.65) stays under the upper lug in x and y except the lead ends, the reed trigger geometry is unchanged. The lug top overlap of 0.01 mm into the lid plate, harmless in v0.4c, became a real 1.0 mm3 overlap outside the recess and was removed (found by the clash test, `bezel x front`, fixed).
+
+## 39. Spine side of the bezel: rim over the glass ring, bridges, panel border visible (v0.4d)
+
+- Context: the glass locating ring (x 124.4 to 126.4) sits on the spine side and hangs from the bezel body, which in v0.4c ran from the window to x 126.6 as one black block.
+- Decision: the black frame on the spine side stops 6.5 mm from the window (x 120.62). A rim x 124.4 to 126.6 over the glass ring is kept and joined to the main body by two bridges inside the top and bottom bands (so the bezel stays one printed part). The strip between (x 120.62 to 124.4, 3.8 mm) is clear lid over the panel border and the black backer behind it. The ribbon slot stays under the rim.
+- Why: a uniform black frame on the spine side is only possible if the 3.8 mm panel border is not covered. The ring and the rim cannot be dropped without losing the glass retention on that side (the glass would only be held by the TPU pad).
+- Consequences: from the front you see window, 6.5 black, 3.8 of panel border (glass over the black backer, probably looks dark but may show the glass edge), a 2.2 black line (the rim), then the clear spine with the black button strip. Bench check: judge the look on a print. Alternatives: (1) fill the border strip with black again (right black 12.5, not uniform), (2) a black printed or painted strip on the outside of the lid over the border, (3) drop the rim and hold the glass by the pad and a pair of tabs.
+
+## 40. Amigo moved 12.0 mm further west, x 101.2 to 124.2 (v0.4d, supersedes decision 31)
+
+- Context: Björn wanted the Amigo behind the screen, with USB-C still on the top edge.
+- Decision: the Amigo x0 goes from 113.2 to 101.2 (x1 124.2, inside the glass edge at 124.4). The pocket west wall outer is x 99.8. USB-C centre x 112.7 on the top edge, PWR pin hole at (121.2, 164.8), DEVICE socket x 118.6 to 120.6 (plug), divider at x 102.8. Clearance under the backer unchanged (pocket tops 8.5, gap 1.15).
+- Why it needed the gauge to move: decision 31 said it would work if the gauge wire columns were re-laid. In fact the gauge pocket (x 83 to 104.4 in the top band) is in the same y range as the Amigo, so the Amigo could not go west with the gauge there. See 41.
+- Consequences: P02 and P03 are 12.4 mm longer (they come back along y 138 and y 136.3), V03 is 12.5 mm shorter. The earlier estimate of a saving of about 50 mm across P02, P03, L03, L04 and V03 was wrong, the measured result is in 43.
+
+## 41. MAX17048 gauge moved to the south band (v0.4d, supersedes the position in decisions 19 and 25)
+
+- Context: see 40.
+- Decision: the gauge is at x 86.0 to 106.26, y 10.5 to 36.03 (east of the Pico, south of the HAT), still unflipped and rotated 180 degrees about Z. The 7 pads are on the -X edge toward the Pico, both PH plugs on the +X edge (plug face x 108.19, rear 110.69). The pocket has a wire gate on the pad side (z 3.3) and is open on the plug side. The coil bay for the spare cell lead is removed.
+- Why: puts the five gauge wires right next to the Pico pins they come from (32.6 to 61.9 mm instead of 181 to 223 mm), clears the top band for the Amigo, and the gauge plugs (z top 8.38, 1.27 under the backer) are as before.
+- Consequences: the plugs now face away from the cell, the cell lead is long (42). The gauge pad order after the 180 degree rotation and the plug positions are still ASSUMED. The gauge pocket wall (outer y 9.1 and 37.43) is 1.4 mm from P03 (y 7.0) and 0.5 mm from the B04 trunk row (y 38.4), clash tested, no contact.
+
+## 42. Battery leads through a lead corridor east of the HAT, cell lead made to length (v0.4d)
+
+- Context: with plugs on the east side of the gauge, the cell lead (x 61.6, y 176) has to reach plug A (x 111, y 27) and plug B has to reach the Amigo BAT socket.
+- Decision: the cell lead runs along the top band (y 177.4 to x 97.0), south along x 97.0 to y 128.5, east to x 114.0 and south down the corridor to plug A. Lead B uses the corridor at x 116.2 and goes north to y 134.4, then west to the BAT socket. Red at z 6.5 and black at z 4.7 in the corridor, dipping to z 3.9 and 2.1 between y 81 and 98.5 to pass under the ribbon return strand (z 5.78), 8 mm ramps (a 4 mm ramp gave a wire to wire overlap in the slope).
+- Why: the east side of the HAT wall is the only free north to south path that does not cross the loom lanes or the HAT.
+- Consequences: L01 and L02 are 208.0 mm routed (223 mm cut), L03 and L04 131.4 and 132.1 mm (146.4 and 147.1 cut). The supplied 90 mm cell lead is too short, the cell end has to be re-terminated (one wire at a time) and all four leads are crimped by hand. The PiShop 200 mm PH2.0 jumper only covers lead (b), not lead (a). The red lead dip is 0.9 mm under the ribbon and the black lead 0.05 mm over the floor, bench check with real parts. Battery safety unchanged: protected 1S LiPo, charge at 0 to 45 C, never charge unattended.
+
+## 43. Harness totals for v0.4d and a correction (v0.4d)
+
+- Context: v0.4c predicted about 50 mm saving from moving the Amigo.
+- Decision: re-route the 12 affected wires (G01 to G05, L01 to L04, P02, P03, V03) and report the measured totals: **40 wires, 4012.8 mm routed, 4652.8 mm cut**, 341.7 mm shorter than v0.4c (4354.5 / 4994.5) and 424.9 mm shorter than v0.4b (4437.7 / 5077.7). Gauge signals -819.0 mm, battery leads +465.0 mm, P02 and P03 +24.8 mm, V03 -12.5 mm.
+- Why: the saving is real but it comes from the gauge move, not from the Amigo move, and it is paid for with two much longer 24 AWG leads.
+- Consequences: wirecheck 0 overlaps, clash test 0 volume clashes, minimum gap behind the backer 1.10 (wire G03 hop at z 8.1) and 1.15 (pocket tops). The Amigo move alone made the wires longer, not shorter.
