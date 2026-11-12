@@ -1,0 +1,349 @@
+# Boot, /next swap and rollback, one wake, then sleep.
+# App state lives in /state.json. Wakes reload it. Nothing is kept in Python
+# between steps except the hardware object (pins, wake latch, panel mode).
+
+import json
+import os
+
+import board
+import book
+import gauge
+import input
+import library
+import panel
+import state
+import sync
+
+APP_FILES = (
+    "main.py",
+    "board.py",
+    "state.py",
+    "book.py",
+    "panel.py",
+    "input.py",
+    "library.py",
+    "gauge.py",
+    "sync.py",
+)
+
+MENU = ("Continue", "Library")
+
+
+def _join(root, name):
+    if root.endswith("/"):
+        return root + name
+    return root + "/" + name
+
+
+def _exists(path):
+    try:
+        os.stat(path)
+        return True
+    except OSError:
+        return False
+
+
+def _isdir(path):
+    try:
+        return (os.stat(path)[0] & 0x4000) != 0
+    except OSError:
+        return False
+
+
+def load_config(root):
+    cfg = {
+        "full_every": 10,
+        "low_voltage": 3.3,
+        "profile": "default",
+        "sleep_ms": 3600000,
+    }
+    try:
+        with open(_join(root, "config.json"), "rb") as handle:
+            data = json.loads(handle.read().decode("utf-8"))
+    except (OSError, ValueError, UnicodeError):
+        return cfg
+    if isinstance(data, dict):
+        for key in cfg:
+            if key in data:
+                cfg[key] = data[key]
+    cfg["full_every"] = int(cfg["full_every"])
+    cfg["low_voltage"] = float(cfg["low_voltage"])
+    cfg["sleep_ms"] = int(cfg["sleep_ms"])
+    cfg["profile"] = str(cfg["profile"])
+    return cfg
+
+
+def _copy_named(src, dst):
+    for name in APP_FILES:
+        src_path = _join(src, name)
+        try:
+            with open(src_path, "rb") as handle:
+                data = handle.read()
+        except OSError:
+            continue
+        try:
+            os.mkdir(dst)
+        except OSError:
+            pass
+        state.atomic_write(_join(dst, name), data)
+
+
+def _consume_next(root):
+    src = _join(root, "next")
+    dst = _join(root, "next.done")
+    if _isdir(dst):
+        for name in os.listdir(dst):
+            try:
+                os.remove(_join(dst, name))
+            except OSError:
+                pass
+        try:
+            os.rmdir(dst)
+        except OSError:
+            pass
+    os.rename(src, dst)
+
+
+def boot_update(root, app_directory):
+    """Swap /next into the app directory, or roll back if the boot flag stuck.
+
+    trial == ""        idle
+    trial == "copying" swap did not finish; restore /prev
+    trial == "staged"  new files are in place; this boot is the trial
+    trial == "attempt" previous trial never cleared the flag; roll back
+
+    A finished step clears "attempt". The flag is state["trial"].
+    """
+    st = state.load(root)
+    trial = st.get("trial") or ""
+    if trial == "attempt":
+        _copy_named(_join(root, "prev"), app_directory)
+        st["trial"] = ""
+        state.save(root, st)
+        return "rollback"
+    if trial == "copying":
+        _copy_named(_join(root, "prev"), app_directory)
+        st["trial"] = ""
+        state.save(root, st)
+        return "rollback"
+    if trial == "staged":
+        st["trial"] = "attempt"
+        state.save(root, st)
+        return "attempt"
+    if not _exists(_join(_join(root, "next"), "main.py")):
+        return "ok"
+    try:
+        os.mkdir(_join(root, "prev"))
+    except OSError:
+        pass
+    _copy_named(app_directory, _join(root, "prev"))
+    st["trial"] = "copying"
+    state.save(root, st)
+    _copy_named(_join(root, "next"), app_directory)
+    _consume_next(root)
+    st["trial"] = "staged"
+    state.save(root, st)
+    return "reset"
+
+
+def dispatch(st, reason, library_count):
+    """Update mode and index. Return a page delta for the reading view."""
+    if reason == "hold_back_menu":
+        st["held_sync"] = True
+        return 0
+    if reason == "reed_closed":
+        st["mode"] = "sleeping"
+        return 0
+    mode = st["mode"]
+    if mode == "sleeping":
+        if reason in ("idle", "timeout", "reed_closed"):
+            return 0
+        st["mode"] = "reading"
+        if reason == "reed":
+            return 0
+        mode = "reading"
+    if mode == "reading":
+        if reason == "next":
+            return 1
+        if reason == "prev":
+            return -1
+        if reason == "menu":
+            st["mode"] = "menu"
+            st["index"] = 0
+        elif reason == "back":
+            st["mode"] = "sleeping"
+        return 0
+    if mode == "menu":
+        if reason == "next":
+            st["index"] = min(int(st["index"]) + 1, len(MENU) - 1)
+        elif reason == "prev":
+            st["index"] = max(int(st["index"]) - 1, 0)
+        elif reason == "back":
+            st["mode"] = "reading"
+        elif reason == "menu":
+            if int(st["index"]) <= 0:
+                st["mode"] = "reading"
+            else:
+                st["mode"] = "library"
+                st["index"] = 0
+        return 0
+    if mode == "library":
+        last = library_count - 1
+        if last < 0:
+            last = 0
+        if reason == "next":
+            st["index"] = min(int(st["index"]) + 1, last)
+        elif reason == "prev":
+            st["index"] = max(int(st["index"]) - 1, 0)
+        elif reason == "back":
+            st["mode"] = "menu"
+            st["index"] = 1
+        elif reason == "menu" and library_count:
+            st["pick"] = int(st["index"])
+            st["mode"] = "reading"
+        return 0
+    return 0
+
+
+def _persist(root, st):
+    if st.get("trial") == "attempt":
+        st["trial"] = ""
+    state.save(root, st)
+
+
+def _cpu_sleep(hw, cfg):
+    hw.arm_and_sleep(int(cfg["sleep_ms"]))
+
+
+def _panel_off(hw, cfg):
+    panel.Panel(hw, int(cfg["full_every"])).sleep()
+
+
+def _show(hw, cfg, st, image):
+    view = panel.Panel(hw, int(cfg["full_every"]))
+    st["partials"] = view.show(image, int(st["partials"]))
+    hw.last_image = view.last_image
+    hw.last_kind = view.last_kind
+    return view
+
+
+def _ensure_book(root, st):
+    if st.get("book"):
+        return
+    files = library.list_books(root)
+    if not files:
+        return
+    profile = library.load_profile(root, st["profile"])
+    recent = library.last_read_list(profile)
+    chosen = None
+    if recent:
+        chosen = library.pick_file(files, recent[0][0], recent[0][1].get("size_px"))
+    if chosen is None:
+        chosen = files[0]
+    st["book"] = chosen["name"]
+
+
+def step(hw):
+    """One wake: reload state, handle one reason, save, sleep."""
+    root = hw.sd_root
+    cfg = load_config(root)
+    action = boot_update(root, hw.app_dir)
+    if not hw.fake:
+        print("boot", action)
+    if action == "reset":
+        hw.reset()
+        return
+    st = state.load(root)
+    if not st.get("profile"):
+        st["profile"] = cfg["profile"]
+    reason = input.read_reason(hw)
+    if gauge.low(hw, cfg["low_voltage"]):
+        reading = gauge.read(hw)
+        st["mode"] = "sleeping"
+        st["partials"] = int(cfg["full_every"])
+        _show(hw, cfg, st, panel.low_battery_image(reading))
+        st["partials"] = int(cfg["full_every"])
+        _persist(root, st)
+        _panel_off(hw, cfg)
+        _cpu_sleep(hw, cfg)
+        return
+    # Nothing new to show. A timeout must not turn a page or refresh the glass.
+    if reason == "idle" and getattr(hw, "panel_awake", False) and st["mode"] != "sleeping":
+        _persist(root, st)
+        _cpu_sleep(hw, cfg)
+        return
+    files = library.list_books(root)
+    delta = dispatch(st, reason, len(files))
+    if st.pop("held_sync", False):
+        sync.sync_now(root, st.get("profile") or cfg["profile"])
+    picked = st.pop("pick", None)
+    if picked is not None and 0 <= picked < len(files):
+        st["book"] = files[picked]["name"]
+    _ensure_book(root, st)
+    if st["mode"] == "reading" and st.get("book"):
+        path = _join(_join(root, "books"), st["book"])
+        try:
+            opened = book.Book(path)
+        except (OSError, ValueError):
+            _show(hw, cfg, st, panel.message_image("book unreadable"))
+        else:
+            profile = library.load_profile(root, st["profile"])
+            entry = profile.get(opened.book_id_hex())
+            offset = 0
+            if isinstance(entry, dict):
+                offset = int(entry.get("offset", 0))
+            page = opened.page_for_char(offset)
+            if delta > 0:
+                page = min(page + 1, opened.page_count - 1)
+            elif delta < 0:
+                page = max(page - 1, 0)
+            st["page"] = page
+            _title, size = library.parse_filename(st["book"])
+            if size is None:
+                size = 0
+            library.remember(
+                profile, opened.book_id_hex(), opened.char_for_page(page),
+                size, hw.epoch(),
+            )
+            library.save_profile(root, st["profile"], profile)
+            raw = bytearray(opened.decode(page))
+            panel.paint_status(raw, page, opened.page_count, gauge.read(hw))
+            _show(hw, cfg, st, raw)
+    elif st["mode"] == "menu":
+        _show(hw, cfg, st, panel.menu_image(MENU, int(st["index"])))
+    elif st["mode"] == "library":
+        labels = []
+        for item in files:
+            if item["size_px"] is None:
+                labels.append(item["title"])
+            else:
+                labels.append("%s %d" % (item["title"], item["size_px"]))
+        if not labels:
+            labels = ["(no books)"]
+        st["index"] = min(int(st["index"]), len(labels) - 1)
+        _show(hw, cfg, st, panel.menu_image(labels, int(st["index"]), "Library"))
+    else:
+        st["mode"] = "sleeping"
+        st["partials"] = int(cfg["full_every"])
+    _persist(root, st)
+    if st["mode"] == "sleeping":
+        _panel_off(hw, cfg)
+    _cpu_sleep(hw, cfg)
+
+
+def run(hw=None):
+    if hw is None:
+        hw = board.PicoHardware()
+        hw.mount_sd()
+    while True:
+        step(hw)
+        if hw.once or hw.reset_requested:
+            return
+
+
+def main():
+    run(None)
+
+
+if __name__ == "__main__":
+    main()
