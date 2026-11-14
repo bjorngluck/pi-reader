@@ -78,6 +78,7 @@
 // v0.2b: viewing window cut through the clear front (bezel window + 0.5 per side, 0.4 chamfer outside)
 // v0.2: separate black bezel (drops into an inside recess of the clear front) and black screen backer
 // v0.1: 4 buttons, 8x2 magnets, SD on the left edge, PWR pin hole in the back floor, inline MAX17048
+case_version = "v0.4j";
 // part = assembly | interior | exploded | back | front | bezel | backer | screen_pad | battery_insert | caps
 //        | print_back | print_front | print_bezel | print_cover | print_backer | print_screen_pad | print_battery_insert | print_caps
 //        | coupon_corner | coupon_button_front | coupon_button_plate | print_coupon_*

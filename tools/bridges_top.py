@@ -10,7 +10,7 @@ from matplotlib.patches import Rectangle, Circle, FancyBboxPatch
 
 WPT = Path("/tmp/v04j_wpts.json")
 LOG = Path("/tmp/v04j_echo.log")
-OUT = Path("/workspace/pi-reader-hw/v04j/case/png/v04j")
+OUT = Path(__file__).resolve().parents[1] / "case" / "png"
 
 X0, X1, H = 3.7, 142.4, 181.0
 WALL = 2.0

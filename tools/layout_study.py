@@ -10,7 +10,7 @@ from matplotlib.patches import Rectangle, Circle, FancyBboxPatch
 from matplotlib.lines import Line2D
 
 WPT = Path("/tmp/v04i_wpts.json")
-OUT = Path("/workspace/pi-reader-hw/v04i/case/png/v04i/10_layout_study.png")
+OUT = Path(__file__).resolve().parents[1] / "case" / "png" / "10_layout_study.png"
 
 X0, X1, H = 3.7, 142.4, 181.0
 WALL = 2.0
