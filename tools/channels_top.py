@@ -11,7 +11,7 @@ from matplotlib.collections import LineCollection
 import matplotlib.colors as mcolors
 
 WPT = Path("/tmp/v04i_wpts.json")
-OUT = Path("/workspace/pi-reader-hw/v04i/case/png/v04i")
+OUT = Path(__file__).resolve().parents[1] / "case" / "png"
 
 # case
 X0, X1, H = 3.7, 142.4, 181.0

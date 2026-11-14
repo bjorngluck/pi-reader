@@ -17,7 +17,7 @@ DIY e-ink book reader. Pages are pre-rendered on a PC, the device only decodes a
 - `app/` Pico 2 W reader (milestone 1: one book, next and previous, sleep)
 - `tools/fake_sd/` desktop SD image and simulator for `app/`
 - `firmware/pico/` points at `app/` (bench scripts stay in `bench/pico/`)
-- `hardware/`, `case/`, `docs/` (v0.3 case and hardware writeup: [`docs/hardware-design.md`](docs/hardware-design.md), [`docs/decisions.md`](docs/decisions.md), [`docs/print-guide.md`](docs/print-guide.md), [`docs/bom.md`](docs/bom.md))
+- `hardware/`, `case/`, `docs/` (current case: print STLs in [`case/stl/print/`](case/stl/print/), assembly STLs in [`case/stl/`](case/stl/), renders in [`case/png/`](case/png/). Writeup: [`docs/hardware-design.md`](docs/hardware-design.md), [`docs/decisions.md`](docs/decisions.md), [`docs/print-guide.md`](docs/print-guide.md), [`docs/bom.md`](docs/bom.md))
 
 ## Build order
 

@@ -247,26 +247,11 @@ Notes on specific rows:
 
 ## 4. Diagram
 
-Renders for v0.4d are in `case/png/v04d/`. Top view of the model (front half removed, looking at the cavity from the front side, X to the right, Y up, USB end of the Pico at the bottom). Orange is the harness, green is the Pico (flipped, so you look at its pad face), blue the SD shield, the other colours are the other parts.
+Current top views are in `case/png/`. `01_tray_bridges_top.png` is the tray with the bridge loops and the wires (front half removed, X to the right, Y up). `02_gauge_area.png` is the gauge close-up, pads south, JST plugs north toward the cell. Earlier harness, gauge, Pico and assembly pictures from v0.4d and v0.4e are not kept as folders. They stay in git history (decision 56).
 
-![Harness top view](../case/png/v04e/08_harness_top.png)
+![Tray bridges, top view](../case/png/01_tray_bridges_top.png)
 
-Gauge and lead corridor (top view, the gauge in the south band, the corridor x 114 to 116 east of the HAT):
-
-![Gauge and leads top view](../case/png/v04d/10_gauge_leads_top.png)
-
-Pico and SD area (iso):
-
-![Pico and SD area iso](../case/png/v04d/09_pico_sd_area_iso.png)
-
-Section across the Pico and the SD shield (2 mm slab at x 47.5):
-
-![Section across the Pico and the SD shield](../case/png/v04d/07_section_pico_sd.png)
-
-Whole case and the printed back (the back tray with all walls, no USB opening for the Pico):
-
-![Assembly iso](../case/png/v04e/01_iso_assembly.png)
-![Back, inside, walls closed](../case/png/v04d/05_back_view.png)
+![Gauge area](../case/png/02_gauge_area.png)
 
 Schematic (not to scale):
 

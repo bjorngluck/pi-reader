@@ -8,18 +8,18 @@
 >
 > **v0.4g (2026-11-03): the cover is clear TPU printed OUTER face down on a textured bed, pause at h 2.8 (see "Cover in clear TPU"). Still a DRAFT, untested, do not print until the bench passes.**
 >
-> **v0.4e (2026-11-03) is a DRAFT, untested. Do not print until the bench passes (see the bench list in `hardware-design.md`).** v0.4e adds the folio cover (new part `cover.stl`), moves the magnets to a symmetric layout and makes every magnet pocket a sealed PRINT-IN pocket: the printer is paused, the magnet is dropped in, the roof is printed over it. No glue. This guide has a new section "Magnet pauses" below, read it before slicing the lid, the bezel and the cover. The reed also moved (y 106). Print only from `case/stl/v04j/` (v0.4i trays have the old full-length channels; v0.4h and earlier trays have neither channels nor bridges).
+> **v0.4e (2026-11-03) is a DRAFT, untested. Do not print until the bench passes (see the bench list in `hardware-design.md`).** v0.4e adds the folio cover (new part `cover.stl`), moves the magnets to a symmetric layout and makes every magnet pocket a sealed PRINT-IN pocket: the printer is paused, the magnet is dropped in, the roof is printed over it. No glue. This guide has a new section "Magnet pauses" below, read it before slicing the lid, the bezel and the cover. The reed also moved (y 106). Print only from `case/stl/print/` (v0.4i trays have the old full-length channels; v0.4h and earlier trays have neither channels nor bridges).
 
 
-> **v0.4d (2026-11-03) is a DRAFT, untested. Do not print until the bench passes.** v0.4d keeps the v0.4c case (138.7 x 181 x 14.0) and changes the bezel (uniform 6.5 mm black trim, new outline 119.9 x 176.7 x 3.75), the tray (Amigo pocket 12.0 mm west, gauge pocket in the south band, coil bay removed) and the harness (4012.8 mm routed, 4652.8 mm cut, 341.7 mm shorter than v0.4c). Print only from `case/stl/v04d/` (superseded by v0.4e above).
+> **v0.4d (2026-11-03) is a DRAFT, untested. Do not print until the bench passes.** v0.4d keeps the v0.4c case (138.7 x 181 x 14.0) and changes the bezel (uniform 6.5 mm black trim, new outline 119.9 x 176.7 x 3.75), the tray (Amigo pocket 12.0 mm west, gauge pocket in the south band, coil bay removed) and the harness (4012.8 mm routed, 4652.8 mm cut, 341.7 mm shorter than v0.4c). That v0.4d export is superseded. Print only from `case/stl/print/`.
 
 > **v0.4c (2026-11-02) was a DRAFT, untested.** v0.4c changes the case: one flat clear front (the "lid", 14.0 mm total thickness everywhere, no spine plate, no 13/14 step), a deep clear tray that carries all the walls, glass, screen pad and backer 1.0 mm higher, and a narrower case (138.7 x 181 x 14.0, v0.4b was 146 x 181 x 13/14). The 40 wire harness is re-routed (4354.5 mm routed, 4994.5 mm cut, 83.2 mm shorter than v0.4b). Internal SD next to the Pico, no Pico USB opening, HAT stock cable soldered direct, PH2.0 battery leads and the BOOTSEL 2.0 pin hole all stay. Nothing in this guide has been printed.
 
-> Older drafts (v0.4, v0.4b) are superseded by this file. The STLs in `case/stl/` (without a version folder) are old leftovers (v0.3, v0.4b, v0.4c, v0.4d): print only from `case/stl/v04j/`.
+> Older drafts (v0.4, v0.4b) are superseded by this file. `case/stl/` and `case/stl/print/` are the current design (decision 56). Print only from `case/stl/print/`.
 
 Date: 2026-11-03. Printer assumptions: 0.4 mm nozzle, 0.4 mm line width, 0.2 mm layers (caps 0.1). No supports on any part. Never put a recess on a bed face. The only things that open onto the bed are the tray counterbores (M2 screw heads, d 4.2 x 1.4, flagged below) and the cap dish (flagged below). The clear lid outside face is flat and prints directly on the bed.
 
-STLs: `case/stl/v04j/print/` is in print pose (z=0 on the bed). `case/stl/v04j/` holds the same parts in assembly pose for viewing and for clash testing. Re-export with `case/export_stl.sh`. The cap STLs `caps_black.stl` and `caps_white.stl` (also `coupon_cap_black.stl` and `coupon_cap_white.stl`) are already in print pose and must be loaded together so they share one origin (no auto centre per file).
+STLs: `case/stl/print/` is in print pose (z=0 on the bed). `case/stl/` holds the same parts in assembly pose for viewing and for clash testing. Re-export with `case/export_stl.sh`. The cap STLs `caps_black.stl` and `caps_white.stl` (also `coupon_cap_black.stl` and `coupon_cap_white.stl`) are already in print pose and must be loaded together so they share one origin (no auto centre per file).
 
 ## Parts
 
@@ -66,7 +66,7 @@ Reed switch: it is NOT printed in. The reed goes into its post in the tray after
 
 ## Cover in clear TPU (v0.4f, printed outer face down since v0.4g, 2026-11-03, DRAFT, untested, decisions 51 and 52)
 
-The cover is printed fully in clear TPU. The case parts stay PETG. **Print it OUTER face down (v0.4g, decision 52): the visible face lies on the patterned (textured, reflective) bed, so the textured finish is the OUTSIDE of the cover and the face that sits on the lid is the top face of the print.** Flat, no supports, with the files `cover.stl` and `coupon_cover_corner.stl` from `case/stl/v04j/print/`.
+The cover is printed fully in clear TPU. The case parts stay PETG. **Print it OUTER face down (v0.4g, decision 52): the visible face lies on the patterned (textured, reflective) bed, so the textured finish is the OUTSIDE of the cover and the face that sits on the lid is the top face of the print.** Flat, no supports, with the files `cover.stl` and `coupon_cover_corner.stl` from `case/stl/print/`.
 
 Pocket and layers (all from the model, 0.2 mm layers):
 

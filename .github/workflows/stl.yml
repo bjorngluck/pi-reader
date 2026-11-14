@@ -40,37 +40,37 @@ jobs:
               missing=1
             fi
           done <<'EOF'
-          case/stl/v04j/back.stl
-          case/stl/v04j/front.stl
-          case/stl/v04j/bezel.stl
-          case/stl/v04j/cover.stl
-          case/stl/v04j/backer.stl
-          case/stl/v04j/screen_pad.stl
-          case/stl/v04j/battery_insert.stl
-          case/stl/v04j/caps.stl
-          case/stl/v04j/coupon_back_corner.stl
-          case/stl/v04j/coupon_corner.stl
-          case/stl/v04j/coupon_bezel_corner.stl
-          case/stl/v04j/coupon_button_front.stl
-          case/stl/v04j/coupon_pad.stl
-          case/stl/v04j/coupon_cover_corner.stl
-          case/stl/v04j/print/back.stl
-          case/stl/v04j/print/front.stl
-          case/stl/v04j/print/bezel.stl
-          case/stl/v04j/print/cover.stl
-          case/stl/v04j/print/backer.stl
-          case/stl/v04j/print/screen_pad.stl
-          case/stl/v04j/print/battery_insert.stl
-          case/stl/v04j/print/caps_black.stl
-          case/stl/v04j/print/caps_white.stl
-          case/stl/v04j/print/coupon_back_corner.stl
-          case/stl/v04j/print/coupon_corner.stl
-          case/stl/v04j/print/coupon_bezel_corner.stl
-          case/stl/v04j/print/coupon_button_front.stl
-          case/stl/v04j/print/coupon_pad.stl
-          case/stl/v04j/print/coupon_cover_corner.stl
-          case/stl/v04j/print/coupon_cap_black.stl
-          case/stl/v04j/print/coupon_cap_white.stl
+          case/stl/back.stl
+          case/stl/front.stl
+          case/stl/bezel.stl
+          case/stl/cover.stl
+          case/stl/backer.stl
+          case/stl/screen_pad.stl
+          case/stl/battery_insert.stl
+          case/stl/caps.stl
+          case/stl/coupon_back_corner.stl
+          case/stl/coupon_corner.stl
+          case/stl/coupon_bezel_corner.stl
+          case/stl/coupon_button_front.stl
+          case/stl/coupon_pad.stl
+          case/stl/coupon_cover_corner.stl
+          case/stl/print/back.stl
+          case/stl/print/front.stl
+          case/stl/print/bezel.stl
+          case/stl/print/cover.stl
+          case/stl/print/backer.stl
+          case/stl/print/screen_pad.stl
+          case/stl/print/battery_insert.stl
+          case/stl/print/caps_black.stl
+          case/stl/print/caps_white.stl
+          case/stl/print/coupon_back_corner.stl
+          case/stl/print/coupon_corner.stl
+          case/stl/print/coupon_bezel_corner.stl
+          case/stl/print/coupon_button_front.stl
+          case/stl/print/coupon_pad.stl
+          case/stl/print/coupon_cover_corner.stl
+          case/stl/print/coupon_cap_black.stl
+          case/stl/print/coupon_cap_white.stl
           EOF
           exit "$missing"
 
@@ -78,5 +78,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pi-reader-stl
-          path: case/stl/v04j/**
+          path: case/stl/**
           if-no-files-found: error
