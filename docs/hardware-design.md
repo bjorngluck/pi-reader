@@ -26,7 +26,7 @@ Pi Reader is a DIY e-ink book reader. Pages are pre-rendered on a PC, the device
 | Input | 4 tactile buttons under dished PETG caps on the spine, reed switch under a trigger magnet in the cover (closed when the cover is on) |
 | Printer assumptions | 0.4 mm nozzle, 0.2 mm layers, walls in multiples of 0.4, floors in multiples of 0.2, PETG fit 0.2 mm per side |
 
-Renders (v0.4e, `case/png/v04e/`, `01_iso_assembly.png`, `02_exploded.png` (with the cover), `03_front_magnets.png`, `04_cover_inner_face_polarity.png`, `05_pocket_pause_sections.png`, `06_cover_on_iso.png`, `07_cover_open_iso.png`, `08_harness_top.png`, `09_flip_proof_table.png`; v0.4f adds `10_cover_tpu_pocket_section.png` (labelled section of one cover pocket, v0.4g print pose) and `11_cover_tpu_iso.png` (cover in its print pose with the pause plane)). Renders of v0.4d, `case/png/v04d/`: `01_iso_assembly.png`, `02_exploded.png`, `03_front_trim.png` (front view showing the trim), `04_harness_top.png`, `05_back_view.png`, `06_top_edge_usbc.png`, `07_section_pico_sd.png`, `08_section_spine_buttons.png`, `09_pico_sd_area_iso.png`, `10_gauge_leads_top.png`. Older renders are in `case/png/v04c/` and below. The older renders in `case/png/` are v0.3 and show the old split and the SD slot.
+Renders (v0.4e, `case/png/v04e/`, `01_iso_assembly.png`, `02_exploded.png` (with the cover), `03_front_magnets.png`, `04_cover_inner_face_polarity.png`, `05_pocket_pause_sections.png`, `06_cover_on_iso.png`, `07_cover_open_iso.png`, `08_harness_top.png`, `09_flip_proof_table.png`; v0.4f adds `10_cover_tpu_pocket_section.png` (labelled section of one cover pocket, v0.4g print pose), `11_cover_tpu_iso.png` (cover in its print pose with the pause plane) and `12_reed_trigger_top.png` (v0.4h top view of the reed, the trigger and the nearest magnets)). Renders of v0.4d, `case/png/v04d/`: `01_iso_assembly.png`, `02_exploded.png`, `03_front_trim.png` (front view showing the trim), `04_harness_top.png`, `05_back_view.png`, `06_top_edge_usbc.png`, `07_section_pico_sd.png`, `08_section_spine_buttons.png`, `09_pico_sd_area_iso.png`, `10_gauge_leads_top.png`. Older renders are in `case/png/v04c/` and below. The older renders in `case/png/` are v0.3 and show the old split and the SD slot.
 
 ## 2. Axes and key dimensions
 
@@ -43,8 +43,8 @@ X is width. In the model frame the case runs from x=3.7 to x=142.4 (138.7 wide, 
 | Screen backer | 111.1 x 170.6 x 1.2 at z 9.65 to 10.85, ribbon notch 21 x 3 |
 | Screen pad | black TPU 110.5 x 170 x 0.5 (z 10.85 to 11.35), 4 mm frame and a 1.2 mm line grid on about 8 mm pitch |
 | Battery insert | 60.4 x 84.4 x 7.3, cell pocket 82 x 58 x 6.5, west wall notched at the reed post |
-| Bar magnets | 9 off, 19 x 4.5 x 1.65 in sealed 19.4 x 4.9 x 1.85 print-in pockets: case (z 10.95 to 12.6) at (9.75, 31.5), (9.75, 149.5) in the bezel ears and (130.5, 31.5), (130.5, 149.5) in the clear lid pads; cover (z 15.55 to 17.2 since v0.4g, was 15.4 to 17.05, pockets 19.6 x 5.1 x 1.8 in clear TPU) at the same four x, y plus the trigger (9.75, 115). See 4e |
-| Reed pocket | 16.5 x 2.6 x 2.4 at (8.75, 106) (v0.4d (8.75, 140)), lead channels 1 x 4, post 3.8 wide (y 92.55 to 119.45), post top z=10.45, reed axis z 9.2 |
+| Bar magnets | 9 off, 19 x 4.5 x 1.65 in sealed 19.4 x 4.9 x 1.85 print-in pockets: case (z 10.95 to 12.6) at (9.75, 31.5), (9.75, 149.5) in the bezel ears and (130.5, 31.5), (130.5, 149.5) in the clear lid pads; cover (z 15.55 to 17.2 since v0.4g, pockets 19.6 x 5.1 x 1.8 in clear TPU) at the same four x, y plus the trigger at (8.75, 79.5), north edge 2 mm south of the glass centre (v0.4h). See 4e |
+| Reed pocket | 16.5 x 2.6 x 2.4 at (8.75, 91) (v0.4e (8.75, 106), v0.4d (8.75, 140)), lead channels 1 x 4, post 3.8 wide (y 77.55 to 104.45), post top z=10.45, reed axis z 9.2 |
 | Buttons | x=133.5, y = 66.5, 82.5, 98.5, 114.5 (16 mm pitch), caps 10 x 12 x 2.2, radius 2 |
 | SD shield | internal, x 31.8 to 58, y 63.5 to 91.4, card centre y=77.45, card tip x=29.3, 2.0 mm finger slack, no wall slot |
 | Amigo | x 101.2 to 124.2 (v0.4c 113.2, v0.4b 117.6), USB-C centre x 112.7 on the top edge, pocket west wall outer x 99.8 |
@@ -184,7 +184,7 @@ Magnets and reed against the black (v0.4e positions, replaces the v0.4d rows):
 | Item | Position | Against the black body (left edge x 9.2) |
 | --- | --- | --- |
 | Left magnets (9.75, 31.5) and (9.75, 149.5) | x 7.5 to 12.0, y 22.0 to 41.0 and 140.0 to 159.0 | the black ear (x 6.7 to 12.8, 21.8 long, pocket x 7.3 to 12.2, walls 0.6 on the west and east sides) carries it, so it shows as a black ear and the magnet is hidden. The bezel ears at y 31.5 and 149.5 are 31.5 mm from the short edges, so the pair is symmetric |
-| Reed post | x 6.85 to 10.65, y 92.55 to 119.45 | the reed (y 106) is under the clear lid between the ears and not under a black part: the post, the reed glass and the two lead channels are in clear view. A black strip over the reed has not been added |
+| Reed post | x 6.85 to 10.65, y 77.55 to 104.45 | the reed (y 91) is under the clear lid between the ears and not under a black part: the post, the reed glass and the two lead channels are in clear view. A black strip over the reed has not been added |
 | Right magnets (130.5, 31.5) and (130.5, 149.5) | x 128.25 to 132.75, pads x 126.85 to 134.15, y 20.6 to 42.4 (pad 21.8 x 7.3) | in the clear lid (no spine plate), visible through the lid, hidden by the cover |
 
 Gauge, leads and Amigo (section 3 and `harness.md`): the gauge is at x 86.0 to 106.26, y 10.5 to 36.03, pads toward the Pico, plugs toward +X. Both battery leads run in a corridor east of the HAT wall (x 114.0 and 116.2) and dip under the ribbon return strand between y 81 and 98.5. The cell lead is now 208.0 mm and has to be made to length (the supplied 90 mm lead is too short). Harness: 40 wires, **4012.8 mm routed, 4652.8 mm cut**, 341.7 mm shorter than v0.4c (gauge wires -819.0, leads +465.0, P02 and P03 +24.8, V03 -12.5).
@@ -221,9 +221,9 @@ Both edges use the same two y positions (31.5 and 149.5, mirrored about the case
 | R1 case | clear lid pad | 130.5 | 31.5 | 128.25 to 132.75, 22.0 to 41.0 | 10.95 to 12.6 |
 | R2 case | clear lid pad | 130.5 | 149.5 | 128.25 to 132.75, 140.0 to 159.0 | 10.95 to 12.6 |
 | C-L1, C-L2, C-R1, C-R2 | cover (mates of the four above) | same x, y | same | same | 15.4 to 17.05 |
-| C-T trigger | cover, no mate | 9.75 | 115 | 7.5 to 12.0, 105.5 to 124.5 | 15.4 to 17.05 |
+| C-T trigger | cover, no mate | 8.75 | 79.5 | 6.5 to 11.0, 70.0 to 89.0 | 15.55 to 17.2 (v0.4g z, v0.4h xy) |
 
-Total 9: 4 on the reader, 5 in the cover. The reed is at (8.75, 106), glass axis z 9.2, glass 14.2 x 2.3, post top 10.45 (decision 45). The trigger is 9 mm north of the reed centre (y 115) and 5.1 mm above the glass with the cover on (the pocket bottom is z 15.4, the glass top 10.35).
+Total 9: 4 on the reader, 5 in the cover. The reed is at (8.75, 91), 15 mm south of the v0.4e position, glass axis z 9.2, glass 14.2 x 2.3, post top 10.45, post y 77.55 to 104.45 (decision 53). The trigger is at (8.75, 79.5), 4.4 mm south of the south glass end (y 83.9), magnet y 70 to 89, north edge 2.0 mm south of the glass centre, 5.20 mm from the magnet bottom (z 15.55) to the glass top (z 10.35). The north end is at y 98.1. A top view is in `case/png/v04e/12_reed_trigger_top.png`.
 
 - The left column is at x 9.75 so the sealed pocket has a west wall (pocket x 7.3 to 12.2 inside the ear x 6.7 to 12.8, walls 0.6). The right column is 130.5, 3.0 mm west of the button column, so the pads (x 126.85 to 134.15) still clear the bezel spine rim (x 124.4 to 126.6). The mirror offset between the columns is therefore 5.85 mm (the left column is 6.05 from the left case edge, the right 11.9 from the right edge): a cover flipped about its long axis lands 5.85 mm out of register, more than a magnet is wide (4.5).
 - The case magnet z 10.95 to 12.6 has a 1.4 mm skin to the outside face. The cover plate is 4.2 thick on the lid face (z 14.0 to 18.2): skin 1.4 (z 14.0 to 15.4), magnet z 15.4 to 17.05, roof 0.95 (z 17.25 to 18.2). The magnet to magnet gap with the cover on is 2.8 mm.
@@ -259,17 +259,38 @@ MKA-14103 normally open reed, pull-in 8 to 35 AT, drop-out at least 4 to 5 AT (d
 
 | State | N35 | N52 | Limit |
 | --- | --- | --- | --- |
-| Cover off (case magnets only, nearest is 22.9 mm away) | 0.44 to 0.6 AT worst | up to 0.6 AT | must stay under the 4 AT drop-out: margin at least 6.6x |
-| Cover on, nominal | 100.2 AT | 121.1 AT | must be over the 35 AT pull-in |
-| Cover on, worst case | 70.1 AT | 84.7 AT | margin at least 2.0x over the worst pull-in (35) |
+| Cover off (case magnets only, L1 and L2 nearly equal and nearly cancel) | 0.01 AT nominal, 0.03 AT worst | about 0.01 / 0.04 AT | must stay under the 4 AT drop-out: margin well over 100x |
+| Cover on, nominal | 97.6 AT | 117.9 AT | must be over the 35 AT pull-in |
+| Cover on, worst case (position sweep) | 71.2 AT | about 86 AT | margin about 2.0x over the worst pull-in (35) |
 
 Worst case for the closed state means reed y +/-1.2 mm in its 16.5 pocket, trigger y 8 to 10 mm north of the reed centre (nominal 9), trigger magnet bottom z 14.4 to 16.4 (nominal 15.4 in the v0.4e model, 15.55 since v0.4g, well inside the range, +/-1.0 for cover position and thickness) and trigger x 9.05 to 10.45 (nominal 9.75, +/-0.7). For the open state the same reed y range and case magnets +/-0.5 mm in their pockets. The numbers hold only for magnets magnetised through the 1.65: with the magnetisation along the 4.5 or the 19 mm the closed field falls to about 3 to 4 AT or the open field rises to 20 to 25 AT and the reed will not tell on from off. That is why the stack test comes first. The reed does not care about the sign of the field. A cover lifted 4 mm should already read open, to be confirmed on the bench (hinged opening, 5 mm, 20 mm lift).
+
+### v0.4h reed at (8.75, 91), trigger footprint off the middle (2026-11-14, decision 53)
+
+Bench (passed, item 2 below): a single magnet face down over one end of the MKA14103 glass, either end, at about 5 mm, closes the reed reliably. Centred over the middle it is unreliable (null zone). The reed is very sensitive, so no other magnet may sit near either end, and the trigger must never pass over the middle.
+
+The reed moved 15 mm south from (8.75, 106) to (8.75, 91), nearly midway between L1 and L2 (the requested window was 8 to 15 mm; the next limit to the south is the left boss at y 50, still 24 mm from the post). The reed was not rotated and no closure magnet was moved. The trigger is at (8.75, 79.5): its 19 mm footprint spans y 70 to 89, and the north edge is 2.0 mm south of the glass centre, so the whole magnet stays off the middle. Magnet bottom to glass top is 5.20 mm, matching the bench distance. Pockets, pause (h 2.8) and the outer-face-down print pose are unchanged from v0.4g. The SW insert locator is notched around the post. As the cover opens about the right edge the trigger keeps the same y, so it never sweeps over the glass middle, and it lifts up and to the right.
+
+Distance and field summary (N35, surface-charge model for AT and for |B| at each end, dipole only for the flipped-back cover magnets, about +/-50 percent). 20 percent of the trigger field, or 7 AT (20 percent of the 35 AT pull-in), is the flag level. None of the eight closure magnets reach it.
+
+| Magnet | End | 3D centre to centre (mm) | Nearest edge (mm) | |B| at that end (mT) | AT along the glass | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| C-T trigger | south (driven) | 8.42 | 5.20 (to glass top; the end sits under the magnet) | 26.73 (By -5.92) | 97.6 | centre 4.4 mm south of this end |
+| C-T trigger | north | 19.93 | 9.1 in plan to the magnet north edge | 3.10 (By -2.99) | (same 97.6) | |
+| L2 case (worst stray by a little) | north | 51.47 | 41.94 | 0.11 (3.4% of trigger |B| at that end) | 0.11 | cover off |
+| L1 case | south | 52.47 | 42.94 | 0.10 | 0.11 | nearly equal to L2 |
+| C-L2 (cover on) | north | 51.91 | 42.38 | 0.11 | 0.31 | adds to L2 when the cover is on, together 0.4 AT |
+| C-L1 (cover on) | south | 52.90 | 43.37 | 0.10 | 0.29 | |
+| R1, R2 and mates | either | 132 to 139 | 127 to 133 | under 0.01 | near 0 | |
+| Cover magnets, flipped back 100 degrees | either | 148 or more | 144 or more | dipole under 0.01 | (far) | they swing to the right of the case, same y |
+
+Cover on, all nine magnets: 97.6 AT N35 (117.9 AT N52). Cover off, the four case magnets: 0.01 AT (0.03 AT worst with the reed shifted +/-1.2 mm). All stray magnets together with the cover on, trigger excluded: 0.03 AT.
 
 ### Distances to the parts that mind (minimum 3D gap between boxes, cover magnets included)
 
 | Part | Nearest magnet | Gap | Note |
 | --- | --- | --- | --- |
-| Reed glass | C-T (cover on) | 5.1 mm | intended. Nearest case magnet L2 is 22.9 mm away |
+| Reed glass | C-T (cover on) | 5.20 mm (magnet bottom to glass top) | intended, trigger footprint off the middle. Nearest case magnets L2 and L1 are 41.94 mm and 42.94 mm (edge) from the nearer ends |
 | E-ink glass panel (x 12.9) | L1 and L2 | 0.9 mm | harmless, e-ink particles are not magnetic |
 | LiPo cell (top z 7.0) | L2 | 3.9 mm vertical | harmless for a pouch cell, the protection board is far from every magnet |
 | **LiPo Amigo Pro** (x 101.2 to 124.2, y 141.8 to 178.8) | R2 | **5.0 mm** (8.3 mm to C-R2) | **new in v0.4e**: in v0.4d the nearest magnet was 89.8 mm away. The position of the charger inductor is not known. Bench check: charge, gauge and GP6 USB sense with the cover on and off |
@@ -306,6 +327,8 @@ Holding about 9.7 N (N35) to 14.2 N (N52) for the four pairs at 2.8 mm with the 
 **v0.4f rerun (2026-11-03, TPU cover with 19.6 x 5.1 x 1.8 pockets): same result, 0 volume clashes.** `case/clash_test.sh` (full) gives the same 17 zero-volume face contacts as the v0.4e run, the cover magnets (`comp_cmags`) show no contact with the cover (0.3 per side clearance), and `case/clash_reed.sh` (targeted, includes the cover) shows only `cover x front`, `back x bezel`, `back x front` and `bezel x front` at 0.0. `tools/wirecheck.py`: 40 wires, 0 overlapping pairs (the cover change does not touch the harness).
 
 **v0.4g rerun (2026-11-03, TPU cover printed outer face down, cover magnets 0.15 further from the case, z 15.55 to 17.2): same result, 0 volume clashes.** `case/clash_test.sh` full run: the same 17 zero-volume face contacts, no contact between the cover magnets and the cover. `case/clash_reed.sh`: only `cover x front`, `back x bezel`, `back x front`, `bezel x front` at 0.0. `tools/wirecheck.py`: 40 wires, 0 overlaps.
+
+**v0.4h rerun (2026-11-14, reed at (8.75, 91), trigger at (8.75, 79.5), R01 and R02 rerouted): 0 volume clashes.** `case/clash_test.sh` full run: the same 17 zero-volume face contacts as v0.4e to v0.4g, no contact between the cover magnets and the cover, and no contact between the harness and the back. `case/clash_reed.sh`: only `cover x front`, `back x bezel`, `back x front`, `bezel x front` at 0.0. An earlier route still entered the moved post (harness x back, volume 13.6); R01 no longer backtracks north into the post, and R02 stays in the west wall lane until it is south of the post. `tools/wirecheck.py`: 40 wires, 0 overlapping pairs.
 
 **v0.4d result (history).**
 
@@ -366,7 +389,7 @@ See `print-guide.md`.
 3. JST PH plug dimensions on the MAX17048 and the Amigo (plug size and the 6 mm width, offset 4 mm each side of the centre line are assumed).
 4. SD socket centring on the shield (card centre y=77.45 assumes a centred socket), the pad edge and pad order on the shield, and that the card pops out with 2.0 mm finger slack with the front off.
 5. HAT FPC connector position (assumed centred on the long edge, 32.5 mm from the end) and the ribbon return strand height (z about 3.31, assumed; in v0.4c the strand is 2.5 mm above it, bench check).
-6. Reed wire routing through the 1 x 4 lead channels and out to the Pico (see `harness.md`; v0.4e: the reed is at y 106, R01 and R02 are 103.3 / 118.3 and 130.6 / 145.6 mm routed and run in the lane west of the reed post, check the 1.15 mm lane and the heat shrink).
+6. Reed wire routing through the 1 x 4 lead channels and out to the Pico (see `harness.md`; v0.4h: the reed is at y 91, R01 and R02 are 89.0 / 104.0 and 115.6 / 130.6 mm routed and run in the lane west of the reed post, check the 1.15 mm lane and the heat shrink).
 7. Magnets and reed (v0.4e): 9 bars 19 x 4.5 x 1.65, print-in. Do the stack test, the reed tests and the cover states in the order of the v0.4e bench list at the end of this file, before any part is printed.
 8. Cap dish print test (bridging over the dish, see 4.2) and the tongue clearance coupon (0.2 per side may need 0.25 on this printer).
 9. Pico firmware update path: v0.4b and v0.4c have no USB opening (v0.4 had one). Flashing is with the lid off: micro-B plug straight into the Pico. BOOTSEL is also reachable through the 2.0 pin hole in the back, SWD and the test points are open on the pad face. Unplug the Amigo DEVICE lead or the cell while flashing (VBUS back-feed unverified).
@@ -420,7 +443,7 @@ v0.4c additions (decisions 27 to 37): flat one piece 14.0 front, glass stack +1.
 All field and force numbers in section 4e are estimates (about +/-50 percent), the bench decides.
 
 1. **Stack test for the magnetisation direction (first).** Stack four magnets: they should snap into a 6.6 mm bar if they are magnetised through the 1.65 mm (a 4.5 or 19 mm magnetisation sticks only side by side or end to end). If this fails stop, the reed scheme does not work with these magnets. Mark face A (the face a compass needle's north end points to) with a dot on all 9 magnets. Record the grade if the seller gives it.
-2. **Reed pull-in and drop-out on the bench.** Reed alone, continuity on a meter, no steel nearby. With one magnet flat above and parallel to the reed note the distance where it closes and where it opens. Expect closing at about 0.7 to 3 mT and opening at about 0.4 mT. Then mock up the real geometry (case magnets at 22.9 mm, the trigger 5.1 mm above the glass with a 2.8 mm shim between a case magnet and a cover magnet): log GP7 with the cover off (must be open), cover on (must be closed), and the trigger moved 1 mm in x and y and 1 mm in z.
+2. **Reed pull-in and drop-out on the bench.** **Passed (single magnet, 2026-11-14):** a single magnet face down over one end of the glass, either end, at about 5 mm, closes the reed reliably. Centred over the middle it is unreliable (null zone). The reed is very sensitive: no other magnet may sit near either end. This is why the reed moved to (8.75, 91) and the trigger to (8.75, 79.5), with its north edge 2 mm south of the glass centre (decision 53). Still to do in situ: continuity on a meter, no steel nearby, then the real geometry (case magnets about 42 mm edge from the nearer unused ends, the trigger 5.20 mm above the glass, footprint off the middle): log GP7 with the cover off (must be open), cover on (must be closed), and the trigger moved 1 mm in x and y and 1 mm in z.
 3. **Cover states.** Closed, 2, 4, 6, 8 and 10 mm lift, 5 mm up, 20 mm up, hinged open 90 degrees, off: log GP7 at each. Want open from 4 mm up and closed with the cover down, same result over three assemblies.
 4. **Wrong-orientation tries (with a spring scale).** Turn 180 degrees in the plane, flip about the short axis, flip about the long axis. Estimate: weak pull, repel, repel, with the long axis flip the weak point and possibly clamping 5.85 mm out of register (about -11 N N35). The reed must stay open in all of them (estimate 1.7 AT at most).
 5. **Pull force.** Cover on, pull straight off with a spring scale (expect 9.7 N N35 to 14.2 N N52 for the four pairs) and about 1 N per mm of sideways offset.

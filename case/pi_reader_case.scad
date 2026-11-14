@@ -6,6 +6,7 @@
 //      Magnets are PRINT-IN (sealed pockets): the printer pauses, the magnet goes in, the roof is bridged. No glue needed. Pause heights: see docs/print-guide.md.
 //   3. reed switch moved to y 106 (between the left magnets, far from them), glass 2.3 x 14.2, R01/R02 rerouted, lead height 0.55 below the post top.
 //   4. polarity scheme per edge (left face A out, right face B out, cover mates opposite), see docs/hardware-design.md section on magnets.
+//      v0.4h: reed at (8.75, 91), 15 mm south of the v0.4e position. Trigger at (8.75, 79.5): its north edge is 2 mm south of the glass centre, so the 19 mm footprint stays off the middle.
 //   There is NO spine plate in v0.4c and later: the lid is one flat clear part, so the right (spine) magnet pads are visible through it until the cover is on.
 // Pi Reader DIY e-ink reader case, v0.4c DRAFT (parametric)
 // *** v0.4c is a DRAFT, UNTESTED. DO NOT PRINT until the bench test passes. ***
@@ -319,7 +320,7 @@ mag_roof = 0.8;          // v0.4e: sealed pockets, roof (inner side) above the p
 mag_pts = [[mag_left_x, mag_y1, t_main - mag_skin_left], [mag_left_x, mag_y2, t_main - mag_skin_left],
            [mag_right_x, mag_y1, t_spine - mag_skin_spine], [mag_right_x, mag_y2, t_spine - mag_skin_spine]];   // x, y, pocket top z
 // Reed switch pocket (MKA14103, normally open): glass 2.0 dia x 14, axial leads. Pocket under the upper-left bar, long axis along Y.
-reed_pt = [8.75, 106];   // v0.4e: moved from y 140 (at M2) to y 106, between M1 and M2; 106 not 105 so the post clears the battery insert corner locator (ends y 92.2)
+reed_pt = [8.75, 91];    // v0.4h: 15 mm south of the v0.4e position (106). Nearly midway between L1 (y 31.5) and L2 (y 149.5), so the two ends have almost equal clearance. The SW insert locator is notched around the post (see ins_locator). The south boss at y 50 still leaves about 24 mm to the post south face (77.55).
 //                            // v0.4c: pocket centre, same y as the upper-left bar (x 9.15), 0.4 west of it so the post clears the glass ring (x 10.8) and keeps a lane beside the wall
 reed_pocket_l = 16.5;  reed_pocket_w = 2.6;  reed_pocket_d = 2.4;
 reed_chan_w = 1;  reed_chan_l = 4;                // lead channels at both ends
@@ -467,10 +468,18 @@ module back_pockets() {
 function amg_holes() = [[amg_hole_in, amg_l - amg_hole_in], [amg_w - amg_hole_in, amg_l - amg_hole_in], [amg_hole_in, amg_hole_in]];
 module ins_locator(c) {
     cx = c[0]; cy = c[1]; sx = c[2]; sy = c[3]; g = fit; t = 1.2; L = ins_loc_len;
-    translate([min(cx + sx * g, cx + sx * (g + t)), min(cy + sy * (g + t), cy - sy * L), back_floor - 0.4])
-        cube([t, abs(sy * (g + t) + sy * L), ins_loc_h + 0.4]);
-    translate([min(cx + sx * (g + t), cx - sx * L), min(cy + sy * g, cy + sy * (g + t)), back_floor - 0.4])
-        cube([abs(sx * (g + t) + sx * L), t, ins_loc_h + 0.4]);
+    difference() {
+        union() {
+            translate([min(cx + sx * g, cx + sx * (g + t)), min(cy + sy * (g + t), cy - sy * L), back_floor - 0.4])
+                cube([t, abs(sy * (g + t) + sy * L), ins_loc_h + 0.4]);
+            translate([min(cx + sx * (g + t), cx - sx * L), min(cy + sy * g, cy + sy * (g + t)), back_floor - 0.4])
+                cube([abs(sx * (g + t) + sx * L), t, ins_loc_h + 0.4]);
+        }
+        // v0.4h: the SW locator is cut back around the reed post, which now extends south of the insert (y 77.55 to 104.45). The X-arm east of the post still locates the insert south edge.
+        if (sx < 0 && sy < 0)
+            translate([reed_pt[0] - reed_post_w / 2 - 0.3, reed_pt[1] - reed_post_l / 2 - 0.3, back_floor - 1])
+                cube([reed_post_w + 0.6, reed_post_l + 0.6, ins_loc_h + 3]);
+    }
 }
 
 module lpost2d(p) { union() { translate(p) circle(d = boss_d); translate([case_x0 - 1, p[1] - boss_d / 2]) square([p[0] - case_x0 + 1, boss_d]); } }
@@ -803,7 +812,7 @@ function btn_jump(i) = [[133.4, btn_y[i] + 3.5, btn_zs], [133.4, btn_y[i] + 6.2,
 reed_zl = reed_post_top - 0.55;                    // lead height above the glass, 8.8 in v0.4b
 reed_s = [reed_pt[0], reed_pt[1] - 10.8, reed_zl];  reed_n = [reed_pt[0], reed_pt[1] + 10.8, reed_zl];
 reed_lane = 6.3;                                   // v0.4c: R02 passes WEST of the reed post, between the left wall (inner 5.7) and the post (6.85)
-reed_common = [[8.6, 84.0, 4.2], [8.6, 57.0, 1.75], [33.65, 57.0, 1.75]];
+reed_common = [[8.6, reed_pt[1] - 16.0, 4.2], [8.6, 57.0, 1.75], [33.65, 57.0, 1.75]];   // v0.4h: drop in z just south of the post, then the old run to y 57 (the old y 89 / y 84 waypoints would now sit north of the south lead)
 // USB-present sense (v0.4 draft): Amigo 5V pad -> 100k / 100k divider -> GP6 (pin 9, firmware assigned). The divider sits at the Amigo end so no 5 V runs in the loom.
 // Divider body: two 100k 0603 in series, 3 mm heat shrink, 12 mm long, three pigtails (IN, OUT = centre tap, GND), lying loose on the floor of the Amigo pocket (glue or Kapton, no extra pocket).
 // Amigo 5V and GND pads (through hole, soldered from the component side) are ASSUMED at 2.54 pitch near the JST end, west edge.
@@ -884,9 +893,9 @@ harness = [
     concat([[div_x, div_y0 + div_l / 2, 2.7], [95.5, div_y0 + div_l / 2, 2.7], [95.5, V3_row, 3.9], [84.5, V3_row, 3.9], [83.0, V3_row, lane(LK[14])[1]], [lane(LK[14])[0], V3_row, lane(LK[14])[1]], [lane(LK[14])[0], y9, lane(LK[14])[1]], [59.5, y9, lane(LK[14])[1]], [59.5, y9, pico_zc]], [[38.0, y9, pico_zc], pp(9)]), h_slack],
  // reed switch
  ["R01", "reed", "Pico pin 10 GP7", "Reed lead (south end)", "reed to GND", "30", "green", h_sig_d,
-    concat([reed_s, [reed_pt[0], reed_pt[1] - 14.0, reed_zl], [8.6, 89.0, 4.2]], reed_common, rev(wm(10))), h_slack],
+    concat([reed_s, [reed_pt[0], reed_pt[1] - 14.0, reed_zl]], reed_common, rev(wm(10))), h_slack],
  ["R02", "reed", "Pico pin 13 GND", "Reed lead (north end)", "GND", "30", "black", h_sig_d,
-    concat([reed_n, [reed_pt[0], reed_pt[1] + 14.5, reed_zl], [reed_lane, reed_pt[1] + 15.5, 3.0], [reed_lane, 87.0, 3.0], [6.8, 85.2, 3.0], [6.8, 83.5, 1.75], [6.8, 55.8, 1.75], [32.5, 55.8, 1.75], [32.5, py(13), 1.75], [34.0, py(13), 5.95], pp(13)]), h_slack],
+    concat([reed_n, [reed_pt[0], reed_pt[1] + 14.5, reed_zl], [reed_lane, reed_pt[1] + 15.5, 3.0], [reed_lane, reed_pt[1] - reed_post_l / 2 - 1.0, 3.0], [reed_lane, reed_pt[1] - reed_post_l / 2 - 2.5, 1.75], [6.8, 55.8, 1.75], [32.5, 55.8, 1.75], [32.5, py(13), 1.75], [34.0, py(13), 5.95], pp(13)]), h_slack],
  // battery power path (24 AWG, JST PH2.0 2 pin plugs, red + / black -)
  ["L01", "battery", "Cell lead + (red, PH2.0 plug at the gauge)", "Gauge BAT-in plug A, pin +", "cell + to gauge", "24", "red", h_pl_d, pl_a(pl_zr, 1.0), h_slack],
  ["L02", "battery", "Cell lead - (black, PH2.0 plug at the gauge)", "Gauge BAT-in plug A, pin -", "cell - to gauge", "24", "black", h_pl_d, pl_a(pl_zb, -1.0), h_slack],
@@ -928,8 +937,10 @@ cov_t = 4.2;  cov_skin = 1.4;  cov_roof = cov_t - cov_skin - cov_pocket_t;     /
 cov_pause = cov_roof + cov_pocket_t;                                            // 2.8, pause after the layer that ends at this height (print height from the outer face)
 cov_mag_dz = cov_pocket_t - mag_t;                                              // 0.15: the magnet sits this much further from the case than the pocket floor on the skin side
 cov_z0 = t_main;                                                                 // 14.0, rests on the lid
-cov_trig_dy = 9;                                                                 // trigger centre, north of the reed centre
-cov_mag_pts = concat([for (p = mag_pts) [p[0], p[1]]], [[mag_left_x, reed_pt[1] + cov_trig_dy]]);   // 4 mates (same x,y as the case magnets) + the trigger (5th, no mate)
+cov_trig_clear = mag_l / 2 + 2;   // v0.4h: 11.5, magnet half-length plus 2 mm, so the magnet edge nearest the glass centre stays at least 2 mm past the centre toward the driven end (the whole 19 mm footprint stays off the middle)
+cov_trig_pt = [reed_pt[0], reed_pt[1] - cov_trig_clear];   // (8.75, 79.5): south of the south glass end (y 83.9) by 4.4 mm, north edge at y 89.0 (2.0 mm south of the glass centre at 91)
+cov_mag_pts = concat([for (p = mag_pts) [p[0], p[1]]], [cov_trig_pt]);   // 4 mates (same x,y as the case magnets) + the trigger (5th, no mate)
+
 module cover_plate() {
     difference() {
         translate([0, 0, cov_z0]) linear_extrude(cov_t) outline2d(0);
@@ -1106,6 +1117,7 @@ module stack_tables() {
     echo(str("ribbon bay apex x=", r2(glass_pocket_x1 + bend_rc + ribbon_t), ", ribbon centre y=", r2(ribbon_cy)));
     echo(str("insert   : lid boss insert hole z ", z_boss, "..", z_boss + insert_hole_depth, ", top ", z_boss + insert_hole_depth, " vs plate underside ", z_plate_in, " = ", r2(z_plate_in - z_boss - insert_hole_depth), " solid + ", front_plate, " plate over the hole, boss length ", z_split - z_boss));
     echo(str("screws   : M2 x ", z_boss - (bed_cbore ? screw_cbore_depth : 0) + insert_len - 0.4, " recommended (M2x6), ", len(boss_pts), " pcs"));
+    echo(str("trigger  : v0.4h centre (", cov_trig_pt[0], ",", cov_trig_pt[1], "), south end y ", r2(reed_pt[1] - reed_glass_l / 2), ", north end y ", r2(reed_pt[1] + reed_glass_l / 2), ", glass centre (", reed_pt[0], ",", reed_pt[1], "), magnet y ", r2(cov_trig_pt[1] - mag_l / 2), "..", r2(cov_trig_pt[1] + mag_l / 2), ", north edge is ", r2(reed_pt[1] - (cov_trig_pt[1] + mag_l / 2)), " mm south of the glass centre (need >= 2), gap magnet bottom to glass top ", r2((cov_z0 + cov_skin + cov_mag_dz) - (reed_post_top - reed_pocket_d + reed_glass_d)), " mm"));
     echo(str("cover TPU : pocket ", cov_pocket_w, " x ", cov_pocket_l, " x ", cov_pocket_t, " (magnet ", mag_w, " x ", mag_l, " x ", mag_t, ", air gap ", r2(cov_pocket_t - mag_t), ", clearance per side ", r2((cov_pocket_w - mag_w) / 2), " x ", r2((cov_pocket_l - mag_l) / 2), "), skin ", cov_skin, ", roof ", r2(cov_roof), ", total ", cov_t, ", PRINT outer face down: roof ", r2(cov_roof), " on the bed, pocket z ", r2(cov_roof), "..", r2(cov_pause), ", skin ", cov_skin, " on top, pause at h ", r2(cov_pause), ", magnet z ", cov_z0 + cov_skin + cov_mag_dz, "..", cov_z0 + cov_skin + cov_mag_dz + mag_t, " in the model frame, gap on the inner side ", r2(cov_mag_dz)));
     for (p = mag_pts) echo(str("magnet   : (", p[0], ",", p[1], ") pocket z=", r2(p[2] - mag_pocket_t), "..", r2(p[2]), ", skin to the outside face ", r2((p[0] > spine_x0 ? t_spine : t_main) - p[2])));
     echo(str("reed     : MKA14103 pocket ", reed_pocket_l, " x ", reed_pocket_w, " x ", reed_pocket_d, " at (", reed_pt[0], ",", reed_pt[1], "), lead channels ", reed_chan_w, " x ", reed_chan_l, " each end, post top z=", r2(reed_post_top), ", glass top z=", r2(reed_post_top - reed_pocket_d + reed_glass_d), ", bar underside z=", r2(mag_pts[1][2] - mag_pocket_t), ", gap post/glass to bar ", reed_mag_gap, "/", r2(mag_pts[1][2] - mag_pocket_t - (reed_post_top - reed_pocket_d + reed_glass_d))));
