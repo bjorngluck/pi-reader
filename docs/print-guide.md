@@ -1,21 +1,25 @@
-# Pi Reader print guide v0.4g draft (v0.4e plus the clear TPU cover, printed outer face down)
+# Pi Reader print guide v0.4j draft (v0.4h plus north-courtyard gauge and printed bridge loops)
 
+> **v0.4j (2026-11-14): the MAX17048 sits in the north courtyard, west of the Amigo, board x 73.5 to 98.9, y 151.28 to 171.60 (4.0 mm south of the first courtyard pose), pads south, JST plugs north toward the cell (plug rear y 174.60, 4.40 mm to the wall inner at 179), STEMMA QT sockets desoldered (decision 55). The v0.4i full-length wire channels are removed. The back tray has 15 printed bridge loops (1.2 mm walls and roof, 3 mm along the wire) over the harness lanes. Opening width follows the wire count on each lane, plus 0.5 mm. Wires are threaded through the loops after the print, not pressed in. The back still prints outside face down, no new bed recesses, the short roofs need no support. Still a DRAFT, untested, do not print until the remaining bench items pass.**
+>
+> **v0.4i (2026-11-14): the back tray has additive wire channels along every harness route (decision 54). Floor troughs where the wire is low, raised 0.8 to 1.2 mm ribs with snap-in clips every 18 mm where it is high, shared troughs for the HAT loom, the button west lanes and the lead corridor. Routes and cut lengths are unchanged. The back still prints outside face down, no new bed recesses, floor not cut through. Still a DRAFT, untested, do not print until the remaining bench items pass.**
+>
 > **v0.4h (2026-11-14): the reed is at (8.75, 91), 15 mm south of the v0.4e position. The trigger is at (8.75, 79.5): its north edge is 2 mm south of the glass centre, so the 19 mm footprint stays off the middle. Pause still 2.8, outer face down. Still a DRAFT, untested, do not print until the remaining bench items pass.**
 >
 > **v0.4g (2026-11-03): the cover is clear TPU printed OUTER face down on a textured bed, pause at h 2.8 (see "Cover in clear TPU"). Still a DRAFT, untested, do not print until the bench passes.**
 >
-> **v0.4e (2026-11-03) is a DRAFT, untested. Do not print until the bench passes (see the bench list in `hardware-design.md`).** v0.4e adds the folio cover (new part `cover.stl`), moves the magnets to a symmetric layout and makes every magnet pocket a sealed PRINT-IN pocket: the printer is paused, the magnet is dropped in, the roof is printed over it. No glue. This guide has a new section "Magnet pauses" below, read it before slicing the lid, the bezel and the cover. The reed also moved (y 106). Print only from `case/stl/v04e/`.
+> **v0.4e (2026-11-03) is a DRAFT, untested. Do not print until the bench passes (see the bench list in `hardware-design.md`).** v0.4e adds the folio cover (new part `cover.stl`), moves the magnets to a symmetric layout and makes every magnet pocket a sealed PRINT-IN pocket: the printer is paused, the magnet is dropped in, the roof is printed over it. No glue. This guide has a new section "Magnet pauses" below, read it before slicing the lid, the bezel and the cover. The reed also moved (y 106). Print only from `case/stl/v04j/` (v0.4i trays have the old full-length channels; v0.4h and earlier trays have neither channels nor bridges).
 
 
 > **v0.4d (2026-11-03) is a DRAFT, untested. Do not print until the bench passes.** v0.4d keeps the v0.4c case (138.7 x 181 x 14.0) and changes the bezel (uniform 6.5 mm black trim, new outline 119.9 x 176.7 x 3.75), the tray (Amigo pocket 12.0 mm west, gauge pocket in the south band, coil bay removed) and the harness (4012.8 mm routed, 4652.8 mm cut, 341.7 mm shorter than v0.4c). Print only from `case/stl/v04d/` (superseded by v0.4e above).
 
 > **v0.4c (2026-11-02) was a DRAFT, untested.** v0.4c changes the case: one flat clear front (the "lid", 14.0 mm total thickness everywhere, no spine plate, no 13/14 step), a deep clear tray that carries all the walls, glass, screen pad and backer 1.0 mm higher, and a narrower case (138.7 x 181 x 14.0, v0.4b was 146 x 181 x 13/14). The 40 wire harness is re-routed (4354.5 mm routed, 4994.5 mm cut, 83.2 mm shorter than v0.4b). Internal SD next to the Pico, no Pico USB opening, HAT stock cable soldered direct, PH2.0 battery leads and the BOOTSEL 2.0 pin hole all stay. Nothing in this guide has been printed.
 
-> Older drafts (v0.4, v0.4b) are superseded by this file. The STLs in `case/stl/` (without the `v04e` folder) are old leftovers (v0.3, v0.4b, v0.4c, v0.4d): print only from `case/stl/v04e/`.
+> Older drafts (v0.4, v0.4b) are superseded by this file. The STLs in `case/stl/` (without a version folder) are old leftovers (v0.3, v0.4b, v0.4c, v0.4d): print only from `case/stl/v04j/`.
 
 Date: 2026-11-03. Printer assumptions: 0.4 mm nozzle, 0.4 mm line width, 0.2 mm layers (caps 0.1). No supports on any part. Never put a recess on a bed face. The only things that open onto the bed are the tray counterbores (M2 screw heads, d 4.2 x 1.4, flagged below) and the cap dish (flagged below). The clear lid outside face is flat and prints directly on the bed.
 
-STLs: `case/stl/v04e/print/` is in print pose (z=0 on the bed). `case/stl/v04e/` holds the same parts in assembly pose for viewing and for clash testing. Re-export with `case/export_stl.sh`. The cap STLs `caps_black.stl` and `caps_white.stl` (also `coupon_cap_black.stl` and `coupon_cap_white.stl`) are already in print pose and must be loaded together so they share one origin (no auto centre per file).
+STLs: `case/stl/v04j/print/` is in print pose (z=0 on the bed). `case/stl/v04j/` holds the same parts in assembly pose for viewing and for clash testing. Re-export with `case/export_stl.sh`. The cap STLs `caps_black.stl` and `caps_white.stl` (also `coupon_cap_black.stl` and `coupon_cap_white.stl`) are already in print pose and must be loaded together so they share one origin (no auto centre per file).
 
 ## Parts
 
@@ -54,13 +58,15 @@ The right pads are visible through the clear lid (there is no spine plate) and t
 
 Before the full parts, print the three magnet coupons and check the pause on them: `coupon_bezel_corner.stl` (left ear L1, pause at h 2.6), `coupon_pad.stl` (right pad R1 in a lid strip, pause at h 3.2) and `coupon_cover_corner.stl` (cover corner with one mate pocket, pause at h 2.8, **print this one in clear TPU, outer face down on the textured bed**, see the next section). Check the magnet seats flat, the roof closes cleanly, the magnet cannot be pushed out, and then do the stack test and the pull test from the bench list on the finished coupons.
 
+Bridge loops (v0.4j): they are printed as part of the tray (inner face), small arches 1.2 mm thick and 3 mm along each wire. After the print, thread each wire through the openings along the route in `harness.md`. Do not force a wire in from above, the loops are closed (the P02/P03 east strip is a roof bar between the pillar and the wall, and the short cell pair uses a north hook). Opening width follows the wire count on that lane. The reed lead channels in the post are unchanged, and R02 still uses the west wall lane beside the post as its west wall. There is no loop in that 1.15 mm lane.
+
 Reed switch: it is NOT printed in. The reed goes into its post in the tray after the print, see the handling in `hardware-design.md` section 4e (glass 2.3 mm max, never press it, do not bend a lead within 3 mm of the glass, solder joints at least 8 mm from the glass). Fit and test it with a meter before the tray is closed.
 
 
 
 ## Cover in clear TPU (v0.4f, printed outer face down since v0.4g, 2026-11-03, DRAFT, untested, decisions 51 and 52)
 
-The cover is printed fully in clear TPU. The case parts stay PETG. **Print it OUTER face down (v0.4g, decision 52): the visible face lies on the patterned (textured, reflective) bed, so the textured finish is the OUTSIDE of the cover and the face that sits on the lid is the top face of the print.** Flat, no supports, with the files `cover.stl` and `coupon_cover_corner.stl` from `case/stl/v04e/print/`.
+The cover is printed fully in clear TPU. The case parts stay PETG. **Print it OUTER face down (v0.4g, decision 52): the visible face lies on the patterned (textured, reflective) bed, so the textured finish is the OUTSIDE of the cover and the face that sits on the lid is the top face of the print.** Flat, no supports, with the files `cover.stl` and `coupon_cover_corner.stl` from `case/stl/v04j/print/`.
 
 Pocket and layers (all from the model, 0.2 mm layers):
 
