@@ -1,5 +1,18 @@
-// Pi Reader DIY e-ink reader case, v0.4j DRAFT (parametric)
-// *** v0.4j is a DRAFT, UNTESTED. DO NOT PRINT until the bench test passes. ***
+// Pi Reader DIY e-ink reader case, v0.4k DRAFT (parametric)
+// *** v0.4k is a DRAFT. Print the fit coupons (case/stl/print/coupons) before any full tray. ***
+// v0.4k (fit test fixes after the v0.4j tray print failed):
+//   1. Amigo Pro: real part is flipped component side down, so the footprint is now MIRRORED in X
+//      (holes, PWR button, BAT / DEVICE JST, 5V / GND pads, divider). Length is one parameter, amigo_len (measured 35.2 x 23.0, 2026-11-15).
+//   2. MAX17048: Pico Panel as-printed mount (use <gauge_mount.scad>, pocket 20.66 x 25.93, rails 1.5 at x 0.5 and 18.66,
+//      corner fences, hooks on +X and +Y). Origin is the pocket corner on the floor top; features sink 0.5 into the 1.0 floor
+//      (bed face stays flat). PCB bottom edge lines up with the Amigo PCB bottom edge. JST PH on both X ends, east cable
+//      lane about 6.2 past the east plug, both plug ends left open.
+//   3. Wire bridges are open hooks (one leg, roof, retaining lip, open side), 9 to 10 mm along the wire,
+//      openings 6.5 x 5 or more where the lane allows.
+//   4. HAT pocket 0.5 per side on 65.3 x 30.5, FPC cutout 8 mm longer toward the bottom (y-).
+//   5. microSD: 0.3 per side, socket side fully open to the floor, ledge only on the pad side, notch kept clear.
+//   6. Tact pillars: pin relief slots (9 mm span) and two snap lips over the body edge.
+//   7. Snap hooks (panel profile) on Amigo, gauge, Pico, SD and HAT. Cell: no clip (pocket and pad only).
 // v0.4j (this file, on top of v0.4i / v0.4h below):
 //   1. MAX17048 gauge moved to the north courtyard, west of the Amigo (decision 55). PCB is the
 //      Adafruit 5580 board, 25.4 x 20.32, rotated so the two JST PH battery plugs face the cell
@@ -78,15 +91,16 @@
 // v0.2b: viewing window cut through the clear front (bezel window + 0.5 per side, 0.4 chamfer outside)
 // v0.2: separate black bezel (drops into an inside recess of the clear front) and black screen backer
 // v0.1: 4 buttons, 8x2 magnets, SD on the left edge, PWR pin hole in the back floor, inline MAX17048
-case_version = "v0.4j";
 // part = assembly | interior | exploded | back | front | bezel | backer | screen_pad | battery_insert | caps
 //        | print_back | print_front | print_bezel | print_cover | print_backer | print_screen_pad | print_battery_insert | print_caps
 //        | coupon_corner | coupon_button_front | coupon_button_plate | print_coupon_*
 
 part = "assembly";
+case_version = "v0.4k";
 echo_tables = true;
 btn_style = "caps";        // "caps" = 4 separate caps (default), "strip" = one-piece TPU button strip
 $fn = 40;
+use <gauge_mount.scad>;   // Pico Panel as-printed MAX17048 mount (do not edit the panel-hardware original)
 
 // ============================ 1. PRINT RULES ============================
 nozzle        = 0.4;
@@ -94,8 +108,8 @@ layer         = 0.2;
 fit           = 0.2;    // general fit clearance per side
 wall_t        = 2.0;    // shell wall (5 x 0.4)
 pocket_wall   = 1.2;    // component pocket walls (3 x 0.4)
-back_floor    = 1.2;    // back floor (6 layers)
-front_plate   = 1.2;    // front bezel plate / glass ledge
+back_floor    = 1.0;    // back floor (5 layers)
+front_plate   = 1.0;    // front bezel plate / glass ledge (5 layers)
 insert_od     = 3.5;    // M2 heat-set insert
 insert_len    = 4.0;
 insert_hole_d = 3.2;
@@ -105,7 +119,7 @@ screw_cbore_d = 4.2;
 screw_cbore_depth = 1.4;
 // The back prints outside-face-down. A screw counterbore on that face is a recess on
 // the bed face. Set false to keep the face flat (screw heads then stand 1.3 proud).
-bed_cbore     = true;
+bed_cbore     = false;   // v0.4k: PETG rule, no recesses on the bed face (heads stand proud, or use M2 wafer heads)
 boss_d        = insert_hole_d + 2 * 1.6;
 
 // ============================ 2. OVERALL SIZE ============================
@@ -131,10 +145,10 @@ joint_wall = joint_out + groove_w + joint_side;   // 2.8, front wall thickness a
 joint_ramp_dz = 0.1;                    // ledge ramp slice height (45 degrees: ramp height = ledge width)
 
 // ============================ 3. Z LEVELS ============================
-z_plate_in   = t_main - front_plate;    // 11.8 underside of the front plate
+z_plate_in   = t_main - front_plate;    // 13.0 underside of the front plate
 glass_pocket_d = 1.6;
-z_glass_back = z_plate_in - glass_pocket_d;   // 10.2 top of the usable cavity
-cavity_h     = z_glass_back - back_floor;     // 9.0 clear behind the glass pocket
+z_glass_back = z_plate_in - glass_pocket_d;   // 11.4 top of the usable cavity
+cavity_h     = z_glass_back - back_floor;     // 10.4 clear behind the glass pocket
 
 // ============================ 3b. MAGNET AND GLASS-RING BASICS (used by the glass position) ============================
 mag_l = 19;  mag_w = 4.5;  mag_t = 1.65;                         // bar magnet 19 x 4.5 x 1.65, long axis along Y (the edge)
@@ -168,8 +182,8 @@ bez_t = 0.6;                         // bezel body = recess depth, 3 layers; cle
 bez_skin = front_plate - bez_t;      // 0.6
 foam_t = 0.5;                        // foam tape allowance between glass and backer
 backer_t = 1.2;                      // 6 layers
-z_backer_top = glass_z0 - foam_t;    // 9.85
-z_backer_bot = z_backer_top - backer_t;   // 8.65, everything behind it must stay below this
+z_backer_top = glass_z0 - foam_t;    // 11.05
+z_backer_bot = z_backer_top - backer_t;   // 9.85, everything behind it must stay below this
 backer_inset = 0.1;                  // backer is 0.1 smaller than the glass per side
 bk_notch_w = 21;  bk_notch_d = 3;    // ribbon relief in the backer edge, set back from the glass edge
 
@@ -183,7 +197,11 @@ ribbon_z  = glass_z0 + glass_t / 2;                      // exit height at the g
 bend_rc   = bend_r + ribbon_t / 2;
 
 // ============================ 5. WAVESHARE DRIVER HAT ============================
-hat_l = 65;  hat_w = 30.5;  hat_stack = 5.65;  hat_pocket_depth = 6.2;
+hat_l = 65.3;  hat_w = 30.5;  hat_stack = 5.65;  hat_pocket_depth = 6.2;   // v0.4k: 65.3 measured (first caliper reading)
+hat_fit = 0.5;                          // v0.4k: 0.5 per side on the HAT pocket
+hat_fpc_drop = 8.0;                     // v0.4k: FPC cutout runs this much further toward y- (Björn: cutout must be lower)
+hat_gate_z = 5.7;                       // v0.4k: west-wall cable dip, 1 mm deeper than the old cut at 6.7 (wall top 7.2, dip 1.5)
+hat_stock_plug_stack = 9.2;             // measured tallest point with the stock cable plug in; does NOT fit under the backer (see stack echo)
 hat_hole_d = 3;  hat_hole_end = 2.6;  hat_hole_side = 2.3;
 hat_pin_d = 2.6;  hat_pin_h = 1.2;
 hat_conn_from_end = 32.5;                // ASSUMPTION: FPC connector centred on the long edge
@@ -207,20 +225,23 @@ pull_slot_w = 20;  pull_slot_l = 3;
 ins_loc_len = 8;  ins_loc_h = 2.0;
 
 // ============================ 7. LIPO AMIGO PRO ============================
-amg_w = 23;  amg_l = 35;  amg_pcb = 1.25;  amg_h = 6.9;
+amigo_len = 35.2;      // measured 2026-11-15 (Björn, caliper): 35.2 x 23.0
+amg_w = 23;  amg_l = amigo_len;  amg_pcb = 1.25;  amg_h = 6.9;
+// v0.4k: the board is flipped (component side down), a 180 deg turn about Y. Drawing x (component side up) maps to x' = amg_w - x.
+function amg_mx(x) = amg_w - x;
 amg_hole_d = 2.2;  amg_hole_in = 2.5;  amg_pin_d = 1.9;  amg_pin_h = amg_pcb + 0.4;   // locating pin above each post
 amg_usb_protrude = 1.0;  usb_gap = 0.2;
 amg_pocket_depth = 7.3;                                  // pocket tops stay <= 8.5, under the backer (8.65)
 amg_x0 = 101.2;                                          // v0.4d: 12 mm further west than v0.4c (113.2), west wall outer 99.8, x1 124.2 inside the glass edge 124.4; the gauge now sits in the south band, out of the way
 amg_y1 = case_h - wall_t - usb_gap - amg_usb_protrude;   // 177.8
 amg_y0 = amg_y1 - amg_l;
-amg_usb_x = 11.5;                                        // ASSUMPTION: USB-C centred on the edge
-amg_bat_x = 9.4;  amg_dev_x = 18.4;
-amg_pwr_x = 20.0;  amg_pwr_y = 22.0;                     // PWR button from board bottom-left (ASSUMED, between the JST end and the USB-C end)
+amg_usb_x = amg_mx(11.5);                                // ASSUMPTION: USB-C centred on the edge (mirror leaves it at 11.5)
+amg_bat_x = amg_mx(9.4);  amg_dev_x = amg_mx(18.4);      // v0.4k mirrored: 13.6 / 4.6
+amg_pwr_x = amg_mx(20.0);  amg_pwr_y = 22.0;             // v0.4k mirrored: 3.0                     // PWR button from board bottom-left (ASSUMED, between the JST end and the USB-C end)
 usb_cut_w = 9.5;  usb_cut_h = 3.6;
 // The Amigo is mounted COMPONENT SIDE DOWN so a pin through the back floor reaches the PWR button.
 // PCB sits on 4.5 mm posts at its three mounting holes, JST plugs rest on the floor.
-amg_pcb_z0 = back_floor + amg_h - amg_pcb;               // 6.85, underside of the PCB
+amg_pcb_z0 = back_floor + amg_h - amg_pcb;               // 6.65, underside of the PCB
 usb_z = amg_pcb_z0 - 1.6;                                // USB-C receptacle centre, hangs below the PCB (ASSUMED 3.2 high)
 amg_post_d = 4.5;
 usb_relief_w = 14;  usb_relief_h = 6;  relief_depth = 0.8;
@@ -228,31 +249,31 @@ usb_relief_w = 14;  usb_relief_h = 6;  relief_depth = 0.8;
 pwr_hole_d = 2.2;  pwr_boss_d = 5.0;  pwr_boss_top = 4.2;  pwr_btn_h = 1.6;
 
 // ============================ 8. MAX17048 (inline: cell -> gauge -> Amigo BAT) ============================
-// Adafruit 5580, Eagle outline 25.4 x 20.32 (corners r 2.54), height 7.18 set by the JST PH housings.
-// Two JST PH 2 pin sockets (X2 west, X1 east, equivalent) sit on the long north edge. The 1x6
-// pad row (VIN, GND, SCL, SDA, INT, QStart at 2.54 pitch, JP1) sits on the south edge. Both
-// STEMMA QT sockets are desoldered, so there are no side housings; JST still sets the height.
-// v0.4j: board in the courtyard west of the Amigo, pads south, JST facing the cell (north).
-// x 73.5 to 98.9, y 151.28 to 171.60 (4.0 mm south of the first v0.4j pose, so the mated
-// plugs have 4.40 mm to the north wall inner at y 179 for insertion and the cable bend).
-mx_w = 25.4;  mx_l = 20.32;  mx_h = 7.18;
-mx_plug_over = 0.5;                                        // socket mouth slightly past the north PCB edge (housing front is on the board)
-mx_plug_w = 8;                                             // JSTPH2_BATT housing, 8 mm wide
-mx_x0 = 73.5;  mx_x1 = mx_x0 + mx_w;                       // 98.9; 2.70 mm west of the board to the insert (70.8), 2.30 mm east to the Amigo board (101.2), 0.90 mm to the Amigo west wall outer (99.8)
-mx_y0 = 151.28;  mx_y1 = mx_y0 + mx_l;                     // 171.60
-mx_cy = mx_y0 + mx_l / 2;
-mx_in_x0 = mx_x0 - fit;  mx_in_x1 = mx_x1 + fit;           // no east or west wall (east air 0.90 mm to the Amigo wall; L03/L04 run east of the board at x 98.4)
-mx_in_y0 = mx_y0 - fit;  mx_in_y1 = mx_y1 + mx_plug_over + fit;
-mx_in_l = mx_in_y1 - mx_in_y0;
-mx_pocket_depth = 7.3;
-mx_plugA_x = mx_x0 + 8.382;                                // X2, cell lead, west JST (Eagle origin)
-mx_plugB_x = mx_x0 + 17.018;                               // X1, jumper to Amigo BAT, east JST
-// 1x6 pad row, k = 1..6 is VIN, GND, SCL, SDA, INT, QStart (Eagle JP1), centred on the board
-function mx_pad_x(k) = mx_x0 + 12.7 + (k - 3.5) * 2.54;
-function mx_pad_y()  = mx_y0 + 2.54;
-// mounting holes (Eagle): south plated at (2.54, 2.54) and (22.86, 2.54), north at (2.54, 17.78) and (22.86, 17.78)
-mx_holes = [[2.54, 2.54], [22.86, 2.54], [2.54, 17.78], [22.86, 17.78]];
-mx_pin_d = 1.9;  mx_pin_h = 1.6;
+// v0.4k: Pico Panel as-printed mount (gauge_mount.scad). Adafruit 5580, measured 2026-10-24:
+// PCB 20.26 along the JST PH axis x 25.53, envelope 22.19 with a plug at each X end (0.97 overhang each), 7.18 high.
+// Mount origin is the pocket corner on the floor top face (z = back_floor); features sink 0.5 into the 1.0 floor, bed face flat.
+// Hooks on the +X and +Y edges, rails 1.5 wide at local x 0.5 and 18.66, four corner fences. Plug ends stay open.
+// Position: PCB bottom edge = Amigo PCB bottom edge. East cable lane to the Amigo wall is kept (about 6.2 past the earlier
+// single-side plug figure; 7.2 past the east plug with the 0.97 overhang). West plug faces the cell insert.
+mx_pcb_x = 20.26;  mx_pcb_y = 25.53;  mx_h = 7.18;  mx_env = 22.19;
+mx_plug_over = (mx_env - mx_pcb_x) / 2;                    // 0.97, each JST plug past its PCB end (panel max_plug_over)
+mx_clr = 0.2;  mx_bend = 6.0;
+mx_pocket = [mx_pcb_x + 2 * mx_clr, mx_pcb_y + 2 * mx_clr];   // 20.66 x 25.93
+mx_rest = 1.2;                                            // panel rails 1.2, no extra floor sink (JST top 9.38, backer 9.85)
+mx_fence_t = 1.0;  mx_fence_leg = 3.5;
+mx_in_x0 = ins_x0 + ins_w + 0.4;                           // 71.2, same bay position as before (bottom aligned with the Amigo)
+mx_in_y0 = amg_y0 - mx_clr;                                // PCB bottom edge = Amigo PCB bottom edge
+mx_in_x1 = mx_in_x0 + mx_pocket[0];  mx_in_y1 = mx_in_y0 + mx_pocket[1];
+mx_x0 = mx_in_x0 + mx_clr;  mx_x1 = mx_x0 + mx_pcb_x;  mx_y0 = mx_in_y0 + mx_clr;  mx_y1 = mx_y0 + mx_pcb_y;
+mx_pr_w = mx_x0 - mx_plug_over;  mx_pr_e = mx_x1 + mx_plug_over;   // west / east plug rears
+mx_pr = mx_pr_e;                                           // east plug rear (harness still leaves toward the Amigo)
+mx_lane_x1 = amg_x0 - fit - pocket_wall;                   // Amigo west wall outer, 99.8
+mx_plug_cy = mx_y0 + mx_pcb_y / 2;  mx_plug_w = 7.0;      // each plug centred on Y, +-3.5 (panel)
+mx_plugA_y = mx_plug_cy;  mx_plugB_y = mx_plug_cy;         // A = west (cell lead), B = east (to Amigo BAT)
+mx_pcb_z0 = back_floor + mx_rest;  mx_pcb_top = mx_pcb_z0 + 1.6;   // 2.2 / 3.8
+function mx_pad_x() = mx_x0 + 2.54;
+function mx_pad_y(k) = mx_y0 + mx_pcb_y / 2 + (k - 3.5) * 2.54;   // k = 1..6 VIN GND SCL SDA INT QStart, south to north (ASSUMED order)
+assert(mx_lane_x1 - mx_pr_e >= mx_bend, "gauge cable lane east of the east plug is under 6 mm");
 
 // ============================ 9. PICO 2 W (v0.4b: FLIPPED, parts toward the clear back) ============================
 // Bare board, 21 x 51 x 1.0 PCB, 3.0 of parts incl. the RF can on the component face. The component face looks at the back floor, the flat
@@ -294,6 +315,9 @@ pico_jog_mx = [36];                                         // -X wall slots hal
 // Shield X extent = sd_l (26.2), Y extent = sd_w (27.9). The card exits toward -X, its tip stays inside the case (no wall slot).
 // Position: PCB x 31.8..58.0, y 63.5..91.4. The battery insert wall (y=92) is the north stop, 8.5 mm of free floor sit between the Pico antenna end (y=55) and the shield.
 sd_w = 27.9;  sd_l = 26.2;  sd_h = 3.5;  sd_card_out = 2.5;
+sd_fit = 0.3;                                            // v0.4k: 0.3 per side
+sd_notch_w = 23.3;  sd_notch_from_bot = 21.45;           // measured: board is 23.3 wide above 21.45 from the bottom edge (notch ASSUMED at the north-west, card side)
+sd_lift = 0.2;                                           // v0.4k: PCB ledge 0.2 higher, so the socket clears the floor by 0.2
 sd_pocket_depth = 4.0;
 sd_x0 = 31.8;
 sd_y0 = 63.5;
@@ -305,10 +329,11 @@ sd_stub = 3.0;                                           // west stubs (S and N 
 // Top z stays 4.7 (1.2 + 1.9 socket + 1.6 PCB), same as unflipped. Card mid-height mirrors about the PCB: 0.8 below the PCB underside.
 sd_flip = true;
 sd_pcb = 1.6;  sd_sock_h = sd_h - sd_pcb;                // 1.9
-sd_seat = back_floor + sd_sock_h;                        // 3.1, PCB underside when flipped
+sd_seat = back_floor + sd_sock_h + sd_lift;              // 3.3, PCB underside when flipped (v0.4k +0.2)
 sd_slot_z = sd_flip ? sd_seat - 0.8 : back_floor + sd_pcb + 0.8;   // card mid-height (2.3 flipped, 3.6 unflipped)
 sd_sock_l = 14.5;  sd_sock_w = 12.4;                     // socket body on the shield underside, ASSUMED (centred on the edge, flush with it)
 sd_ledge = 1.6;                                          // PCB support ledge width
+sd_ledge_e = 2.0;                                        // v0.4k: ledge only under the pad (east) edge and the east halves of the S / N edges
 sd_finger = 2.0;                                         // free space kept around the card outline (finger slack)
 
 // ============================ 11. BUTTONS ============================
@@ -414,23 +439,27 @@ module wall_cuts() {
 }
 
 // ============================ BACK (clear PETG, prints outside face down) ============================
+// HAT pocket walls shared by the tray and the hat_full coupon: FPC cutout (east, from the floor) and the west cable dip.
+module hat_pocket_walls() {
+    difference() {
+        pocket_walls(hat_x0 - hat_fit, hat_y0 - hat_fit, hat_w + 2 * hat_fit, hat_l + 2 * hat_fit, hat_pocket_depth);
+        // v0.4k: FPC cutout from the floor up, hat_fpc_drop longer toward y- (the FPC sits lower than the assumed centre)
+        translate([hat_x1 + hat_fit - 0.5, ribbon_cy - ribbon_slot_w / 2 - hat_fpc_drop, back_floor]) cube([pocket_wall + 1.5, ribbon_slot_w + hat_fpc_drop, 20]);
+        // west wire gate over the connector pads: dip in the -X wall so the harness can cross the wall top
+        translate([hat_x0 - hat_fit - pocket_wall - 0.2, hat_conn_y(0) - 0.8, hat_gate_z]) cube([pocket_wall + 0.4, hat_conn_y(8) - hat_conn_y(0) + 1.6, 10]);
+    }
+}
 module back_pockets() {
     // hat: walls, locating pins, opening for the ribbon return strand
-    difference() {
-        pocket_walls(hat_x0 - fit, hat_y0 - fit, hat_w + 2 * fit, hat_l + 2 * fit, hat_pocket_depth);
-        translate([hat_x1 + fit - 0.5, ribbon_cy - ribbon_slot_w / 2, 0]) cube([pocket_wall + 1.5, ribbon_slot_w, 20]);
-        // v0.4: wire gate over the connector side (-X wall), cut down to z=6.7 so the harness wires (z 7.3) clear the wall top
-        translate([hat_x0 - fit - pocket_wall - 0.2, hat_conn_y(0) - 0.8, 6.7]) cube([pocket_wall + 0.4, hat_conn_y(8) - hat_conn_y(0) + 1.6, 10]);
-    }
+    hat_pocket_walls();
     for (hx = [hat_hole_side, hat_w - hat_hole_side], hy = [hat_hole_end, hat_l - hat_hole_end])
         translate([hat_x0 + hx, hat_y0 + hy, back_floor - 0.1]) cylinder(d = hat_pin_d, h = hat_pin_h + 0.1);
     // amigo
     difference() {
         pocket_walls(amg_x0 - fit, amg_y0 - fit, amg_w + 2 * fit, amg_l + 2 * fit + usb_gap + 0.2, amg_pocket_depth);
         // plug window for BAT and DEVICE leads
-        translate([amg_x0 + amg_bat_x - 4, amg_y0 - fit - pocket_wall - 0.5, 0]) cube([amg_dev_x - amg_bat_x + 8, pocket_wall + 1, 20]);
-        // v0.4j: V03 gate in the west wall, y 146.0 to 149.5, z 1.2 to 5.8, north of the BAT socket (y 147.8)
-        translate([amg_x0 - fit - pocket_wall - 0.5, 146.0, back_floor]) cube([pocket_wall + 1, 3.5, 4.6]);
+        // v0.4k: mirrored, DEVICE is west of BAT; the window also runs east to pass V03 (x 118.6)
+        translate([amg_x0 + min(amg_bat_x, amg_dev_x) - 4, amg_y0 - fit - pocket_wall - 0.5, 0]) cube([amg_w - 1.0 - (min(amg_bat_x, amg_dev_x) - 4), pocket_wall + 1, 20]);
     }
     // posts under the PCB mounting holes (board is mounted component side down) plus locating pins
     for (p = amg_holes()) translate([amg_x0 + p[0], amg_y0 + p[1], back_floor - 0.4]) {
@@ -439,21 +468,7 @@ module back_pockets() {
     }
     // PWR pin guide boss on the inner face of the floor (the hole itself is cut in back())
     translate([amg_x0 + amg_pwr_x, amg_y0 + amg_pwr_y, back_floor - 0.4]) cylinder(d = pwr_boss_d, h = pwr_boss_top - back_floor + 0.4);
-    // max17048 v0.4j: south wall only, with a pad-row gate. North (JST) is open toward the cell,
-    // east is open (L03/L04 southbound at x 98.4 pass the east end of the south wall), west is open.
-    difference() {
-        pocket_walls(mx_in_x0, mx_in_y0, mx_in_x1 - mx_in_x0, mx_in_l, mx_pocket_depth);
-        // north (plug) side fully open, including the north wall bar
-        translate([mx_in_x0 - pocket_wall - 1, mx_y1 - 0.2, 0]) cube([mx_in_x1 - mx_in_x0 + 2 * pocket_wall + 2, pocket_wall + mx_plug_over + fit + 2, 20]);
-        // east wall fully open, and the east end of the south wall (L at x 98.4, r 0.85, wall ends at 97.15)
-        translate([97.15, mx_in_y0 - pocket_wall - 1, 0]) cube([mx_in_x1 - 97.15 + pocket_wall + 1.5, mx_in_l + 2 * pocket_wall + 2, 20]);
-        // west wall fully open
-        translate([mx_in_x0 - pocket_wall - 1.2, mx_in_y0 - pocket_wall - 1, 0]) cube([pocket_wall + 1.5, mx_in_l + 2 * pocket_wall + 2, 20]);
-        // south pad-row gate, VIN to INT (pads 1 to 5)
-        translate([mx_pad_x(1) - 1.2, mx_in_y0 - pocket_wall - 0.5, back_floor]) cube([mx_pad_x(5) - mx_pad_x(1) + 2.4, pocket_wall + 1.0, 20]);
-    }
-    for (p = mx_holes) translate([mx_x0 + p[0], mx_y0 + p[1], back_floor - 0.2])
-        cylinder(d = mx_pin_d, h = 1.6 + mx_pin_h + 0.2);
+    // max17048 v0.4k: see gauge_bay() (added after the floor sink in back())
     // pico (bare board, FLIPPED: parts down, pad face up), micro USB toward the bottom, plug opening in the bottom wall (wall_cuts), comb slots for the wires
     difference() {
         pocket_walls(pico_in_x0, pico_in_y0, pico_in_w, pico_in_l, pico_pocket_depth);
@@ -470,25 +485,35 @@ module back_pockets() {
         }
     // BOOTSEL guide boss on the inner face (the pin hole itself is cut in back())
     translate([pico_x0 + pico_boot_u, pico_y0 + pico_boot_v, back_floor - 0.4]) cylinder(d = pico_boot_boss_d, h = pico_boot_boss_top - back_floor + 0.4);
+    // v0.4k: USB end stop, two blocks in the 1.8 USB nose beside the USB shell, up to the pad face, 0.2 off the PCB edge
+    for (xb = [pico_x0, pico_x0 + pico_w - 5.0]) box(xb, pico_in_y0 - 0.1, back_floor - 0.1, 5.0, pico_y0 - 0.2 - pico_in_y0 + 0.1, pico_pcb_top - back_floor + 0.1);
     // microSD shield (v0.4b, internal): wall on the south and east sides, two short stubs at the west corners, no north wall (the battery insert is the stop),
     // the card side (west) stays open. Wall top z=5.2, wires cross it at z 5.95 and more.
     clip_to_case() union() {
-        translate([sd_x0 - fit - pocket_wall, sd_y0 - fit - pocket_wall, back_floor - 0.4]) cube([sd_l + 2 * fit + 2 * pocket_wall, pocket_wall, sd_pocket_depth + 0.4]);
-        translate([sd_x0 + sd_l + fit, sd_y0 - fit - pocket_wall, back_floor - 0.4]) cube([pocket_wall, sd_w + 2 * fit + pocket_wall, sd_pocket_depth + 0.4]);
-        translate([sd_x0 - fit - pocket_wall, sd_y0 - fit, back_floor - 0.4]) cube([pocket_wall, sd_stub, sd_pocket_depth + 0.4]);
-        translate([sd_x0 - fit - pocket_wall, sd_y0 + sd_w + fit - sd_stub, back_floor - 0.4]) cube([pocket_wall, sd_stub, sd_pocket_depth + 0.4]);
+        translate([sd_x0 - sd_fit - pocket_wall, sd_y0 - sd_fit - pocket_wall, back_floor - 0.4]) cube([sd_l + 2 * sd_fit + 2 * pocket_wall, pocket_wall, sd_pocket_depth + 0.4]);
+        translate([sd_x0 + sd_l + sd_fit, sd_y0 - sd_fit - pocket_wall, back_floor - 0.4]) cube([pocket_wall, sd_w + 2 * sd_fit + pocket_wall, sd_pocket_depth + 0.4]);
+        translate([sd_x0 - sd_fit - pocket_wall, sd_y0 - sd_fit, back_floor - 0.4]) cube([pocket_wall, sd_stub, sd_pocket_depth + 0.4]);
+        // v0.4k: NW stub moved to the notch step (board is narrower above sd_notch_from_bot), it stops the narrow part, 0.3 clear
+        translate([sd_x0 + (sd_l - sd_notch_w) - sd_fit - pocket_wall, sd_y0 + sd_w + sd_fit - sd_stub, back_floor - 0.4]) cube([pocket_wall, sd_stub, sd_pocket_depth + 0.4]);
     }
-    // v0.4 flipped shield: ledge ring that carries the PCB at sd_seat, open at the socket (-X edge) so the parts hang into the pocket above the 1.2 skin
-    if (sd_flip) difference() {
-        box(sd_x0, sd_y0, back_floor - 0.1, sd_l, sd_w, sd_seat - back_floor + 0.1);
-        box(sd_x0 + sd_ledge, sd_y0 + sd_ledge, back_floor - 1, sd_l - 2 * sd_ledge, sd_w - 2 * sd_ledge, 10);
-        box(sd_x0 - 1, sd_card_y - sd_sock_w / 2 - 1.0, back_floor - 1, sd_sock_l + 1 + 1.0, sd_sock_w + 2.0, 10);
+    // v0.4k flipped shield: the socket side is fully open to the floor. Ledge only under the east (pad) edge and the east
+    // halves of the south and north edges, so an unmeasured socket body or the corner notch cannot stop the PCB seating.
+    if (sd_flip) {
+        box(sd_x0 + sd_l - sd_ledge_e, sd_y0, back_floor - 0.1, sd_ledge_e, sd_w, sd_seat - back_floor + 0.1);
+        for (yy = [sd_y0, sd_y0 + sd_w - sd_ledge]) box(sd_x0 + sd_l / 2 + 2.0, yy, back_floor - 0.1, sd_l / 2 - 2.0, sd_ledge, sd_seat - back_floor + 0.1);
     }
     // button pillars with a seat for the 6x6 tactile
     for (y = btn_y) difference() {
-        box(btn_x - pillar_w / 2, y - pillar_w / 2, back_floor - 0.4, pillar_w, pillar_w, z_pillar_top - back_floor + 0.4);
+        union() {
+            box(btn_x - pillar_w / 2, y - pillar_w / 2, back_floor - 0.4, pillar_w, pillar_w, z_pillar_top - back_floor + 0.4);
+            for (sx = [-1, 1]) tact_lip(sx, y);   // v0.4k: snap lips over the body edge on the +-X faces
+        }
         box(btn_x - (tact + 0.4) / 2, y - (tact + 0.4) / 2, z_pillar_top - pillar_seat, tact + 0.4, tact + 0.4, pillar_seat + 1);
         box(btn_x - 1.5, y - pillar_w, z_pillar_top - pillar_seat, 3, 2 * pillar_w, pillar_seat + 1);   // wire slot, 3.0 wide in v0.4 (two wires side by side)
+        // v0.4k: pin relief, legs on the -Y / +Y faces at x +-2.25, bent out to a 9 mm span: slots through the pillar along Y
+        for (sx = [-1, 1]) box(btn_x + sx * tact_pin_x - tact_pin_slot / 2, y - pillar_w, z_tact_bottom - tact_pin_relief, tact_pin_slot, 2 * pillar_w, tact_pin_relief + pillar_seat + 0.5);
+        // v0.4k: slits that free each lip arm from the pillar down to the seat floor
+        for (sx = [-1, 1], sv = [-1, 1]) box(sx > 0 ? btn_x + (tact + 0.4) / 2 - 0.01 : btn_x - pillar_w / 2 - 0.01, y + sv * (hk_w / 2 + 0.2) - 0.2, z_tact_bottom, pillar_w / 2 - (tact + 0.4) / 2 + 0.02, 0.4, 10);
     }
     // reed switch post under the upper-left bar (pocket open upward, lead channels at both ends)
     difference() {
@@ -500,7 +525,7 @@ module back_pockets() {
     // battery insert locators (open at the top right for the lead corridor)
     for (c = [[ins_x0, ins_y0, -1, -1], [ins_x0 + ins_w, ins_y0, 1, -1], [ins_x0, ins_y1, -1, 1]]) ins_locator(c);
 }
-function amg_holes() = [[amg_hole_in, amg_l - amg_hole_in], [amg_w - amg_hole_in, amg_l - amg_hole_in], [amg_hole_in, amg_hole_in]];
+function amg_holes() = [[amg_mx(amg_hole_in), amg_l - amg_hole_in], [amg_mx(amg_w - amg_hole_in), amg_l - amg_hole_in], [amg_mx(amg_hole_in), amg_hole_in]];   // v0.4k mirrored
 module ins_locator(c) {
     cx = c[0]; cy = c[1]; sx = c[2]; sy = c[3]; g = fit; t = 1.2; L = ins_loc_len;
     difference() {
@@ -518,7 +543,14 @@ module ins_locator(c) {
 }
 
 module lpost2d(p) { union() { translate(p) circle(d = boss_d); translate([case_x0 - 1, p[1] - boss_d / 2]) square([p[0] - case_x0 + 1, boss_d]); } }
-module back() {   // the TRAY: floor, all walls up to the joint at z_split, ledge, pockets, boss stubs below z_boss
+module back() {   // v0.4k: tray body minus hook windows, then the hooks and the panel gauge mount
+    union() {
+        difference() { back_body(); hook_windows(); }
+        all_hooks();
+        gauge_bay();
+    }
+}
+module back_body() {   // the TRAY: floor, all walls up to the joint at z_split, ledge, pockets, boss stubs below z_boss
     difference() {
         union() {
             linear_extrude(back_floor) outline2d();
@@ -743,13 +775,13 @@ module comp_amigo() {
     }
 }
 module comp_max() {
-    // unflipped, PCB on the floor, parts and JST on top; no STEMMA QT housings
+    // v0.4k: PCB on the panel rails (z 2.2), JST axis along X, one PH plug at each X end (0.97 overhang, centred on Y)
     difference() {
-        box(mx_x0, mx_y0, back_floor, mx_w, mx_l, 1.6);
-        for (p = mx_holes) translate([mx_x0 + p[0], mx_y0 + p[1], 0]) cylinder(d = 2.2, h = 20);
+        box(mx_x0, mx_y0, mx_pcb_z0, mx_pcb_x, mx_pcb_y, 1.6);
+        for (p = [[2.54, 2.54], [mx_pcb_x - 2.54, 2.54], [2.54, mx_pcb_y - 2.54], [mx_pcb_x - 2.54, mx_pcb_y - 2.54]]) translate([mx_x0 + p[0], mx_y0 + p[1], 0]) cylinder(d = 2.2, h = 20);
     }
-    box(mx_x0 + 6, mx_y0 + 5, back_floor + 1.6, mx_w - 12, mx_l - 14, 3.0);
-    for (px = [mx_plugA_x, mx_plugB_x]) box(px - mx_plug_w / 2, mx_y1 - 4.5, back_floor + 1.6, mx_plug_w, 4.5 + mx_plug_over, mx_h - 1.6);
+    box(mx_x0 + 5.0, mx_y0 + 6.0, mx_pcb_top, 6.3, mx_pcb_y - 12, 3.0);
+    for (sx = [0, 1]) box((sx ? mx_x1 - 3.0 : mx_pr_w), mx_plug_cy - mx_plug_w / 2, mx_pcb_z0, 3.0 + mx_plug_over, mx_plug_w, mx_h);
 }
 module comp_pico() {
     // v0.4b flipped: PCB at z 4.5..5.5 on the posts, parts hang toward the back floor, pad face (z 5.5) looks into the cavity
@@ -765,7 +797,7 @@ module comp_pico() {
 }
 module comp_sd() {
     if (sd_flip) {
-        box(sd_x0, sd_y0, sd_seat, sd_l, sd_w, sd_pcb);                                   // PCB, pad face up
+        difference() { box(sd_x0, sd_y0, sd_seat, sd_l, sd_w, sd_pcb); box(sd_x0 - 1, sd_y0 + sd_notch_from_bot, sd_seat - 1, sd_l - sd_notch_w + 1, sd_w, 5); }   // PCB, pad face up, notch NW (ASSUMED corner)
         box(sd_x0, sd_card_y - sd_sock_w / 2, back_floor, sd_sock_l, sd_sock_w, sd_sock_h);   // socket hanging toward the back
     } else box(sd_x0, sd_y0, back_floor, sd_l, sd_w, sd_h);
     box(sd_x0 - sd_card_out, sd_card_y - 5.5, sd_slot_z - 0.5, sd_card_out + 1, 11, 1.0);
@@ -816,7 +848,7 @@ function hat_conn_y(i) = hat_y0 + hat_conn_from_end - 5.0 + 1.25 * i;
 // microSD pads: ASSUMED pad row on the +X edge (the edge facing the Pico), south end, 2.54 pitch, order CLK, MISO, MOSI, CS, 3V3, GND from the south
 sd_pad_x = sd_x0 + sd_l - 0.8;
 function sd_pad_y(i) = sd_y0 + 3.0 + 2.54 * i;
-function lane(k) = [73.2 + 1.1 * (k % 5), 1.7 + 1.1 * floor(k / 5)];                                       // loom lane north of the Pico between the insert and the HAT pocket (x, z)
+function lane(k) = [72.8 + 1.1 * (k % 5), 1.7 + 1.1 * floor(k / 5)];   // v0.4k: 0.4 west (HAT pocket wall grew 0.3 toward the loom)                                       // loom lane north of the Pico between the insert and the HAT pocket (x, z)
 // lane assignment, in this order: H01..H09, G01..G05, V03 (found with tools/lane_opt.py, checked by tools/wirecheck.py)
 LK = [12, 16, 10, 11, 19, 7, 6, 5, 14, 4, 1, 9, 2, 0, 8];   // lane per wire H01..H09, G01..G05, V03 (tuned with tools/lane_opt.py)
 function dropz(s, z) = concat(len(s) > 1 ? [for (i = [0 : len(s) - 2]) s[i]] : [], [[lastp(s)[0], lastp(s)[1], z]]);
@@ -831,12 +863,14 @@ function wm(pin) = [pp(pin), [34.4, py(pin), pico_zp], [33.65, py(pin), pico_zp]
 // north wraps: pads at the antenna end (pins 19, 20) must not cross the 14 x 9 antenna keep-out (y 46..55), so they go round the north end of the pocket
 function wn_e(pin, xw, row, xd_) = [pp(pin), [xw, py(pin), pico_zp], [xw, py(pin), pico_zc], [xw, row, pico_zc], [xd_, row, pico_zc], [xd_, row, 2.70]];
 // microSD wires (v0.4b): out through the +X comb slot at z 5.95, up to the level zl, north up a lane (x 66..68), west along the pad row over the pocket wall (top 5.2), down onto the pad
-function sd_w(pin, xl, zl, i, z0 = 5.95) = [pp(pin, z0), [xl, py(pin), zl], [xl, sd_pad_y(i), zl], [sd_pad_x + 0.8, sd_pad_y(i), zl], [sd_pad_x, sd_pad_y(i), 5.15]];
-// v0.4j gauge: north courtyard, pads south, JST north. G wires ride a loom lane north to yp-6.0
-// (south of the south wall), fan east to the pad x, then north through the south wall gate onto the pad.
-function g_fan_z(k) = 1.7 + (k - 1) * 1.0;   // 1.7, 2.7, 3.7, 4.7, 5.7 so the eastbound fan is stacked, not coincident
-function g_w(start, lk, k) = let(L = lane(lk), s2 = dropz(start, L[1]), xp = mx_pad_x(k), yp = mx_pad_y(), zf = g_fan_z(k), zpad = zf < 3.3 ? 3.3 : zf, ygate = mx_y0 - 0.8)
-    concat(s2, [[L[0], lastp(s2)[1], L[1]], [L[0], yp - 6.0, L[1]], [L[0], yp - 6.0, zf], [L[0], yp - 4.6, zf], [xp, yp - 4.6, zf], [xp, ygate, zf], [xp, ygate, zpad], [xp, yp, 3.3]]);
+function sd_w(pin, xl, zl, i, z0 = 5.95) = [pp(pin, z0), [xl, py(pin), zl], [xl, sd_pad_y(i), zl], [sd_pad_x + 0.8, sd_pad_y(i), zl], [sd_pad_x, sd_pad_y(i), sd_seat + sd_pcb + 0.45]];
+// v0.4k gauge: pads on the west edge (x 73.94), wire k rides its loom lane north to y g_ry(k), rises to g_cz(k), steps to the
+// column x g_cx (between the pads and the parts), runs north at that height, then west onto its pad. Stacked in z, no crossings.
+g_cx = mx_x0 + 4.2;
+function g_ry(k) = mx_in_y0 - 1.8 - (k - 1) * 1.2;
+function g_cz(k) = 4.8 + (k - 1) * 1.0;   // 4.8 .. 8.8, over the PCB top 3.8 and the hook tops 4.8
+function g_w(start, lk, k) = let(L = lane(lk), s2 = dropz(start, L[1]))
+    concat(s2, [[L[0], lastp(s2)[1], L[1]], [L[0], g_ry(k), L[1]], [L[0], g_ry(k), g_cz(k)], [g_cx, g_ry(k), g_cz(k)], [g_cx, mx_pad_y(k), g_cz(k)], [mx_pad_x(), mx_pad_y(k), g_cz(k)], [mx_pad_x(), mx_pad_y(k), mx_pcb_top + 0.5]]);
 function hat_tail(i, lk) = [[lane(lk)[0], hat_conn_y(i), 7.36], [hat_conn_x, hat_conn_y(i), 7.36]];          // rise up the lane, over the HAT wall gate and the HAT top to the connector pad
 h_node = [62.4, 12.7, 2.2];                                                                                // 3V3 splice just outside the +X wall, south of every lane exit
 // buttons: legs on the -Y (signal) and +Y (GND) faces of each tact, wires lie in the 3.0 wide pillar slot at z 6.25
@@ -856,37 +890,30 @@ reed_common = [[8.6, reed_pt[1] - 16.0, 4.2], [8.6, 57.0, 1.75], [33.65, 57.0, 1
 // USB-present sense (v0.4 draft): Amigo 5V pad -> 100k / 100k divider -> GP6 (pin 9, firmware assigned). The divider sits at the Amigo end so no 5 V runs in the loom.
 // Divider body: two 100k 0603 in series, 3 mm heat shrink, 12 mm long, three pigtails (IN, OUT = centre tap, GND), lying loose on the floor of the Amigo pocket (glue or Kapton, no extra pocket).
 // Amigo 5V and GND pads (through hole, soldered from the component side) are ASSUMED at 2.54 pitch near the JST end, west edge.
-div_x = amg_x0 + 1.6;  div_y0 = 154.5;  div_l = 12;  div_d = 3.2;  div_z = 3.0;
-amg_5v = [amg_x0 + 3.8, amg_y0 + 7.2];  amg_gnd_s = [amg_x0 + 3.8, amg_y0 + 9.74];
+div_x = amg_x0 + amg_mx(1.6);  div_y0 = 154.5;  div_l = 12;  div_d = 3.2;  div_z = 3.0;   // v0.4k: div_x mirrored to the east side
+amg_5v = [amg_x0 + amg_mx(3.8), amg_y0 + 7.2];  amg_gnd_s = [amg_x0 + amg_mx(3.8), amg_y0 + 9.74];   // v0.4k mirrored
 module divider_body() { translate([div_x, div_y0, div_z]) rotate([-90, 0, 0]) cylinder(d = div_d, h = div_l, $fn = 16); }
-dev_x = amg_x0 + amg_dev_x;                                                                                // 136.0, DEVICE JST PH2 socket centre
+dev_x = amg_x0 + amg_dev_x;                                                                                // v0.4k mirrored: 105.8, DEVICE JST PH2 socket centre
 // battery power path: 24 AWG red / black pairs, JST PH2.0 2 pin plugs. Red over black (stacked in z) in the corridors, side by side (2.0 pitch) at the plugs.
-pl_len = 2.5;                                                                                              // mated PH plug housing sticks out this far past the socket mouth (ASSUMED, housing 6.0 wide x 4.5 deep, socket shroud takes the rest)
-gp_face = mx_y1 + mx_plug_over;  gp_rear = gp_face + pl_len;                                               // plugs face north; mouth y 172.10, plug rear y 174.60, 4.40 mm to the wall inner at 179
-pl_zr = 6.5;  pl_zb = 4.7;                                                                                 // L01/L02 stack (gap 1.8 for OD 1.7)
-pl_br = 3.5;  pl_bb = 2.2;                                                                                 // L03/L04 stack, lower so they can pass north of L01/L02
-pl_ya = 177.4;  pl_yb = 178.1;                                                                             // cell-pair corridor, north of the insert (176.4) and of the plug rear (174.60)
-pl_ym = gp_face + pl_len / 2;                                                                               // mid y of the mated gauge plugs (173.35)
-lb_east = 98.4;                                                                                            // L03/L04 southbound, east of the NE mounting pin and west of the Amigo wall (99.8)
-bat_x = amg_x0 + amg_bat_x;  bat_rear_y = amg_y0 - 1.0 - pl_len;                                           // Amigo BAT socket mouth y 141.8, plug rear y 139.3
-function pl_a(zc, dx) = [[lead_x, ins_y1 - 0.45, zc], [lead_x, pl_ya, zc], [mx_plugA_x - 3 - h_pl_d / 2, pl_ya, zc], [mx_plugA_x - 3 - h_pl_d / 2, pl_ym, zc]];
-function pl_b(zc, dx, zh_mid, zh_high, xrise, yrise_high) = [
-    [mx_plugB_x + 3 + h_pl_d / 2, pl_ym, zc],
-    [mx_plugB_x + 3 + h_pl_d / 2, pl_ya, zc],
-    [xrise, pl_ya, zc],
-    [xrise, pl_ya, zh_mid],
-    [lb_east, pl_ya, zh_mid],
-    [lb_east, bat_rear_y - h_pl_d / 2, zh_mid],
-    [bat_x + dx, bat_rear_y - h_pl_d / 2, zh_mid],
-    [bat_x + dx, bat_rear_y - h_pl_d / 2, zc]
-];
+pl_len = 2.5;                                                                                              // mated PH plug past the Amigo BAT socket mouth (ASSUMED)
+bat_x = amg_x0 + amg_bat_x;  bat_rear_y = amg_y0 - 1.0 - pl_len;                                           // v0.4k mirrored BAT x 114.8, plug rear y 139.3
+// v0.4k: plug cables leave the gauge plug rears (x mx_pr) at z pl_z, into the 6 mm lane east of the gauge
+pl_z = 6.2;  pl_row_z = 7.4;                     // lane height, and the row height south of the Amigo (over P02 / P03)
+lx_in = mx_pr + 2.1;  lx_out = mx_pr + 4.1;      // lane columns 95.7 / 97.7
+pl_ya = 177.7;                                    // cell corridor north of the insert (176.4) and south of the wall (179)
+row_r = bat_rear_y - 1.1;  row_b = bat_rear_y - 3.3;   // L03 / L04 rows 138.2 / 136.0
+function pl_cell(red) = let(z = red ? 7.6 : 5.6, xl = red ? lx_in : lx_out, yp = mx_plugA_y + (red ? 1 : -1))
+    [[lead_x, ins_y1 - 0.45, z], [lead_x, pl_ya, z], [xl, pl_ya, z], [xl, pl_ya - 5.7, z], [xl, pl_ya - 7.7, pl_z], [xl, yp, pl_z], [mx_pr, yp, pl_z]];
+function pl_amg(red) = let(xl = red ? lx_out : lx_in, yp = mx_plugB_y + (red ? 1 : -1), yr = red ? row_r : row_b, xb = red ? bat_x - 1 : bat_x + 1)
+    [[mx_pr, yp, pl_z], [xl, yp, pl_z], [xl, yr + 2.0, pl_z], [xl, yr, pl_row_z], [xb, yr, pl_row_z], [xb, bat_rear_y - h_pl_d / 2, 4.2]];
 module comp_plugs() {
-    for (px = [mx_plugA_x, mx_plugB_x]) box(px - 3, gp_face, back_floor + 1.6, 6, pl_len, mx_h - 1.6);   // PH plugs on the gauge, north of the socket mouth
-    box(bat_x - 3, bat_rear_y, back_floor, 6, pl_len, amg_pcb_z0 - back_floor);                         // PH plug on the Amigo BAT socket
+    box(bat_x - 3, bat_rear_y, back_floor, 6, pl_len, amg_pcb_z0 - back_floor);                         // PH plug on the Amigo BAT socket (gauge plugs are in comp_max)
 }
 
 hc = [ for (i = [0 : 14]) lane(LK[i]) ];   // unused helper kept for echo
-V3_row = 146.5;   // v0.4j: V03 leaves through the west gate (y 146 to 149), west of L03/L04 at x 98.4
+V3_row = 132.5;   // v0.4k: V03 runs west along y 132.5 (south of the Amigo, north of the HAT pocket)
+V3_x = 118.6;     // v0.4k: V03 southbound inside the Amigo pocket, between the BAT socket and the SE post
+P_row2 = 138.0;  P_row3 = 136.3;   // P02 / P03 rows west to the mirrored DEVICE socket
 p2x = 139.6;  p3x = 138.8;      // v0.4c: P02 / P03 climb the east strip (wall inner 140.4, pillars 137.5); different z (1.9 / 3.5) so 0.8 apart is fine
 y9 = py(9) - h_jog;
 
@@ -894,8 +921,8 @@ function idx_of(id) = [for (i = [0 : len(harness) - 1]) if (harness[i][0] == id)
 harness = [
  // id, group, from, to, signal, awg, colour, od, waypoints, slack (cut = routed + slack)
  ["P01", "power", "Pico pin 36 3V3(OUT)", "3V3 node (splice, outside +X wall)", "3V3 trunk", "26", "red", h_pwr_d, [pp(36, 7.2), [60.4, py(36), 7.2], h_node], h_slack],
- ["P02", "power", "Pico pin 39 VSYS", "Amigo DEVICE plug, pin + (ASSUMED)", "VSYS", "26", "red", h_pwr_d, concat(xd(39, pico_zpw), [[60.4, 5.4, 1.9], [p2x, 5.4, 1.9], [p2x, 138.0, 1.9], [dev_x + 1, 138.0, 2.4], [dev_x + 1, 141.0, 2.9]]), h_slack],
- ["P03", "power", "Pico pin 38 GND", "Amigo DEVICE plug, pin - (ASSUMED)", "GND", "26", "black", h_pwr_d, concat([pp(38, pico_zpw), [59.5, py(38), pico_zpw], [59.5, py(38), 3.5], [62.0, py(38), 3.5], [62.0, 7.0, 3.5]], [ [p3x, 7.0, 3.5], [p3x, 136.3, 3.5], [dev_x - 1, 136.3, 2.6], [dev_x - 1, 141.0, 2.9]]), h_slack],
+ ["P02", "power", "Pico pin 39 VSYS", "Amigo DEVICE plug, pin + (ASSUMED)", "VSYS", "26", "red", h_pwr_d, concat(xd(39, pico_zpw), [[60.4, 5.4, 1.9], [p2x, 5.4, 1.9], [p2x, P_row2, 1.9], [dev_x + 1, P_row2, 2.4], [dev_x + 1, amg_y0 - 1.8, 2.9]]), h_slack],
+ ["P03", "power", "Pico pin 38 GND", "Amigo DEVICE plug, pin - (ASSUMED)", "GND", "26", "black", h_pwr_d, concat([pp(38, pico_zpw), [59.5, py(38), pico_zpw], [59.5, py(38), 3.5], [62.0, py(38), 3.5], [62.0, 7.0, 3.5]], [ [p3x, 7.0, 3.5], [p3x, P_row3, 3.5], [dev_x - 1, P_row3, 2.6], [dev_x - 1, amg_y0 - 1.8, 2.9]]), h_slack],
  // e-paper HAT: stock Waveshare 8 wire cable (20 cm), plug stays on the HAT, wires cut to length and soldered to the bare Pico pads (VCC GND DIN CLK CS DC RST BUSY)
  ["H01", "epaper", "Pico pin 36 3V3(OUT) (pad shared with P01)", "HAT VCC (cable grey)", "VCC 3V3", "stock", "grey", h_cab_d, via_lane(xd(36), LK[0], hat_conn_y(0), hat_tail(0, LK[0])), h_cab_loop],
  ["H02", "epaper", "Pico pin 28 GND", "HAT GND (cable brown)", "GND", "stock", "brown", h_cab_d, via_lane(xd(28), LK[1], hat_conn_y(1), hat_tail(1, LK[1])), h_cab_loop],
@@ -918,9 +945,9 @@ harness = [
  ["S03", "sd", "Pico pin 25 GP19", "SD MOSI", "SPI0 MOSI", "30", "blue", h_sig_d, sd_w(25, 67.0, 6.95, 2), h_slack],
  ["S04", "sd", "Pico pin 22 GP17", "SD CS", "SPI0 CS", "30", "orange", h_sig_d, sd_w(22, 67.0, 5.95, 3), h_slack],
  ["S05", "sd", "3V3 node", "SD 3V3", "3V3", "28", "red", h_sig_d,
-    [[h_node[0], h_node[1], 2.2], [h_node[0], h_node[1], 7.95], [63.4, h_node[1], 7.95], [63.4, sd_pad_y(4), 7.95], [sd_pad_x + 0.8, sd_pad_y(4), 7.95], [sd_pad_x, sd_pad_y(4), 5.15]], h_slack],
+    [[h_node[0], h_node[1], 2.2], [h_node[0], h_node[1], 7.95], [63.4, h_node[1], 7.95], [63.4, sd_pad_y(4), 7.95], [sd_pad_x + 0.8, sd_pad_y(4), 7.95], [sd_pad_x, sd_pad_y(4), sd_seat + sd_pcb + 0.45]], h_slack],
  ["S06", "sd", "Pico pin 23 GND (pad shared with B05)", "SD GND", "GND", "30", "black", h_sig_d,
-    [pp(23, 6.85), [60.4, py(23), 6.85], [61.4, py(23), 5.95], [68.0, py(23), 5.95], [68.0, sd_pad_y(5), 5.95], [sd_pad_x + 0.8, sd_pad_y(5), 5.95], [sd_pad_x, sd_pad_y(5), 5.15]], h_slack],
+    [pp(23, 6.85), [60.4, py(23), 6.85], [61.4, py(23), 5.95], [68.0, py(23), 5.95], [68.0, sd_pad_y(5), 5.95], [sd_pad_x + 0.8, sd_pad_y(5), 5.95], [sd_pad_x, sd_pad_y(5), sd_seat + sd_pcb + 0.45]], h_slack],
  // buttons
  ["B01", "buttons", "Pico pin 19 GP14", "Button 1 prev, signal leg", "prev", "30", "blue", h_sig_d,
     concat(wn_e(19, 33.1, 59.4, 61.7), [[64.4, 59.4, btn_zt], [64.4, btn_yt[0], btn_zt]], btn_trunk(btn_yt[0], 64.4, btn_zt), btn_end(0, btn_yt[0])), h_slack],
@@ -937,148 +964,128 @@ harness = [
  ["B07", "buttons", "Button 2 GND leg", "Button 3 GND leg", "GND jumper", "30", "black", h_sig_d, btn_jump(1), h_slack],
  ["B08", "buttons", "Button 3 GND leg", "Button 4 GND leg", "GND jumper", "30", "black", h_sig_d, btn_jump(2), h_slack],
  // USB-present sense: Amigo 5V -> divider -> GP6
- ["V01", "usb", "Amigo 5V pad (USB VBUS, ASSUMED position)", "Divider IN (R1 100k)", "5V to divider", "30", "pink", h_sig_d, [[amg_5v[0], amg_5v[1], 6.35], [amg_5v[0] + 1.2, amg_5v[1] + 0.8, 5.0], [amg_5v[0] + 1.2, div_y0, div_z], [div_x, div_y0, div_z]], h_slack],
- ["V02", "usb", "Divider GND (R2 100k)", "Amigo GND pad (ASSUMED position)", "GND", "30", "black", h_sig_d, [[div_x, div_y0 + div_l, div_z], [amg_gnd_s[0] - 0.6, div_y0 + div_l, div_z], [amg_gnd_s[0] - 0.6, amg_gnd_s[1] + 1.0, 4.5], [amg_gnd_s[0], amg_gnd_s[1], 6.35]], h_slack],
+ ["V01", "usb", "Amigo 5V pad (USB VBUS, ASSUMED position)", "Divider IN (R1 100k)", "5V to divider", "30", "pink", h_sig_d, [[amg_5v[0], amg_5v[1], 6.35], [amg_5v[0] - 1.2, amg_5v[1] + 0.8, 5.0], [amg_5v[0] - 1.2, div_y0, div_z], [div_x, div_y0, div_z]], h_slack],
+ ["V02", "usb", "Divider GND (R2 100k)", "Amigo GND pad (ASSUMED position)", "GND", "30", "black", h_sig_d, [[div_x, div_y0 + div_l, div_z], [amg_gnd_s[0] + 0.6, div_y0 + div_l, div_z], [amg_gnd_s[0] + 0.6, amg_gnd_s[1] + 1.0, 4.5], [amg_gnd_s[0], amg_gnd_s[1], 6.35]], h_slack],
  // v0.4b: V03 no longer runs round the east edge. It leaves the Amigo pocket through a gate in its west wall, joins the gauge lane group and rides the loom lanes to pin 9
  ["V03", "usb", "Divider OUT (centre tap, 2.5 V)", "Pico pin 9 GP6 (USB present)", "USB sense", "30", "grey", h_sig_d,
-    concat([[div_x, div_y0 + div_l / 2, 2.7], [108.5, div_y0 + div_l / 2, 2.7], [108.5, 148.5, 4.2], [102.0, 148.5, 4.2], [102.0, 148.5, 2.0], [96.5, 148.5, 2.0], [96.5, 148.5, 4.2], [96.5, V3_row, 4.2], [lane(LK[14])[0], V3_row, 4.2], [lane(LK[14])[0], V3_row, lane(LK[14])[1]], [lane(LK[14])[0], y9, lane(LK[14])[1]], [59.5, y9, lane(LK[14])[1]], [59.5, y9, pico_zc]], [[38.0, y9, pico_zc], pp(9)]), h_slack],
+    concat([[div_x, div_y0 + div_l / 2, 2.0], [V3_x, div_y0 + div_l / 2, 2.0], [V3_x, amg_y0 - 2.0, 2.0], [V3_x, amg_y0 - 4.5, 5.5], [V3_x, V3_row, 5.5], [lane(LK[14])[0], V3_row, 5.5], [lane(LK[14])[0], V3_row, lane(LK[14])[1]], [lane(LK[14])[0], y9, lane(LK[14])[1]], [59.5, y9, lane(LK[14])[1]], [59.5, y9, pico_zc]], [[38.0, y9, pico_zc], pp(9)]), h_slack],
  // reed switch
  ["R01", "reed", "Pico pin 10 GP7", "Reed lead (south end)", "reed to GND", "30", "green", h_sig_d,
     concat([reed_s, [reed_pt[0], reed_pt[1] - 14.0, reed_zl]], reed_common, rev(wm(10))), h_slack],
  ["R02", "reed", "Pico pin 13 GND", "Reed lead (north end)", "GND", "30", "black", h_sig_d,
     concat([reed_n, [reed_pt[0], reed_pt[1] + 14.5, reed_zl], [reed_lane, reed_pt[1] + 15.5, 3.0], [reed_lane, reed_pt[1] - reed_post_l / 2 - 1.0, 3.0], [reed_lane, reed_pt[1] - reed_post_l / 2 - 2.5, 1.75], [6.8, 55.8, 1.75], [32.5, 55.8, 1.75], [32.5, py(13), 1.75], [34.0, py(13), 5.95], pp(13)]), h_slack],
  // battery power path (24 AWG, JST PH2.0 2 pin plugs, red + / black -)
- ["L01", "battery", "Cell lead + (red, PH2.0 plug at the gauge)", "Gauge BAT-in plug A, pin +", "cell + to gauge", "24", "red", h_pl_d, pl_a(pl_zr, 1.0), h_slack],
- ["L02", "battery", "Cell lead - (black, PH2.0 plug at the gauge)", "Gauge BAT-in plug A, pin -", "cell - to gauge", "24", "black", h_pl_d, pl_a(pl_zb, -1.0), h_slack],
- ["L03", "battery", "Gauge BAT-out plug B, pin +", "Amigo BAT socket, pin +", "gauge + to Amigo", "24", "red", h_pl_d, pl_b(3.8, 1.0, 6.4, 6.4, 96.0, 150.0), h_slack],
- ["L04", "battery", "Gauge BAT-out plug B, pin -", "Amigo BAT socket, pin -", "gauge - to Amigo", "24", "black", h_pl_d, pl_b(2.0, -1.0, 4.6, 4.6, 98.4, 149.8), h_slack]
+ // v0.4k: L01 / L02 are the cell lead as supplied, 90 mm measured from the PCM, NOT cut: cut field = lead_len, the spare is coiled in the lane
+ ["L01", "battery", "Cell lead + (red, PH2.0 plug at the gauge)", "Gauge plug A, pin +", "cell + to gauge", "24", "red", h_pl_d, pl_cell(true), lead_len - plen(pl_cell(true))],
+ ["L02", "battery", "Cell lead - (black, PH2.0 plug at the gauge)", "Gauge plug A, pin -", "cell - to gauge", "24", "black", h_pl_d, pl_cell(false), lead_len - plen(pl_cell(false))],
+ ["L03", "battery", "Gauge plug B, pin +", "Amigo BAT socket, pin +", "gauge + to Amigo", "24", "red", h_pl_d, pl_amg(true), h_slack],
+ ["L04", "battery", "Gauge plug B, pin -", "Amigo BAT socket, pin -", "gauge - to Amigo", "24", "black", h_pl_d, pl_amg(false), h_slack]
 ];
 
 module wire_solid(pts, d) { for (i = [0 : len(pts) - 2]) hull() { translate(pts[i]) sphere(d = d, $fn = 8); translate(pts[i + 1]) sphere(d = d, $fn = 8); } }
 module comp_harness(grp = "") { for (w = harness) if (grp == "" || w[1] == grp) wire_solid(w[8], w[7]); if (grp == "" || grp == "usb") divider_body(); }
 
-// ============================ 13b. WIRE BRIDGES (v0.4j) ============================
-// Closed arches over each harness lane. 1.2 mm wall and roof, 3 mm along the wire.
-// Opening width follows the wire count on that lane, plus 0.5 mm clearance. The tray
-// prints outside face down, so each roof is a short PETG bridge and needs no support.
-// Roof top stays under the backer underside (9.65). At the button cross (z 6.15) the
-// loom opening is 4.0 mm tall so the roof underside (5.2) stays under the button
-// wire bottoms (5.70). No bridge in the 1.15 mm reed west lane. Button end runs still
-// fan at the 3.0 mm pillar slots. P02/P03 use a roof bar between the pillar and the
-// east wall (the strip is only 2.9 mm, too narrow for two legs).
-br_wall = 1.2;  br_len = 3.0;  br_clear = 0.5;
-// each row: name, along ("y" = wire runs along Y, opening width in X), cx, cy, open_w, open_h
+// ============================ 13b. WIRE BRIDGES (v0.4k: open hooks) ============================
+// Each bridge is an open hook: one leg (1.2), a roof (1.0) and an optional retaining lip (1.0 tall, 1.0 wide) hanging
+// from the free end of the roof. The side opposite the leg stays open, so wires and plugged JST cables drop in from
+// the side and the top, nothing is threaded. 9 to 10 mm along the wire. Opening 6.5 x 5 or more where the lane allows.
+// Exceptions (lane too narrow, bare wires only, no plug ever passes): sd_v 5.7 wide, l_cell 2.1 wide corridor, the
+// lane shelves and the P02 / P03 east-strip roof bars (2.9 mm strip). The tray prints outside face down; each roof is a
+// short bridge from the leg, cantilever 6 to 9 mm with the lip (PETG, no support; check the bridge coupon).
+br_leg = 1.2;  br_roof = 1.0;  br_lip_w = 1.0;
+// name, along, cx, cy, open_w, open_h (floor to roof underside), leg side (w/e for along y, s/n for along x), lip_h, len
 br_spec = [
-    // HAT + G in the loom, 9 HAT + 5 G, 6.0 x 4.7 (centres 73.2 to 77.6 plus radii and 0.5, east leg stays west of the HAT at 79.8). Skip the button cross at y 38..50.
-    ["loom_s",  "y", 75.4,  52.0, 6.0, 4.7],
-    ["loom_m",  "y", 75.4,  78.0, 6.0, 4.7],
-    // G + V03 north of the HAT peel-off, 6 wires, 5.6 x 3.5 (lanes x 73.2 to 77.6 plus 0.6)
-    ["g_mid",   "y", 75.4, 130.0, 5.6, 3.5],
-    ["g_n",     "y", 75.4, 144.0, 5.6, 3.5],
-    // V03 run along y 147.5 from the Amigo gate to the loom, 1 wire
-    ["v03_e",   "x",  90.0, 146.5, 1.4, 3.6],
-    // SD northbound lanes (5 of 6; S05 is high and stays free), between Pico and the SD pocket
-    ["sd_v",    "y",  67.0,  61.9, 3.0, 6.5],
-    // button trunk, 5 wires at y 38.4 to 47.8, east of the loom after the z 6.15 cross
-    ["btn_w",   "x",  90.0,  43.1, 11.0, 2.4],
-    ["btn_m",   "x", 118.0,  43.1, 11.0, 2.4],
-    // P02/P03: south run, east-wall roof slots, and the north turn to DEVICE
-    ["p_south", "x", 100.0,   6.2, 3.2, 4.0],
-    ["p_se",    "y", 139.2,  30.0, 2.2, 4.0],
-    ["p_ne",    "y", 139.2,  90.0, 2.2, 4.0],
-    ["p_turn",  "x", 128.0, 137.15, 3.6, 4.0],
-    // L01/L02 short cell pair, east of the insert (x 70.8). North hook only: a south
-    // leg would hit the L03/L04 jog at y 174.
-    ["l_cell",  "x",  74.0, 177.4, 2.2, 6.5],
-    // L03/L04 southbound at x 98.4, west hook in the courtyard east of plug B, north of the board (171.60) and south of the y 177.4 corridor
-    ["l_south", "y",  98.4, 174.5, 2.2, 6.6],
-    // reed common run south of the post (not in the 1.15 mm west lane), 2 wires
-    ["reed_s",  "x",  20.0,  56.4, 3.2, 1.4]
+    ["loom_s",  "y", 74.45,  55.5, 6.9, 5.5, "w", 1.0, 10],   // 15 wires, H + G + V03; west leg shared with sd_v
+    ["sd_v",    "y", 66.95,  55.5, 5.7, 6.3, "e", 1.0, 10],   // 5 SD wires at x 66..68 z 5.95/6.95; S05 (x 63.4, high) stays outside
+    ["loom_m",  "y", 74.45,  75.0, 6.9, 5.5, "w", 1.0, 10],   // 15 wires, below the HAT peel-off
+    ["g_mid",   "y", 74.55, 108.0, 6.7, 5.0, "e", 1.0, 10],   // 6 wires, east leg on the HAT pocket wall, lip at the insert side
+    ["g_n",     "y", 74.55, 126.0, 6.7, 5.0, "e", 1.0, 10],   // 6 wires (V03 joins north of it)
+    ["btn_w",   "x", 90.0,   43.1, 11.0, 5.0, "s", 1.0, 10],  // button trunk, 5 wires
+    ["btn_m",   "x", 118.0,  43.1, 11.0, 5.0, "s", 1.0, 10],
+    ["p_south", "x", 100.0,   6.2, 6.5, 5.0, "n", 1.0, 10],   // P02 / P03 south run
+    ["p_turn",  "x", 125.5, 137.15, 6.5, 5.0, "s", 1.0, 9],   // P02 / P03 rows to the DEVICE socket (stops 0.3 west of the spine boss)
+    ["sr",      "x", 99.0,  135.3, 8.6, 7.2, "s", 0.0, 9],   // V03 + L03 / L04 rows south of the Amigo (plugged cable path)
+    ["l_lane_s","y", 97.0,  146.0, 5.6, 6.2, "e", 0.0, 10],   // gauge lane shelf off the Amigo west wall, L03 / L04
+    ["l_lane_n","y", 97.0,  170.0, 5.6, 7.3, "e", 0.0, 10],   // gauge lane shelf, L01 / L02 (cell lead, plug A)
+    ["l_cell",  "x", 78.0,  177.95, 2.1, 7.3, "n", 0.0, 10],  // cell corridor shelf off the north wall
+    ["reed_s",  "x", 20.0,   56.4, 6.5, 5.0, "s", 1.0, 10],   // reed pair
+    ["p_se",    "y", 139.2,  30.0, 2.2, 4.0, "bar", 0, 10],   // east strip roof bar (pillar to wall)
+    ["p_ne",    "y", 139.2,  90.0, 2.2, 4.0, "bar", 0, 10]
 ];
-
-module br_arch(along, cx, cy, ow, oh) {
-    // axis-aligned closed arch, legs and roof 1.2, length 3.0 along the wire
-    roof_top = back_floor + oh + br_wall;
-    assert(roof_top <= z_backer_bot - 0.1, "bridge roof hits the backer");
-    if (along == "y") {
-        // wire along Y, opening width along X
-        difference() {
-            translate([cx - ow / 2 - br_wall, cy - br_len / 2, back_floor])
-                cube([ow + 2 * br_wall, br_len, oh + br_wall]);
-            translate([cx - ow / 2, cy - br_len / 2 - 0.05, back_floor - 0.05])
-                cube([ow, br_len + 0.1, oh + 0.05]);
-        }
-    } else {
-        difference() {
-            translate([cx - br_len / 2, cy - ow / 2 - br_wall, back_floor])
-                cube([br_len, ow + 2 * br_wall, oh + br_wall]);
-            translate([cx - br_len / 2 - 0.05, cy - ow / 2, back_floor - 0.05])
-                cube([br_len + 0.1, ow, oh + 0.05]);
-        }
-    }
-}
-
-
-
-
-module br_west_hook(along, cx, cy, ow, oh, bl = br_len) {
-    // one west leg plus a roof; the east side stays open (used by l_south next to the Amigo wall)
-    roof_top = back_floor + oh + br_wall;
-    assert(roof_top <= z_backer_bot - 0.1, "bridge roof hits the backer");
-    assert(along == "y", "west hook is for wires running along Y");
-    y0 = cy - bl / 2;
-    x_open0 = cx - ow / 2;
-    translate([x_open0 - br_wall, y0, back_floor]) cube([br_wall, bl, oh + br_wall]);
-    translate([x_open0 - br_wall, y0, back_floor + oh]) cube([ow + br_wall, bl, br_wall]);
-}
-
-module br_south_hook(along, cx, cy, ow, oh) {
-    // one south leg plus a roof; the north side stays open (used by l_south, next to the G fan)
-    roof_top = back_floor + oh + br_wall;
-    assert(roof_top <= z_backer_bot - 0.1, "bridge roof hits the backer");
-    assert(along == "x", "south hook is for wires running along X");
-    x0 = cx - br_len / 2;
-    y_open0 = cy - ow / 2;
-    y_open1 = cy + ow / 2;
-    translate([x0, y_open0 - br_wall, back_floor]) cube([br_len, br_wall, oh + br_wall]);
-    translate([x0, y_open0 - br_wall, back_floor + oh]) cube([br_len, ow + br_wall, br_wall]);
-}
-
-module br_north_hook(along, cx, cy, ow, oh) {
-    // one north leg plus a roof; the south side stays open (used by l_cell)
-    roof_top = back_floor + oh + br_wall;
-    assert(roof_top <= z_backer_bot - 0.1, "bridge roof hits the backer");
-    assert(along == "x", "north hook is for wires running along X");
-    x0 = cx - br_len / 2;
-    y_open0 = cy - ow / 2;
-    y_open1 = cy + ow / 2;
-    translate([x0, y_open1, back_floor]) cube([br_len, br_wall, oh + br_wall]);
-    translate([x0, y_open0, back_floor + oh]) cube([br_len, ow + br_wall, br_wall]);
-}
-
-module br_east_slot(along, cx, cy, ow, oh) {
-    // P02/P03: roof bar only, the east wall and the pillar already form the sides.
-    // For along=="y" the slot is in the 2.9 mm strip (pillar 137.5 to wall 140.4).
-    roof_z = back_floor + oh;
-    if (along == "y") {
-        // overlap the pillar east face (137.5) and the wall inner (140.4) so the bar fuses into the tray
-        translate([137.35, cy - br_len / 2, roof_z]) cube([140.55 - 137.35, br_len, br_wall]);
-    } else {
-        // along X (south or north turn): two short legs plus a roof, 2.4 opening
-        br_arch(along, cx, cy, ow, oh);
-    }
-}
-
+// solid boxes of one bridge: list of [x0, y0, z0, x1, y1, z1]
+function br_boxes(b) = let(al = b[1], cx = b[2], cy = b[3], ow = b[4], oh = b[5], sd = b[6], lip = b[7], L = b[8],
+        zr = back_floor + oh, zt = zr + br_roof)
+    sd == "bar" ? [[137.35, cy - L / 2, zr, 140.55, cy + L / 2, zr + 1.2]] :
+    al == "y" ? (let(xa = cx - ow / 2, xb = cx + ow / 2, y0 = cy - L / 2, y1 = cy + L / 2)
+        concat(sd == "w" ? [[xa - br_leg, y0, back_floor - 0.2, xa, y1, zt], [xa - br_leg, y0, zr, xb, y1, zt]]
+                         : [[xb, y0, back_floor - 0.2, xb + br_leg, y1, zt], [xa, y0, zr, xb + br_leg, y1, zt]],
+               lip > 0 ? [sd == "w" ? [xb - br_lip_w, y0, zr - lip, xb, y1, zr + 0.01] : [xa, y0, zr - lip, xa + br_lip_w, y1, zr + 0.01]] : []))
+    : (let(ya = cy - ow / 2, yb = cy + ow / 2, x0 = cx - L / 2, x1 = cx + L / 2)
+        concat(sd == "s" ? [[x0, ya - br_leg, back_floor - 0.2, x1, ya, zt], [x0, ya - br_leg, zr, x1, yb, zt]]
+                         : [[x0, yb, back_floor - 0.2, x1, yb + br_leg, zt], [x0, ya, zr, x1, yb + br_leg, zt]],
+               lip > 0 ? [sd == "s" ? [x0, yb - br_lip_w, zr - lip, x1, yb, zr + 0.01] : [x0, ya, zr - lip, x1, ya + br_lip_w, zr + 0.01]] : []));
 module wire_bridges() {
     for (b = br_spec) {
-        if (b[0] == "p_se" || b[0] == "p_ne") br_east_slot(b[1], b[2], b[3], b[4], b[5]);
-        else if (b[0] == "l_cell") br_north_hook(b[1], b[2], b[3], b[4], b[5]);
-        else if (b[0] == "l_south") br_west_hook(b[1], b[2], b[3], b[4], b[5]);
-        else br_arch(b[1], b[2], b[3], b[4], b[5]);
+        assert(back_floor + b[5] + br_roof <= z_backer_bot - 0.1 || b[6] == "bar", str("bridge roof hits the backer: ", b[0]));
+        for (q = br_boxes(b)) translate([q[0], q[1], q[2]]) cube([q[3] - q[0], q[4] - q[1], q[5] - q[2]]);
     }
 }
-
 module comp_bridges() { wire_bridges(); }
+
+
+// ============================ 13c. SNAP HOOKS (v0.4k, Pico Panel profile) ============================
+// Panel hook (handheld_back.scad gauge_bay): arm 0.8 thick, 4.0 wide, inner face 0.2 off the PCB edge, lip underside
+// 0.1 over the PCB top, lip 0.2 thick reaching 0.2 over the PCB, 45 deg lead-in up to the arm top. Press the board straight down.
+// Frame: u outward from the pocket (arm u 0..0.8), v along the edge, z absolute.
+hk_t = 0.8;  hk_w = 4.0;  hk_clr = 0.2;  hk_hook = 0.2;  hk_gap = 0.1;  hk_tip = 0.2;
+hk_reach = hk_clr + hk_hook;                   // 0.4, lip tip from the arm inner face
+hk_win = 0.4;                                  // free gap around the arm in the windows (along the edge and behind it)
+function hk_top(zt, gap = hk_gap, tip = hk_tip) = zt + gap + tip + hk_reach + 0.3;
+function hk_strain(zt, root, gap = hk_gap) = 1.5 * hk_t * (hk_hook + 0.05) / pow(zt + gap - root, 2);
+module hk_frame(x, y, dir) { translate([x, y, 0]) rotate([0, 0, dir]) children(); }
+// one hook: (x, y) is the arm inner face on the edge, dir = outward normal angle (0 +X, 90 +Y, 180 -X, 270 -Y)
+module snap_hook(x, y, dir, zt, root, w = hk_w, zmax = 99, gap = hk_gap, tip = hk_tip) {
+    hk_frame(x, y, dir) intersection() {
+        union() {
+            translate([0, -w / 2, root]) cube([hk_t, w, hk_top(zt, gap, tip) - root]);
+            translate([0, w / 2, 0]) rotate([90, 0, 0]) linear_extrude(w)
+                polygon([[0.3, zt + gap], [-hk_reach, zt + gap], [-hk_reach, zt + gap + tip], [0.3, hk_top(zt, gap, tip)]]);
+        }
+        translate([-5, -w, root - 0.01]) cube([10, 2 * w, zmax - root + 0.01]);
+    }
+}
+// window: frees the arm from the pocket wall (u -0.4 .. u_end, v +-(w/2 + 0.4)) from z0 up
+module hook_window(x, y, dir, z0, u_end, w = hk_w) { hk_frame(x, y, dir) translate([-hk_win, -w / 2 - hk_win, z0]) cube([u_end + hk_win, w + 2 * hk_win, 30]); }
+// hook table: [x, y, dir, zt, root, w, zmax, gap, tip, u_end, name]
+hat_hk_y = [hat_y0 + 12, hat_y0 + hat_l - 12];
+hat_hk_root = 0.6;   // HAT rests on the floor: arm roots sunk 0.6 (0.6 skin) so the arm is 2.3 long
+hk_list = [
+    // Amigo, component side down: PCB top 8.1, full panel profile, top 9.1 under the backer 9.65
+    [amg_x0 - fit, amg_y0 + 15.2, 180, amg_pcb_z0 + amg_pcb, back_floor, hk_w, z_backer_bot - 0.1, hk_gap, hk_tip, pocket_wall + 0.05, "amigo_w"],
+    [amg_x0 + amg_w + fit, amg_y0 + 23.2, 0, amg_pcb_z0 + amg_pcb, back_floor, hk_w, z_backer_bot - 0.1, hk_gap, hk_tip, pocket_wall + 0.05, "amigo_e"],
+    // gauge hooks live in gauge_mount() (panel +X and +Y), not in this table
+    // Pico, flipped: pad face 5.5. West hooks at unwired pins 3 and 8, east hooks 2.0 wide between the comb slots (pins 37, 31/32)
+    [pico_in_x0, pico_y0 + 1.37 + 2.54 * 2, 180, pico_pcb_top, back_floor, hk_w, 99, hk_gap, hk_tip, pocket_wall + 0.05, "pico_w1"],
+    [pico_in_x0, pico_y0 + 1.37 + 2.54 * 7, 180, pico_pcb_top, back_floor, 3.0, 99, hk_gap, hk_tip, pocket_wall + 0.05, "pico_w2"],
+    [pico_in_x0 + pico_in_w, pico_y0 + 49.63 - 2.54 * 16, 0, pico_pcb_top, back_floor, 2.0, 99, hk_gap, hk_tip, pocket_wall + 0.05, "pico_e1"],
+    [pico_in_x0 + pico_in_w, pico_y0 + 49.63 - 2.54 * 10.5, 0, pico_pcb_top, back_floor, 2.0, 99, hk_gap, hk_tip, pocket_wall + 0.05, "pico_e2"],
+    // microSD, flipped: PCB top 4.9; arm face 0.2 off the PCB (0.1 inside the 0.3 pocket face)
+    [sd_x0 + sd_l + hk_clr, sd_y0 + 24.5, 0, sd_seat + sd_pcb, back_floor, hk_w, 99, hk_gap, hk_tip, pocket_wall + sd_fit - hk_clr + 0.05, "sd_e"],
+    [sd_x0 + 18.0, sd_y0 - hk_clr, 270, sd_seat + sd_pcb, back_floor, hk_w, 99, hk_gap, hk_tip, pocket_wall + sd_fit - hk_clr + 0.05, "sd_s"],
+    // HAT on the floor: PCB top 2.81; arm face 0.2 off the PCB (0.3 inside the 0.5 pocket face); roots sunk 0.6
+    [hat_x1 + hk_clr, hat_hk_y[0], 0, back_floor + 1.61, hat_hk_root, hk_w, 99, hk_gap, hk_tip, pocket_wall + hat_fit - hk_clr + 0.05, "hat_e"],
+    [hat_x0 - hk_clr, hat_hk_y[1], 180, back_floor + 1.61, hat_hk_root, hk_w, 99, hk_gap, hk_tip, pocket_wall + hat_fit - hk_clr + 0.05, "hat_w"]
+];
+module all_hooks() { for (h = hk_list) snap_hook(h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8]); }
+module hook_windows() { for (h = hk_list) hook_window(h[0], h[1], h[2], h[4], h[9], h[5]); }
+// tact lips: same profile over the 6x6 body top edge on the +-X faces, arm root at the seat floor (slits cut in the pillar)
+tact_pin_x = 2.25;  tact_pin_slot = 1.4;  tact_pin_relief = 0.8;   // legs at x +-2.25 on the -Y / +Y faces, bent out up to a 9 mm span
+z_tact_top = z_tact_bottom + tact_body_h;
+module tact_lip(sx, y) { snap_hook(btn_x + sx * (tact + 0.4) / 2, y, sx > 0 ? 0 : 180, z_tact_top, z_tact_bottom); }
+
+// ============================ 13d. GAUGE BAY (v0.4k, Pico Panel gauge_mount as printed) ============================
+// Origin of gauge_mount() is the pocket corner on the plate top face; features sink 0.5 into the floor (bed face stays flat).
+module gauge_bay() { translate([mx_in_x0, mx_in_y0, back_floor]) gauge_mount(); }
 
 // ============================ ASSEMBLIES ============================
 module caps_assembled() { for (i = [0 : len(btn_y) - 1]) translate([btn_x, btn_y[i], cap_z0]) cap(i); }
@@ -1099,15 +1106,15 @@ module assembly(show_front = true, show_back = true, front_alpha = 0.3, section 
 
 // ============================ v0.4e: FOLIO COVER (flat plate, no hinge modelled) ============================
 // Cover sits on the lid front face (z 14.0). Magnets are enclosed in the plate: pockets printed open upward with the inner face on the bed (see print_cover),
-// printed outer face down (v0.4g): pause at h 2.8, magnets dropped in, the 1.4 mm skin toward the case is printed over them, 1.0 mm roof on the outside (bed side).
+// printed outer face down (v0.4g): pause at h 2.4, magnets dropped in, the 0.6 mm skin toward the case is printed over them, 0.6 mm roof on the outside (bed side).
 // v0.4f: the cover is printed in clear TPU (case parts stay PETG). Own pocket sizes, 0.1 per side more than the PETG pockets (TPU flexes and swells less predictably):
 //   pocket 19.6 x 5.1 x 1.8 (magnet 19 x 4.5 x 1.65: 0.3 per side, 0.15 air gap on the inner side, depth is 9 layers of 0.2 so the pause lands on a layer boundary),
-//   skin 1.4 (7 layers, the first one bridges), roof 1.0 (5 layers). v0.4g: magnets are 0.15 further from the case than in v0.4f.
+//   skin 0.6 (3 layers, the first one bridges), roof 0.6 (3 layers). v0.4g: magnets are 0.15 further from the case than in v0.4f.
 cov_pocket_l = mag_pocket_l + 0.2;  cov_pocket_w = mag_pocket_w + 0.2;  cov_pocket_t = 1.8;   // 19.6 x 5.1 x 1.8
-cov_t = 4.2;  cov_skin = 1.4;  cov_roof = cov_t - cov_skin - cov_pocket_t;     // 1.0
-// v0.4g: the cover prints OUTER face down (textured bed), so from the bed: roof 1.0 (outer side, 5 layers), pocket z 1.0..2.8, then the 1.4 skin whose first layer (2.8..3.0) bridges the 5.1.
+cov_t = 3.0;  cov_skin = 0.6;  cov_roof = cov_t - cov_skin - cov_pocket_t;     // 0.6
+// v0.4g: the cover prints OUTER face down (textured bed), so from the bed: roof 0.6 (outer side, 3 layers), pocket z 0.6..2.4, then the 0.6 skin whose first layer (2.4..2.6) bridges the 5.1.
 // The magnet rests on the outer-side floor of the pocket, so the 0.15 air gap sits on the inner (skin) side, toward the case.
-cov_pause = cov_roof + cov_pocket_t;                                            // 2.8, pause after the layer that ends at this height (print height from the outer face)
+cov_pause = cov_roof + cov_pocket_t;                                            // 2.4, pause after the layer that ends at this height (print height from the outer face)
 cov_mag_dz = cov_pocket_t - mag_t;                                              // 0.15: the magnet sits this much further from the case than the pocket floor on the skin side
 cov_z0 = t_main;                                                                 // 14.0, rests on the lid
 cov_trig_clear = mag_l / 2 + 2;   // v0.4h: 11.5, magnet half-length plus 2 mm, so the magnet edge nearest the glass centre stays at least 2 mm past the centre toward the driven end (the whole 19 mm footprint stays off the middle)
@@ -1137,7 +1144,7 @@ module cover_view(open = false, alpha = 0.3) {
 // ============================ PRINT ORIENTATION ============================
 module print_back() { back(); }
 module print_front() { translate([0, case_h, t_main]) rotate([180, 0, 0]) front(); }
-module print_cover() { translate([0, case_h, cov_z0 + cov_t]) rotate([180, 0, 0]) cover_plate(); }   // v0.4g: OUTER face on the (textured) bed, the pocket opens upward toward the skin, pause at h 2.8
+module print_cover() { translate([0, case_h, cov_z0 + cov_t]) rotate([180, 0, 0]) cover_plate(); }   // v0.4g: OUTER face on the (textured) bed, the pocket opens upward toward the skin, pause at h 2.4
 // v0.4g render only: the cover in its print pose (outer face on the bed) with the magnets resting on the bed side floor of the pockets and a red plane at the pause height
 module cover_print_view() {
     color([0.55, 0.15, 0.75]) translate([0, case_h, cov_z0 + cov_t]) rotate([180, 0, 0]) comp_cmags();
@@ -1243,11 +1250,54 @@ cpn_p = [118, 8, case_x1, 56];                   // v0.4e: lid strip with the ri
 module coupon_pad() { intersection() { front(); coupon_box(cpn_p); } }
 module coupon_cover_corner() { intersection() { cover_plate(); coupon_box(cpn_c, 30); } }     // v0.4e: cover corner with one mate pocket (L1)
 module print_coupon_pad() { translate([-cpn_p[0], cpn_p[3], t_main]) rotate([180, 0, 0]) coupon_pad(); }
-module print_coupon_cover_corner() { translate([-cpn_c[0], cpn_c[3], cov_z0 + cov_t]) rotate([180, 0, 0]) coupon_cover_corner(); }   // v0.4g: outer face on the bed, pause at h 2.8
+module print_coupon_cover_corner() { translate([-cpn_c[0], cpn_c[3], cov_z0 + cov_t]) rotate([180, 0, 0]) coupon_cover_corner(); }   // v0.4g: outer face on the bed, pause at h 2.4
 module print_coupon_corner() { translate([-cpn_c[0], cpn_c[3], t_main]) rotate([180, 0, 0]) coupon_corner(); }
 module print_coupon_back_corner() { translate([-cpn_c[0], -cpn_c[1], 0]) coupon_back_corner(); }   // outside face down, no flip
 module print_coupon_bezel_corner() { translate([-cpn_c[0], cpn_c[3], z_plate_in + bez_t]) rotate([180, 0, 0]) coupon_bezel_corner(); }
 module print_coupon_button_front() { translate([-cpn_b[0], cpn_b[3], t_main]) rotate([180, 0, 0]) coupon_button_front(); }
+
+
+// ============================ v0.4k FIT COUPONS (one per pocket, print as-is, no support, no labels) ============================
+// Tray-cut coupons (amigo, sd, switch, bridge_hook) are the real pocket from the tray, walls capped at z cp_zcap.
+// The gauge coupon is a 1.0 mm plate with only gauge_mount() on it. The HAT coupon is a 1.0 mm floor with only the
+// full HAT pocket walls, hooks, pins and the longer FPC cutout (no other tray features).
+cp_zcap = 9.6;
+cp_list = [   // name, x0, y0, x1, y1, zcap  (bbox used by the tray-cut coupons; gauge and hat_full have their own modules)
+    ["amigo",  amg_x0 - fit - pocket_wall - 1.0, amg_y0 - fit - pocket_wall - 0.6, amg_x0 + amg_w + fit + pocket_wall + 1.0, case_h, cp_zcap],
+    ["gauge",  0, 0, mx_pocket[0] + 6, mx_pocket[1] + 6, back_floor + 3.8],
+    ["hat_full", hat_x0 - hat_fit - pocket_wall - 1.0, hat_y0 - hat_fit - pocket_wall - 1.0, hat_x1 + hat_fit + pocket_wall + 1.0, hat_y0 + hat_l + hat_fit + pocket_wall + 1.0, back_floor + hat_pocket_depth],
+    ["sd",     sd_x0 - sd_fit - pocket_wall - 1.0, sd_y0 - sd_fit - pocket_wall - 1.0, sd_x0 + sd_l + sd_fit + pocket_wall + 1.0, 91.9, cp_zcap],
+    ["switch", btn_x - 5.0, btn_y[0] - 5.5, btn_x + 4.5, btn_y[0] + 5.5, 12],
+    ["bridge_hook", 84.5, 35.9, 95.5, 50.3, cp_zcap]
+];
+function cp_row(n) = [for (c = cp_list) if (c[0] == n) c][0];
+module gauge_fit_coupon() {   // 1.0 mm plate, 3 mm margin, mount on the top face, no label, bed face flat
+    m = 3.0;
+    translate([m, m, 0]) {
+        translate([-m, -m, 0]) cube([mx_pocket[0] + 2 * m, mx_pocket[1] + 2 * m, back_floor]);
+        translate([0, 0, back_floor]) gauge_mount();
+    }
+}
+module hat_fit_coupon() {   // full HAT pocket on a thin floor, only pocket walls, hooks, pins and the FPC cutout
+    c = cp_row("hat_full");
+    translate([-c[1], -c[2], 0]) difference() {
+        union() {
+            translate([c[1], c[2], 0]) cube([c[3] - c[1], c[4] - c[2], back_floor]);
+            hat_pocket_walls();
+            for (hx = [hat_hole_side, hat_w - hat_hole_side], hy = [hat_hole_end, hat_l - hat_hole_end])
+                translate([hat_x0 + hx, hat_y0 + hy, back_floor - 0.1]) cylinder(d = hat_pin_d, h = hat_pin_h + 0.1);
+            for (h = hk_list) if (h[10] == "hat_e" || h[10] == "hat_w")
+                snap_hook(h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8]);
+        }
+        for (h = hk_list) if (h[10] == "hat_e" || h[10] == "hat_w")
+            hook_window(h[0], h[1], h[2], h[4], h[9], h[5]);
+    }
+}
+module fit_coupon(n) {
+    if (n == "gauge") gauge_fit_coupon();
+    else if (n == "hat_full") hat_fit_coupon();
+    else { c = cp_row(n); translate([-c[1], -c[2], 0]) intersection() { back(); translate([c[1], c[2], -1]) cube([c[3] - c[1], c[4] - c[2], c[5] + 1]); } }
+}
 
 // ============================ STACK-UP TABLE ============================
 function r2(v) = round(v * 100) / 100;
@@ -1262,7 +1312,7 @@ module stack_tables() {
     echo(str("ZONE glass      : back floor ", back_floor, " + cavity ", r2(cavity_h), " + glass pocket ", glass_pocket_d, " + front plate ", front_plate, " = ", r2(back_floor + cavity_h + glass_pocket_d + front_plate), " (limit 14 in v0.4c)"));
     echo(str("front plate  : ", front_plate, " = clear skin ", r2(bez_skin), " (outside) + bezel recess ", bez_t, " (inside); through window ", r2(win_w + 2 * win_cut_extra), " x ", r2(win_h + 2 * win_cut_extra), " at (", r2(win_x0 - win_cut_extra), ",", r2(win_y0 - win_cut_extra), "), chamfer ", win_chamfer, ", skin overlaps the bezel by >= ", r2(trim_t - win_cut_extra), " around the window"));
     echo(str("glass stack  : plate/bezel underside z=", z_plate_in, ", glass z=", r2(glass_z0), "..", z_plate_in, ", foam ", foam_t, " (z ", r2(z_backer_top), "..", r2(glass_z0), "), backer ", backer_t, " (z ", r2(z_backer_bot), "..", r2(z_backer_top), ")"));
-    echo(str("behind backer: insert top ", r2(back_floor + ins_h), ", gauge ", r2(back_floor + mx_h), ", amigo ", r2(back_floor + amg_h), ", pocket tops ", r2(back_floor + amg_pocket_depth), "/", r2(back_floor + mx_pocket_depth), ", amigo pin tops ", r2(amg_pcb_z0 + amg_pin_h), "; min clearance to backer ", r2(z_backer_bot - max(back_floor + ins_h, back_floor + mx_h, back_floor + amg_pocket_depth, back_floor + mx_pocket_depth, amg_pcb_z0 + amg_pin_h))));
+    echo(str("behind backer: insert top ", r2(back_floor + ins_h), ", gauge ", r2(mx_pcb_z0 + mx_h), ", amigo ", r2(back_floor + amg_h), ", pocket tops ", r2(back_floor + amg_pocket_depth), "/", r2(back_floor + mx_rest + 1.6 + 0.6), ", amigo pin tops ", r2(amg_pcb_z0 + amg_pin_h), "; min clearance to backer ", r2(z_backer_bot - max(back_floor + ins_h, mx_pcb_z0 + mx_h, back_floor + amg_pocket_depth, amg_pcb_z0 + amg_pin_h))));
     echo(str("bezel        : UNIFORM TRIM ", trim_t, " mm black on all four sides of the window (body x ", r2(trim_x0), "..", r2(trim_x1), ", y ", r2(trim_y0), "..", r2(trim_y1), ", corner r ", trim_r, "), spine side rim x ", r2(glass_pocket_x1), "..", r2(bez_x1), " (over the glass ring), ", bez_t, " thick + ring down to z=", r2(z_backer_bot), " (total ", r2(z_plate_in + bez_t - z_backer_bot), "), window ", r2(win_w), " x ", r2(win_h), " at (", r2(win_x0), ",", r2(win_y0), "), ring ", rim_w, " wide, 2 magnet lugs ", r2(mag_pad_w), " x ", r2(mag_pad_l), ", ring and lugs clipped ", r2(bez_inset), " from the case edge"));
     echo(str("trim check   : window to case edge L/R/B/T = ", r2(win_x0 - case_x0), "/", r2(case_x1 - win_x0 - win_w), "/", r2(win_y0), "/", r2(case_h - win_y0 - win_h), "; black body edge inset L/B/T = ", r2(trim_x0 - case_x0), "/", r2(trim_y0), "/", r2(case_h - trim_y1), ", recess edge inset (min) ", r2(min(trim_y0, case_h - trim_y1) - fit), " (tongue root needs >= 1.8), body to glass edge on the right: gap ", r2(glass_pocket_x1 - trim_x1)));
     for (p = left_mags()) echo(str("trim check   : left magnet (", p[0], ",", p[1], ") x ", r2(p[0] - mag_pocket_l * 0 - mag_w / 2), "..", r2(p[0] + mag_w / 2), " vs black body edge x ", r2(trim_x0), " (the lug carries it, black ear from x ", r2(max(p[0] - mag_pad_w / 2, case_x0 + bez_inset)), ")"));
@@ -1275,8 +1325,14 @@ module stack_tables() {
     echo(str("hat      : stack top z=", r2(back_floor + hat_stack), " in pocket to z=", r2(back_floor + hat_pocket_depth), ", gap to glass back ", r2(z_glass_back - back_floor - hat_stack)));
     echo(str("amigo    : component side down, PCB z=", r2(amg_pcb_z0), "..", r2(amg_pcb_z0 + amg_pcb), " (top ", r2(back_floor + amg_h), "), pocket to z=", r2(back_floor + amg_pocket_depth), ", gap to front plate underside ", r2(z_plate_in - back_floor - amg_h), "; posts d", amg_post_d, " to z=", r2(amg_pcb_z0), ", USB-C centre z=", r2(usb_z)));
     echo(str("pwr pin  : through-hole d", pwr_hole_d, " at (", r2(amg_x0 + amg_pwr_x), ",", r2(amg_y0 + amg_pwr_y), ") in the back floor, guide boss d", pwr_boss_d, " to z=", pwr_boss_top, ", button underside z=", r2(amg_pcb_z0 - pwr_btn_h), ", pin gap ", r2(amg_pcb_z0 - pwr_btn_h - pwr_boss_top)));
-    echo(str("max17048 : board x ", r2(mx_x0), "..", r2(mx_x1), ", y ", r2(mx_y0), "..", r2(mx_y1), " (north courtyard), pads south, JST north facing the cell, plug rear y=", r2(gp_rear), ", top z=", r2(back_floor + mx_h), ", gap to backer ", r2(z_backer_bot - back_floor - mx_h), ", west to insert ", r2(mx_x0 - 70.8), ", east to Amigo board ", r2(amg_x0 - mx_x1), ", east to Amigo wall outer ", r2(99.8 - mx_x1), "; STEMMA QT desoldered"));
-    for (b = br_spec) echo(str("BRIDGE|", b[0], "|", b[1], "|", r2(b[2]), "|", r2(b[3]), "|", r2(b[4]), "x", r2(b[5])));
+    echo(str("max17048 : v0.4k panel mount, PCB x ", r2(mx_x0), "..", r2(mx_x1), ", y ", r2(mx_y0), "..", r2(mx_y1), " (bottom = Amigo PCB bottom ", r2(amg_y0), "), plugs at both X ends, rear x ", r2(mx_pr_w), " / ", r2(mx_pr_e), ", east lane to the Amigo wall ", r2(mx_lane_x1 - mx_pr_e), " (need ", mx_bend, "), west plug to insert ", r2(mx_pr_w - (ins_x0 + ins_w)), ", west fence to insert ", r2((ins_x0 + ins_w) - (mx_in_x0 - mx_fence_t)), ", top z=", r2(mx_pcb_z0 + mx_h), ", gap to backer ", r2(z_backer_bot - mx_pcb_z0 - mx_h), ", floor z ", back_floor, " (mount sinks 0.5, bed skin 0.5)"));
+    echo(str("hat      : pocket ", r2(hat_w + 2 * hat_fit), " x ", r2(hat_l + 2 * hat_fit), " (", hat_fit, " per side on ", hat_w, " x ", hat_l, "), stack ", hat_stack, " top z=", r2(back_floor + hat_stack), "; with the stock plug in (", hat_stock_plug_stack, ") the top would be z=", r2(back_floor + hat_stock_plug_stack), ", over the backer underside ", r2(z_backer_bot), " by ", r2(back_floor + hat_stock_plug_stack - z_backer_bot), "; FPC cutout y ", r2(ribbon_cy - ribbon_slot_w / 2 - hat_fpc_drop), "..", r2(ribbon_cy + ribbon_slot_w / 2)));
+    echo(str("amigo    : amigo_len=", amigo_len, " (measured 2026-11-15), board x ", r2(amg_x0), "..", r2(amg_x0 + amg_w), " y ", r2(amg_y0), "..", r2(amg_y1), ", MIRRORED: holes ", [for (p = amg_holes()) [r2(amg_x0 + p[0]), r2(amg_y0 + p[1])]], ", PWR (", r2(amg_x0 + amg_pwr_x), ",", r2(amg_y0 + amg_pwr_y), "), BAT x ", r2(bat_x), ", DEVICE x ", r2(dev_x), ", USB-C x ", r2(amg_x0 + amg_usb_x)));
+    echo(str("sd       : pocket ", r2(sd_l + 2 * sd_fit), " x ", r2(sd_w + 2 * sd_fit), " (", sd_fit, " per side), PCB underside z ", r2(sd_seat), ", socket clears the floor by ", sd_lift, ", ledge on the pad edge only, notch NW ", r2(sd_l - sd_notch_w), " x ", r2(sd_w - sd_notch_from_bot)));
+    for (b = br_spec) echo(str("BRIDGE|", b[0], "|", b[1], "|", r2(b[2]), "|", r2(b[3]), "|", r2(b[4]), "x", r2(b[5]), "|", b[6], "|", b[8]));
+    for (b = br_spec) for (q = br_boxes(b)) echo(str("BRBOX|", b[0], "|", q));
+    for (h = hk_list) echo(str("HOOK|", h[10], "|w ", h[5], "|lip z ", r2(h[3] + h[7]), "|top ", r2(min(h[6], hk_top(h[3], h[7], h[8]))), "|root z ", r2(h[4]), "|strain ", round(hk_strain(h[3], h[4], h[7]) * 1000) / 10, " %"));
+    echo(str("HOOK|tact x8|w ", hk_w, "|lip z ", r2(z_tact_top + hk_gap), "|top ", r2(hk_top(z_tact_top)), "|root z ", r2(z_tact_bottom), "|strain ", round(hk_strain(z_tact_top, z_tact_bottom) * 1000) / 10, " % (cap underside at full travel ", r2(cap_z0 - cap_pretravel), ")"));
     echo(str("pico     : BARE board FLIPPED (parts to the back): parts z=", r2(pico_pcb_z0 - pico_parts_h), "..", r2(pico_pcb_z0), " (", r2(pico_pcb_z0 - pico_parts_h - back_floor), " off the floor), PCB z=", r2(pico_pcb_z0), "..", r2(pico_pcb_top), ", pocket ", pico_in_w, " x ", pico_in_l, " (", pico_in_w, " x ", r2(pico_in_l - pico_usb_over), " board + ", pico_usb_over, " USB nose), depth ", pico_pocket_depth, " above the floor (walls to z=", r2(back_floor + pico_pocket_depth), "), gap from the wall tops to the backer underside ", r2(z_backer_bot - back_floor - pico_pocket_depth), " (limit: pocket tops <= ", r2(z_backer_bot - 0.15), ", max depth ", r2(z_backer_bot - 0.15 - back_floor), "), wire top ", r2(pico_zc + h_sig_d / 2), " (crossing wires), gap to backer underside ", r2(z_backer_bot - pico_zc - h_sig_d / 2), ", HAT cable crossing top ", r2(pico_zc + h_cab_d / 2), ", P01 (26 AWG) top ", r2(7.2 + h_pwr_d / 2), " gap ", r2(z_backer_bot - 7.2 - h_pwr_d / 2), ", skin behind the pocket ", back_floor));
     echo(str("pico access: NO micro-B opening (v0.4b), flash with the front off. SWD pads at (", r2(pico_xy(pico_swd_u[0], pico_swd_v)[0]), "..", r2(pico_xy(pico_swd_u[2], pico_swd_v)[0]), ",", r2(pico_xy(pico_swd_u[1], pico_swd_v)[1]), ") and TP column at (", r2(pico_xy(pico_tp6_u, pico_tp6_v[1])[0]), ",", r2(pico_xy(pico_tp6_u, pico_tp6_v[1])[1]), ") are on the pad face, open from the cavity with the front half off; BOOTSEL pin hole d", pico_boot_pin_d, " at (", r2(pico_x0 + pico_boot_u), ",", r2(pico_y0 + pico_boot_v), "), boss top z=", r2(pico_boot_boss_top), ", pin gap to the button underside ", r2(pico_pcb_z0 - 1.5 - pico_boot_boss_top)));
     for (w = harness) echo(str("WPT|", w[0], "|", w[7], "|", w[8]));
@@ -1303,7 +1359,7 @@ module stack_tables() {
     echo(str("SPINE    : cap flange x ", r2(btn_x - cap_w / 2 - cap_flange_extra), "..", r2(btn_x + cap_w / 2 + cap_flange_extra), ", tray ledge inner x ", r2(case_x1 - joint_wall), " (", r2(case_x1 - joint_wall - (btn_x + cap_w / 2 + cap_flange_extra)), " clear), ribbon bend outer x ", r2(glass_pocket_x1 + bend_rc + ribbon_t), ", pillar wall x ", r2(btn_x + pillar_w / 2), ", wall inner x ", r2(case_x1 - wall_t)));
     echo(str("CLR|insert|", r2(back_floor + ins_h), "|", r2(z_backer_bot - back_floor - ins_h)));
     echo(str("CLR|cell|", r2(back_floor + ins_floor + cell_t), "|", r2(z_backer_bot - back_floor - ins_floor - cell_t)));
-    echo(str("CLR|gauge|", r2(back_floor + mx_h), "|", r2(z_backer_bot - back_floor - mx_h)));
+    echo(str("CLR|gauge|", r2(mx_pcb_z0 + mx_h), "|", r2(z_backer_bot - mx_pcb_z0 - mx_h)));
     echo(str("CLR|amigo pocket top|", r2(back_floor + amg_pocket_depth), "|", r2(z_backer_bot - back_floor - amg_pocket_depth)));
     echo(str("CLR|amigo pin tops|", r2(amg_pcb_z0 + amg_pin_h), "|", r2(z_backer_bot - amg_pcb_z0 - amg_pin_h)));
     echo(str("CLR|hat stack|", r2(back_floor + hat_stack), "|", r2(z_backer_bot - back_floor - hat_stack)));
@@ -1323,6 +1379,9 @@ else if (part == "pico_sd_area") { color([1, 0.5, 0, 1]) comp_harness(); color([
 else if (part == "section_sd_y") difference() { union() { color([0.75, 0.9, 1.0, 0.8]) back(); color([0.2, 0.3, 0.9]) comp_sd(); } translate([-1, -1, -1]) cube([200, sd_cy + 1, 40]); }
 else if (part == "amigo_area") { color([1, 0.5, 0, 1]) comp_harness(); color([0.75, 0.9, 1.0, 0.35]) back(); %comp_amigo(); }
 else if (part == "comp_harness") comp_harness();
+else if (part == "tray_top") { color([0.42, 0.55, 0.68]) back(); color([0.95, 0.95, 0.2]) translate([0, 0, 0.02]) wire_bridges(); color([1, 0.1, 0.8]) translate([0, 0, 0.02]) { all_hooks(); for (y = btn_y) for (sx = [-1, 1]) tact_lip(sx, y); gauge_bay(); } color([0.95, 0.95, 0.95, 0.5]) battery_insert(); color([0, 0.6, 0.2, 0.55]) comp_hat(); color([0.9, 0.8, 0.1, 0.35]) comp_cell(); color([0.9, 0.1, 0.2, 0.55]) comp_amigo(); color([0, 0.6, 0.7, 0.6]) comp_max(); color([0.1, 0.5, 0.1, 0.55]) comp_pico(); color([0.2, 0.3, 0.9, 0.6]) comp_sd(); color([0.7, 0.7, 0.7]) for (y = btn_y) comp_tact(y); color([0.4, 0.2, 0.6]) comp_reed(); color([0.9, 0.2, 0.2]) comp_plugs(); color([1, 0.5, 0, 1]) comp_harness(); }
+else if (part == "tray_only") color([0.75, 0.9, 1.0]) back();
+else if (len(part) > 3 && part[0] == "c" && part[1] == "p" && part[2] == "_") fit_coupon([for (i = [3 : len(part) - 1]) part[i]][0] == undef ? "" : str_from(part, 3));
 else if (part == "comp_channels") wire_bridges();
 else if (part == "comp_bridges") wire_bridges();
 else if (part == "channels" || part == "bridges") { color([0.2, 0.45, 0.75]) wire_bridges(); color([1, 0.55, 0.1, 0.85]) comp_harness(); }
@@ -1393,6 +1452,8 @@ else if (part == "print_coupon_bezel_corner") print_coupon_bezel_corner();
 else if (part == "print_coupon_corner") print_coupon_corner();
 else if (part == "print_coupon_button_front") print_coupon_button_front();
 
+function str_from(t, i) = i >= len(t) ? "" : str(t[i], str_from(t, i + 1));
+for (c = cp_list) echo(str("COUPON|", c[0], "|", r2(c[3] - c[1]), " x ", r2(c[4] - c[2]), " x ", c[5]));
 module assembly_exploded() {
     color([0.75, 0.9, 1.0, 0.4]) back();
     color([0.95, 0.95, 0.95]) translate([0, 0, 8]) battery_insert();
