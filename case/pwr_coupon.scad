@@ -10,11 +10,13 @@ btn_face = pcb_z0 - btn_h;                       // 4.65
 holes = [[W - 2.5, Lb - 2.5], [2.5, Lb - 2.5], [W - 2.5, 2.5]];
 post_d = 4.5;  pin_d = 1.9;  pin_h = 1.65;
 shaft_d = 3.0;  bore_d = 4.0;                    // 0.5 per side (PETG swell)
-sh_d = 5.5;  sh_t = 0.8;  nub_d = 2.0;
+sh_d = 7.5;  sh_t = 0.8;  nub_d = 2.0;
 flat = -fit + 0.1;                               // D flat, just inside the pocket wall face
-zb = 2.95;                                       // boss top = shoulder seat
+proud = 1.5;
+zb = 2.45;                                       // boss top = shoulder seat
 nubs = [0.3, 0.6, 0.9];                          // rest gap to the button face 0.6 / 0.3 / 0.0
-module dshape(d, h) { intersection() { cylinder(d = d, h = h); translate([flat - bx, -d, 0]) cube([2 * d, 2 * d, h]); } }
+north = 2.4;                                     // north flat keeps the larger D clear of the post at (2.5, 32.7)
+module dshape(d, h) { g = (d - sh_d) / 2; intersection() { cylinder(d = d, h = h); translate([flat - bx, -d, 0]) cube([2 * d, d + north + g, h]); } }
 module tray() {
     difference() {
         union() {
@@ -31,15 +33,15 @@ module tray() {
         translate([11.5 - 5, Lb, 1.5]) cube([10, 5, 10]);                   // USB-C notch
     }
 }
-module plunger(k) {
+module plunger(k, t = sh_t) {
     sl = zb;                                      // shaft flush with the outside when seated
     difference() {
         union() {
-            cylinder(d = shaft_d, h = sl);
-            translate([0, 0, sl]) dshape(sh_d, sh_t);
-            translate([0, 0, sl + sh_t]) cylinder(d = nub_d, h = nubs[k]);
+            translate([0, 0, -proud]) cylinder(d = shaft_d, h = sl + proud);   // sticks out 1.5 outside (Björn)
+            translate([0, 0, sl]) dshape(sh_d, t);
+            // no nub (Björn)
         }
-        for (i = [0 : k]) rotate([0, 0, 60 + i * 40]) translate([sh_d / 2 - 0.3, -0.3, sl + sh_t - 0.4]) cube([1, 0.6, 1]);   // 1/2/3 rim notches
+        for (i = [0 : k]) rotate([0, 0, 60 + i * 40]) translate([sh_d / 2 - 0.3, -0.3, sl + t - 0.4]) cube([1, 0.6, 1]);   // 1/2/3 rim notches
     }
 }
 module ghost() {
@@ -47,6 +49,6 @@ module ghost() {
     color("white") translate([0, by - btn_l / 2, btn_face]) cube([btn_w, btn_l, btn_h]);
 }
 part = "coupon";
-if (part == "coupon") { tray(); for (k = [0 : 2]) translate([W + 6 + k * 8, 6, 0]) plunger(k); }
+if (part == "coupon") { tray(); translate([W + 6, 6, zb + sh_t]) rotate([180, 0, 0]) plunger(0); translate([W + 6, 16, zb + 2 * sh_t]) rotate([180, 0, 0]) plunger(0, 2 * sh_t); }   // second: double head (Björn)   // left button only, flipped so the plate is flat on the bed (Björn)
 if (part == "view") { tray(); translate([bx, by, 0]) color("orange") plunger(1); ghost(); }
 if (part == "section") intersection() { union() { tray(); translate([bx, by, 0]) color("orange") plunger(1); ghost(); } translate([-5, by, -1]) cube([20, 10, 20]); }

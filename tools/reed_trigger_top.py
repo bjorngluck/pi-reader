@@ -113,6 +113,6 @@ ax.set_ylabel('y (mm)')
 ax.set_title('v0.4h reed and trigger, top view (DRAFT, untested)\n'
              'Reed at (8.75, 91). Trigger footprint stays 2 mm south of the glass centre.', fontsize=11)
 plt.tight_layout()
-out = sys.argv[1] if len(sys.argv)>1 else '/tmp/reed_top.png'
+out = sys.argv[1] if len(sys.argv)>1 else 'reed_top.png'
 plt.savefig(out, bbox_inches='tight')
 print('saved', out)
