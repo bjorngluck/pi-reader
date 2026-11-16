@@ -601,20 +601,6 @@ solid OpenSCAD_Model
       vertex 40.2 1.8 0.799999
     endloop
   endfacet
-  facet normal 0 1 -0
-    outer loop
-      vertex 40.2 1.8 0
-      vertex 20.2 1.8 0.799999
-      vertex 40.2 1.8 0.799999
-    endloop
-  endfacet
-  facet normal 0 1 0
-    outer loop
-      vertex 20.2 1.8 0.799999
-      vertex 40.2 1.8 0
-      vertex 20.2 1.8 0
-    endloop
-  endfacet
   facet normal 0 -1 0
     outer loop
       vertex 20.2 4.8 0
@@ -627,6 +613,20 @@ solid OpenSCAD_Model
       vertex 40.2 4.8 0.799999
       vertex 20.2 4.8 0
       vertex 40.2 4.8 0
+    endloop
+  endfacet
+  facet normal 0 1 -0
+    outer loop
+      vertex 40.2 1.8 0
+      vertex 20.2 1.8 0.799999
+      vertex 40.2 1.8 0.799999
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 20.2 1.8 0.799999
+      vertex 40.2 1.8 0
+      vertex 20.2 1.8 0
     endloop
   endfacet
   facet normal 1 -0 0
