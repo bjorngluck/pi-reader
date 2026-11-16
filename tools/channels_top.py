@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Top views of the v0.4i tray channels and harness. Reads WPT echoes if given,
-otherwise uses /tmp/v04i_wpts.json. No em dashes in labels."""
+otherwise uses <tempdir>/v04i_wpts.json. No em dashes in labels."""
+import tempfile
 import json, math
 from pathlib import Path
 import matplotlib
@@ -10,7 +11,7 @@ from matplotlib.patches import FancyBboxPatch, Rectangle, Circle, Polygon, PathP
 from matplotlib.collections import LineCollection
 import matplotlib.colors as mcolors
 
-WPT = Path("/tmp/v04i_wpts.json")
+WPT = Path(tempfile.gettempdir()) / "v04i_wpts.json"
 OUT = Path(__file__).resolve().parents[1] / "case" / "png"
 
 # case

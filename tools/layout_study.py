@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """v0.4i layout study: current vs proposed (gauge in the north courtyard).
 Same style as tools/channels_top.py. No em dashes in labels."""
+import tempfile
 import json
 from pathlib import Path
 import matplotlib
@@ -9,7 +10,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle, Circle, FancyBboxPatch
 from matplotlib.lines import Line2D
 
-WPT = Path("/tmp/v04i_wpts.json")
+WPT = Path(tempfile.gettempdir()) / "v04i_wpts.json"
 OUT = Path(__file__).resolve().parents[1] / "case" / "png" / "10_layout_study.png"
 
 X0, X1, H = 3.7, 142.4, 181.0

@@ -3,10 +3,11 @@
 and that the nominal wire does not intersect a wall (inner width = OD + 0.4).
 Keep-out and shared troughs follow case/pi_reader_case.scad section 13b.
 """
+import tempfile
 import json, math, sys
 from pathlib import Path
 
-WPT = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/v04i_wpts.json")
+WPT = Path(sys.argv[1] if len(sys.argv) > 1 else str(Path(tempfile.gettempdir()) / "v04i_wpts.json"))
 CH_SIDE = 0.2
 # keepouts: axis-aligned boxes (x0,y0,x1,y1)
 KEEPOUT = [

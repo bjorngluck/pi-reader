@@ -2,9 +2,10 @@
 """v0.4k bridge check. Runs openscad on the case, reads BRIDGE| / BRBOX| (solid boxes of each open hook) and WPT| (wire polylines).
 Reports wires inside each bridge opening and any wire closer to bridge plastic than its radius + 0.05.
 Usage: bridgecheck.py [scad]"""
+import tempfile
 import json, math, os, re, subprocess, sys
 scad = sys.argv[1] if len(sys.argv) > 1 else "pi_reader_case.scad"
-out = subprocess.run(["openscad", "-D", 'part="none"', "-o", "/tmp/_bc%d.stl" % os.getpid(), scad], capture_output=True, text=True)
+out = subprocess.run(["openscad", "-D", 'part="none"', "-o", os.path.join(tempfile.gettempdir(), "_bc%d.stl" % os.getpid()), scad], capture_output=True, text=True)
 txt = out.stdout + out.stderr
 wires = {m.group(1): (float(m.group(2)), json.loads(m.group(3))) for m in re.finditer(r'ECHO: "WPT\|(\w+)\|([\d.]+)\|(\[.*?\]\])"', txt)}
 spec = {}

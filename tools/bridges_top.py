@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Top views of the v0.4j tray bridges and harness. Reads /tmp/v04j_wpts.json
-and BRIDGE| lines from /tmp/v04j_echo.log. No em dashes in labels."""
+"""Top views of the v0.4j tray bridges and harness. Reads <tempdir>/v04j_wpts.json
+and BRIDGE| lines from <tempdir>/v04j_echo.log. No em dashes in labels."""
+import tempfile
 import json, re
 from pathlib import Path
 import matplotlib
@@ -8,8 +9,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle, Circle, FancyBboxPatch
 
-WPT = Path("/tmp/v04j_wpts.json")
-LOG = Path("/tmp/v04j_echo.log")
+WPT = Path(tempfile.gettempdir()) / "v04j_wpts.json"
+LOG = Path(tempfile.gettempdir()) / "v04j_echo.log"
 OUT = Path(__file__).resolve().parents[1] / "case" / "png"
 
 X0, X1, H = 3.7, 142.4, 181.0

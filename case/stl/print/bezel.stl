@@ -1987,20 +1987,6 @@ solid OpenSCAD_Model
       vertex 7.3 21.8 1
     endloop
   endfacet
-  facet normal 0 1 -0
-    outer loop
-      vertex 126.4 82.8 0.6
-      vertex 124.4 82.8 3.75
-      vertex 126.4 82.8 3.75
-    endloop
-  endfacet
-  facet normal 0 1 0
-    outer loop
-      vertex 124.4 82.8 3.75
-      vertex 126.4 82.8 0.6
-      vertex 124.4 82.8 0.6
-    endloop
-  endfacet
   facet normal 0 -1 0
     outer loop
       vertex 124.4 99.8 0.6
@@ -2013,6 +1999,20 @@ solid OpenSCAD_Model
       vertex 126.4 99.8 3.75
       vertex 124.4 99.8 0.6
       vertex 126.4 99.8 0.6
+    endloop
+  endfacet
+  facet normal 0 1 -0
+    outer loop
+      vertex 126.4 82.8 0.6
+      vertex 124.4 82.8 3.75
+      vertex 126.4 82.8 3.75
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 124.4 82.8 3.75
+      vertex 126.4 82.8 0.6
+      vertex 124.4 82.8 0.6
     endloop
   endfacet
 endsolid OpenSCAD_Model

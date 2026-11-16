@@ -47,6 +47,7 @@ jobs:
           case/stl/backer.stl
           case/stl/screen_pad.stl
           case/stl/battery_insert.stl
+          case/stl/amigo_pwr_plunger.stl
           case/stl/caps.stl
           case/stl/coupon_back_corner.stl
           case/stl/coupon_corner.stl
@@ -61,6 +62,7 @@ jobs:
           case/stl/print/backer.stl
           case/stl/print/screen_pad.stl
           case/stl/print/battery_insert.stl
+          case/stl/print/amigo_pwr_plunger.stl
           case/stl/print/caps_black.stl
           case/stl/print/caps_white.stl
           case/stl/print/coupon_back_corner.stl
@@ -71,6 +73,8 @@ jobs:
           case/stl/print/coupon_cover_corner.stl
           case/stl/print/coupon_cap_black.stl
           case/stl/print/coupon_cap_white.stl
+          case/stl/print/coupons/coupon_fit_bridge_closed.stl
+          case/stl/print/coupons/coupon_fit_pwr.stl
           EOF
           exit "$missing"
 
