@@ -1,4 +1,5 @@
-// Pi Reader DIY e-ink reader case, v0.4q (parametric), final design
+// Pi Reader DIY e-ink reader case, v0.4r (parametric), final design
+// v0.4r: gauge area bridges only (Björn): l_lane_s and l_cell removed, l_lane_n moved north to y 175..179. PWR plunger shaft 3.0 -> 3.4 (bore 4.0). Nothing else changed.
 // v0.4q: pry notch only: 8.0 wide gap in the north end wall of the Pico pocket (x 42.7 to 50.7), down to the floor top, to lever the board out. Nothing else changed.
 // v0.4p: gauge fix only: panel gauge mount turned 90 deg (both JST plugs north), PCB bottom = Amigo bottom, west fence 0.2 off the insert.
 // v0.4p: Amigo (board, pocket, walls, posts, hooks, PWR boss/bore/plunger, USB-C cutout) moved 2 mm east, amg_x0 101.2 -> 103.2 (Björn).
@@ -112,7 +113,7 @@
 //        | coupon_corner | coupon_button_front | coupon_button_plate | print_coupon_*
 
 part = "assembly";
-case_version = "v0.4q";
+case_version = "v0.4r";
 echo_tables = true;
 btn_style = "caps";        // "caps" = 4 separate caps (default), "strip" = one-piece TPU button strip
 $fn = 40;
@@ -283,7 +284,7 @@ usb_relief_w = 14;  usb_relief_h = 6;  relief_depth = 0.8;
 // wall face, north flat 2.4 from the centre to clear the post at (2.5, 32.7)), 4.0 bore through the floor, 3.0 plunger with a 0.8 D head
 // that sits on the boss top and a shaft that sticks 1.5 out of the bed face. Housing height not measured: ASSUMED 2.0 (as the coupon).
 pwr_btn_w = 3.3;  pwr_btn_l = 4.2;  pwr_btn_h = 2.0;     // pwr_btn_h ASSUMED
-pwr_hole_d = 4.0;  pwr_shaft_d = 3.0;                     // bore / shaft, 0.5 per side (PETG swell)
+pwr_hole_d = 4.0;  pwr_shaft_d = 3.4;                     // bore / shaft, 0.3 per side (v0.4r: shaft 3.0 -> 3.4, Björn)
 pwr_sh_d = 7.5;  pwr_sh_t = 0.8;                          // D head / boss, head thickness (the thin one passed)
 pwr_flat = -fit + 0.1;  pwr_north = 2.4;  pwr_proud = 1.5;
 pwr_boss_top = back_floor + 1.45;                         // 2.45: 1.45 above the floor top, as the coupon (2.45 on its 1.0 floor)
@@ -1125,14 +1126,14 @@ br_spec = [
     ["p_turn", "x", 123.55, 139.55, 125.00, 4, 7.00, 1.2, 1.2],   // P02 / P03 rows to the DEVICE socket
     ["v_w", "x", 125.70, 139.85, 85.00, 4, 7.00, 1.2, 1.2],   // V03 row south of the Amigo
     ["v_m", "x", 125.70, 133.45, 110.00, 4, 7.00, 1.2, 1.2],   // V03 row (L03 / L04 rows pass north of it)
-    ["l_cell", "x", 170.65, 179.00, 82.00, 4, 7.75, 1.2, 1.2],   // cell corridor L01 / L02, north leg = case wall
+    // v0.4r: l_cell (x 80 to 84, y 169.45 to 179) removed (Björn): it stood in front of gauge plug A and its cable exit, no wire used it
     ["reed_s", "x", 48.40, 64.40, 20.00, 4, 7.00, 1.2, 1.2],   // reed pair R01 / R02 row
     ["reed_w", "y", 18.80, 34.80, 41.00, 4, 7.00, 1.2, 1.2],   // reed pair north to the Pico, east leg = Pico pocket west wall
 ];
 // kept from v0.4k (no closed bridge fits): name, along, cx, cy, open_w, open_h, leg side or "bar", lip_h, len
 br_keep = [
-    ["l_lane_s","y", 97.0,  146.0, 5.6, 6.5, "e", 0.0, 4],   // gauge lane shelf off the Amigo west wall, L03 / L04; v0.4o roof 6.2 -> 6.5 (L03 top 7.05, 0.45 clear)
-    ["l_lane_n","y", 97.0,  170.0, 5.6, 7.75, "e", 0.0, 4],  // gauge lane shelf, L01 / L02 (cell lead, plug A); v0.4o roof 7.3 -> 7.75 so L01 (rising to z 7.6) clears it by 0.3
+    // v0.4r: l_lane_s (y 144 to 148, leg in the gauge to Amigo gap) removed (Björn): it blocked the gauge to Amigo cable run
+    ["l_lane_n","y", 97.0,  177.0, 5.6, 7.75, "e", 0.0, 4],  // gauge lane shelf; v0.4r moved north (Björn), y 168..172 -> 175..179 (against the case wall), 11.2 past the gauge plug rears
     ["p_ne",    "y", 139.2,  90.0, 2.2, 4.0, "bar", 0, 10]    // east strip roof bar (tact pocket to wall)
 ];
 // solid boxes of one closed bridge: list of [x0, y0, z0, x1, y1, z1]

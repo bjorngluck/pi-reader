@@ -448,3 +448,18 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Why the north end: it has no snap hooks (pico_w1 / w2 / e1 / e2 are all on the long walls) and no wire comb slots, the end of the board over it has no parts underneath, and the gap sits between the two north posts. The west and east walls carry the hooks and the comb slots, and the south end is the case wall.
 - Use: put a fingernail or a small flat screwdriver into the gap, under the north end of the PCB, and lever the board up off its pegs while easing the hooks. Wires B01 / B02 pass 1.7 mm north of the wall at z 6.85 and are not touched.
 - Consequences: nothing else moved. No wire, bridge, hook or other tray plastic sits inside the notch. Clash test, wirecheck and bridgecheck give the same results as v0.4p.
+
+## 62. Gauge area bridges: two removed, one moved north (v0.4r, 2026-11-17)
+
+- Request (Björn): the half bridge between the Amigo and the gauge blocks the cable run from the gauge to the Amigo, remove it. The north one should move up, and the top left one gets in the way of a plug.
+- Removed `l_lane_s`: open shelf at (97.0, 146.0), roof x 94.2 to 101.0, y 144 to 148, leg x 99.8 to 101.0 in the gauge to Amigo gap. It carried L03 / L04.
+- Removed `l_cell`: closed bridge at x 80 to 84, y 169.45 to 179 (north leg = case wall), 5.6 mm north of the gauge plug A rear and overlapping plug A in x by 2.7 mm, so it stood in front of plug A and its cable exit. No wire used it.
+- Moved `l_lane_n` north: y 168 to 172 -> 175 to 179 (centre 170.0 -> 177.0), now against the north case wall. Its south face is 11.2 mm north of the gauge plug rears (y 163.8), which is 5 mm plus a PH2.0 plug body (about 6 mm) for inserting a plug from the north. In x it stays 1.0 mm east of plug B (roof x 94.2 to 101.0). Size, height and leg are unchanged. No wire runs under it.
+- Consequences: L03 / L04 (gauge plug B to Amigo BAT, about 25 mm down the gap and 20 mm east to the socket) and L01 / L02 (cell lead to plug A) now have no bridge. They are short 24 AWG leads that end in plugs, so they are held at both ends. Tape or a dab of hot glue on the floor if they need holding. Nothing else changed. Wirecheck and bridgecheck pass (0 overlaps, 0 plastic hits, 19 bridges).
+
+## 63. Thicker PWR plunger shaft (v0.4r, 2026-11-17)
+
+- Request (Björn): make the PWR button shaft slightly thicker.
+- Change: `pwr_shaft_d` 3.0 -> 3.4. The bore in the back floor stays 4.0 (`pwr_hole_d`), so the play is 0.3 per side. The 0.8 D head, the 7.5 head size and the shaft length are unchanged.
+- Consequences: only `amigo_pwr_plunger.stl` changes. If a print binds, run a 4 mm drill through the bore by hand.
+- Fit check (Björn, 2026-11-17): the printed v0.4q back with all parts fitted, "all fits perfectly".
