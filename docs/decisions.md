@@ -440,3 +440,11 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Wire changes that follow the moves: cell lead L01 / L02 comes down to plug A west of the `l_cell` bridge leg. L03 / L04 leave plug B to the north, turn east into the old lane columns and swap columns once over the gauge east strip (red over black, 1.8 mm apart in z) so red still lands on the west pin of the Amigo BAT socket. The gauge signal column moves to x 74.8, 0.05 higher, clear of the turned south clip. V03 moves with the Amigo (x 120.6, was 118.6), back between the BAT socket and the SE post.
 - Consequences: clash test, wirecheck and bridgecheck pass (see the PR notes): no wire to wire overlap, no wire touching bridge plastic, and the only volume contacts are wires ending in their own plug or pad (harness x gauge 3.96, Amigo x harness 0.04) and the gauge PCB resting on its mount rails (0.01 deep eps overlap, 0.59). The Amigo east edge (126.2) is now 1.8 mm past the glass pocket edge (124.4); nothing touches it. This is the final v0.4p design. Print the fit coupons first, then the full set.
 
+
+## 61. Pico pry notch (v0.4q, 2026-11-17)
+
+- Request (Björn): a small notch on one side of the Pico pocket so the board is easier to pop out. No USB slot, the Pico stays where it is and keeps its USB facing south.
+- Change: an 8.0 mm gap in the north end wall of the Pico pocket, x 42.7 to 50.7 (centred on the board), y 55.1 to 56.5 (through the 1.2 wall), from the floor top (z 1.0) up. The floor and the back face are not cut.
+- Why the north end: it has no snap hooks (pico_w1 / w2 / e1 / e2 are all on the long walls) and no wire comb slots, the end of the board over it has no parts underneath, and the gap sits between the two north posts. The west and east walls carry the hooks and the comb slots, and the south end is the case wall.
+- Use: put a fingernail or a small flat screwdriver into the gap, under the north end of the PCB, and lever the board up off its pegs while easing the hooks. Wires B01 / B02 pass 1.7 mm north of the wall at z 6.85 and are not touched.
+- Consequences: nothing else moved. No wire, bridge, hook or other tray plastic sits inside the notch. Clash test, wirecheck and bridgecheck give the same results as v0.4p.

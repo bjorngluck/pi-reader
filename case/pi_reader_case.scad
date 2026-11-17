@@ -1,4 +1,5 @@
-// Pi Reader DIY e-ink reader case, v0.4p (parametric), final design
+// Pi Reader DIY e-ink reader case, v0.4q (parametric), final design
+// v0.4q: pry notch only: 8.0 wide gap in the north end wall of the Pico pocket (x 42.7 to 50.7), down to the floor top, to lever the board out. Nothing else changed.
 // v0.4p: gauge fix only: panel gauge mount turned 90 deg (both JST plugs north), PCB bottom = Amigo bottom, west fence 0.2 off the insert.
 // v0.4p: Amigo (board, pocket, walls, posts, hooks, PWR boss/bore/plunger, USB-C cutout) moved 2 mm east, amg_x0 101.2 -> 103.2 (Björn).
 // v0.4o: closed wire bridges (two legs + flat roof, no lip, no support), much wider (up to 16) and 7.0 high, about every 30 mm
@@ -111,7 +112,7 @@
 //        | coupon_corner | coupon_button_front | coupon_button_plate | print_coupon_*
 
 part = "assembly";
-case_version = "v0.4p";
+case_version = "v0.4q";
 echo_tables = true;
 btn_style = "caps";        // "caps" = 4 separate caps (default), "strip" = one-piece TPU button strip
 $fn = 40;
@@ -357,6 +358,11 @@ pico_pins_px = [39, 38, 36, 33, 29, 28, 27, 26, 23, 21, 22, 24, 25];   // +X wal
 pico_jog_px = [6, 7, 9, 11, 12, 14, 15, 16, 17];                          // +X wall slots half a pitch below the y of these pins (over-board crossings from the -X pads)
 pico_pins_mx = [10, 13, 18, 19, 20];                                // -X wall slots at the y of these pins (reed, reed GND, SD GND, the two button wraps)
 pico_jog_mx = [36];                                         // -X wall slots half a pitch below the y of these pins (west-bound SD wires)
+// v0.4q pry notch (Björn): 8.0 gap in the NORTH end wall of the Pico pocket, centred on the board, down to the floor top (back face untouched).
+// The north wall has no hooks (all four are on the long walls) and no wire slots; the PCB end over it carries no parts, the end posts sit either side.
+pico_notch_l = 8.0;  pico_notch_x0 = pico_x0 + pico_w / 2 - pico_notch_l / 2;   // x 42.7 .. 50.7
+pico_notch_y0 = pico_in_y0 + pico_in_l - 0.1;                                    // 55.1, cut through the 1.2 wall to 56.5
+module pico_pry_notch() { translate([pico_notch_x0, pico_notch_y0, back_floor]) cube([pico_notch_l, pocket_wall + 0.2, 20]); }
 
 // ============================ 10. D1 MINI microSD SHIELD (v0.4n: mount = the signed off sd_coupon.scad) ============================
 // Real board, read from Björn's top / bottom photos (2026-11-16). Board frame: origin at the SW corner, X east 0..27.9 along the card
@@ -561,6 +567,7 @@ module back_pockets() {
         for (p = pico_jog_px) translate([pico_x0 + pico_w - 0.2, py(p) - h_jog - pico_slot_w / 2, pico_slot_z]) cube([pocket_wall + 0.4, pico_slot_w, 20]);
         for (p = pico_pins_mx) translate([pico_in_x0 - pocket_wall - 0.2, py(p) - pico_slot_w / 2, pico_slot_z]) cube([pocket_wall + 0.4, pico_slot_w, 20]);
         for (p = pico_jog_mx) translate([pico_in_x0 - pocket_wall - 0.2, py(p) - h_jog - pico_slot_w / 2, pico_slot_z]) cube([pocket_wall + 0.4, pico_slot_w, 20]);
+        pico_pry_notch();   // v0.4q: pry notch in the north end wall
     }
     // four posts under the PCB at the mounting holes (shoulder to the PCB underside, peg through the hole), parts hang 0.3 above the floor
     for (hx = [-1, 1], hy = [pico_hole_edge, pico_hole_edge + pico_hole_pitch_y])
