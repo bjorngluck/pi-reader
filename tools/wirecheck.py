@@ -2,6 +2,7 @@
 """Wire-vs-wire clearance check. Usage: wirecheck.py [scad] ; runs openscad, reads WPT| lines, reports segment pairs closer than (d1+d2)/2 - 0.05.
 Segments that share an endpoint (splices, a second wire on the same pad) are skipped, and so are pairs of the same net that start at a shared node."""
 NODE = {'P01','H09','G01','S05'}
+import tempfile
 import os, re, subprocess, sys, itertools, math, json
 def sub(a, b): return [a[i] - b[i] for i in range(3)]
 def dot(a, b): return sum(a[i] * b[i] for i in range(3))
@@ -29,7 +30,7 @@ def segdist(p1, q1, p2, q2):
     return math.sqrt(dot(dp, dp))
 def close(a, b): return all(abs(a[i] - b[i]) < 0.05 for i in range(3))
 def load(scad="pi_reader_case.scad", extra=()):
-    out = subprocess.run(["openscad", "-D", 'part="none"'] + [x for e in extra for x in ("-D", e)] + ["-o", "/tmp/_wc%d.stl" % os.getpid(), scad], capture_output=True, text=True)
+    out = subprocess.run(["openscad", "-D", 'part="none"'] + [x for e in extra for x in ("-D", e)] + ["-o", os.path.join(tempfile.gettempdir(), "_wc%d.stl" % os.getpid()), scad], capture_output=True, text=True)
     txt = out.stdout + out.stderr
     wires = {}
     for m in re.finditer(r'ECHO: "WPT\|(\w+)\|([\d.]+)\|(\[.*?\]\])"', txt):
