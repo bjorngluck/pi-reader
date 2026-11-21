@@ -54,6 +54,7 @@ class InputTests(unittest.TestCase):
             st = state.load(tmp)
             self.assertEqual(st["page"], 1)
             self.assertEqual(st["mode"], "reading")
+            self.assertEqual(hw.blinks, 0)
             opened = book.Book(os.path.join(tmp, "books", "demo.s17.epbk"))
             profile = library.load_profile(tmp, "default")
             entry = profile[opened.book_id_hex()]

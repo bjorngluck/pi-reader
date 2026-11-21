@@ -1,0 +1,93 @@
+# Gateway
+
+HTTPS update service for one reader. It serves a directory that `publish` wrote, records `POST /report`, and swaps a one-time pairing code for a per-reader HMAC key.
+
+The certificate is a wildcard (or any other certificate) dropped into `/certs` by something outside this process. This service does not speak ACME. When the cert or key file mtime changes, or the process receives SIGHUP, it reloads the TLS context.
+
+Books are not in this milestone. The closed case has no SD slot and no USB, so this service is the field update path. USB flash (`tools/flash.sh`) is only for an open board, and it does not copy credentials.
+
+Placeholder name: `gateway.example`. Default listen port: `8443`.
+
+HMAC stays on top of TLS. `GET /manifest.json`, `GET /files/<name>`, and `POST /report` need `X-Device` and `X-Signature`. Unsigned calls get 401. `GET /health` and `POST /pair` are the exceptions: health carries no data, and pair is how a reader obtains its key.
+
+## Layout inside the container
+
+| Mount | Mode | Contents |
+| --- | --- | --- |
+| `/certs` | read-only | `tls.pem` and `tls.key`. External automation replaces these to rotate a wildcard. |
+| `/releases` | read-write | `publish` output: `manifest.json` and `files/` |
+| `/data` | read-write | Pairing codes, per-reader keys, and reports. Each file is mode 600. |
+
+Non-secret settings (port, cert paths, log level) come from the environment or from one JSON file (`gateway/config.example.json`). Do not put key material in the environment. The process refuses `GATEWAY_SECRET`, `GATEWAY_TOKEN`, `GATEWAY_PASSWORD`, and `GATEWAY_HMAC_KEY`.
+
+Logs go to stdout.
+
+## Publish and pair
+
+On the host, from a checkout:
+
+```
+python3 tools/publish.py pair
+python3 tools/publish.py --src app --dest /srv/pi-reader/releases --version 1 --key /srv/pi-reader/reader.key --channel dev
+```
+
+In Compose, the same entrypoint:
+
+```
+docker compose run --rm gateway pair
+docker compose run --rm gateway publish --channel dev
+```
+
+`pair` prints a one-time code that expires in 10 minutes. The reader posts that code to `/pair` and stores the returned key in its protected config. A code that is expired or already used is rejected. `--core` is required before `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, or the CA PEMs can be included. A normal release omits them. `reader.json` and `wifi.json` are never published.
+
+## Run
+
+```
+mkdir -p gateway/deploy/local/certs gateway/deploy/local/releases
+cp gateway/deploy/.env.example gateway/deploy/.env
+# Drop tls.pem and tls.key into gateway/deploy/local/certs.
+# chmod 600 the key. chmod 644 the certificate. chown 10001:10001 both.
+cd gateway/deploy
+docker compose config
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail 50 gateway
+```
+
+`.env` is only for Compose substitution of the bind address and the published port (`192.0.2.10` and `8443` in the example). It is not passed in as an env file. The container still listens on `GATEWAY_PORT` (default 8443).
+
+The container runs as uid 10001, with a read-only root filesystem, `cap_drop: ALL`, and `no-new-privileges`. `/tmp` is a tmpfs. The image is `python:3.12-slim` and has no certificates or keys in its layers.
+
+`GET /health` returns an empty 200. The Compose healthcheck is a loopback probe of that path. The reader never uses that probe and never turns verification off.
+
+To reload after a cert rotation: replace the files in `gateway/deploy/local/certs` (the mount is the whole directory, so automation can rename into place), or `docker kill -s HUP <container>`.
+
+To stop: `docker compose down`
+
+## Reverse proxy
+
+The process always speaks TLS. A proxy in front of it can forward `gateway.example:8443` to the published port, or it can present the same wildcard and connect onward to the gateway. Point the reader's gateway URL at `https://gateway.example:8443` (or whichever port the proxy publishes). The reader checks the hostname without the port, against one of the two roots in its protected core (ISRG Root X1, then ISRG Root X2, unless those files have been swapped).
+
+## systemd
+
+For a checkout that is not using Compose:
+
+```
+[Unit]
+Description=Pi Reader gateway
+
+[Service]
+ExecStart=/usr/bin/python3 -m gateway serve
+WorkingDirectory=/srv/pi-reader
+Environment=GATEWAY_PORT=8443
+Environment=GATEWAY_CERT_FILE=/srv/pi-reader/certs/tls.pem
+Environment=GATEWAY_KEY_FILE=/srv/pi-reader/certs/tls.key
+Environment=GATEWAY_PUBLISH=/srv/pi-reader/releases
+Environment=GATEWAY_DATA=/srv/pi-reader/data
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Those environment values are paths and a port. The key file itself stays on disk.

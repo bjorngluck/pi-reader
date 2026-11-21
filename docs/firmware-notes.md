@@ -18,7 +18,12 @@ library. Wi-Fi is not in this build. `sync.py` is a stub.
 | `app/input.py` | Four buttons, reed, hold back+menu |
 | `app/library.py` | `/books`, `/profiles/<name>.json`, last-read list |
 | `app/gauge.py` | MAX17048 at 0x36, VSYS on ADC3 if the gauge is missing |
-| `app/sync.py` | Stub only |
+| `app/sync.py` | Join a saved network and fetch one signed update |
+| `app/update.py` | Manifest HMAC, stage `/next`, install, report |
+| `app/boot.py` | Trial rollback, setup chord, good sleep |
+| `app/setup_ap.py` | Setup AP, portal, WIFI QR |
+| `app/tlsclient.py` | HTTPS, two roots, NTP, hostname check |
+| `app/qr.py` | WIFI QR for the setup screen |
 
 Host checks are `tests/fw/`. `tools/fake_sd/` builds a card folder and runs
 `app/` on CPython. The simulator writes the panel frame as a PNG.
@@ -51,25 +56,32 @@ State is saved before sleep. The next wake is a new step: it reads
 `/state.json` and the profile, then handles one press. The character offset
 in the profile is the reading position.
 
-## App update from /next
+## Field update (Wi-Fi only)
 
-A sync (later) writes the new application into `/sd/next` and leaves the
-current files in place. On boot `main.py` checks `/sd/next/main.py`.
+The closed case has no SD slot and no USB. There is no left-wall card slot and no SD `/update` drop. Wi-Fi is the only field update path. `tools/flash.sh` is the bench path, with the case open: it prints the BOOTSEL and UF2 steps, then copies changed app files with `mpremote`. It does not copy `reader.json`, `wifi.json`, or key files. No credentials are baked in at flash time.
 
-- It copies the running app to `/sd/prev`, copies `/next` over the app, and
-  renames `/next` to `/next.done`.
-- `state.json` field `trial` is the boot flag. `staged` means the new files
-  are on the device and this boot is the trial. The trial sets `attempt`
-  before it does anything else.
-- A finished step clears `attempt`. If a later boot still sees `attempt`,
-  the new app did not finish, and `/prev` is copied back.
-- `copying` means the copy itself did not finish. That also restores `/prev`.
+The reader keeps its networks, gateway URL, and HMAC key in `reader.json` on flash. That file is protected. So are `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, `wifi.json`, and the two CA PEMs. A normal manifest that names one of those paths is refused. `publish --core` may include the code and the CA PEMs. It still will not include `reader.json` or `wifi.json`.
 
-This build does not look at `/update`. Offline install of a folder by that
-name is not implemented. No network is required for the `/next` swap.
+### Setup
+
+Hold menu and back at boot, or choose Setup in the menu. The reader starts an access point named `pireader-` plus the last four hex digits of the MAC, with a new WPA2 password each time. The e-ink shows the SSID, the password, `http://192.0.2.1/`, and a WIFI QR (`WIFI:T:WPA;S:...;P:...;;`). One client. The portal closes on save, after 5 minutes idle, or at 10 minutes.
+
+The form takes up to three networks, an `https://` gateway URL, a pairing code, or a raw key. A blank field keeps the stored value. Saved secrets render as `set` and are not echoed. Save tries the networks in order, then the gateway. A failure leaves the previous config file untouched. The gateway URL must be `https://`. The reader splits host and port (default listen port on the gateway is 8443) and checks the certificate hostname against the host only.
+
+`python3 tools/publish.py pair` (or `docker compose run --rm gateway pair`) prints a one-time code that expires in 10 minutes. The reader posts it to `/pair` and stores the returned key. An expired or reused code is rejected.
+
+### Sync and trial
+
+Hold back and menu while reading to sync. The LED blinks during that network work, not while turning a page. The reader sets the clock from NTP before TLS. If NTP fails, it skips the update and tries again on the next sync. It tries each of the two roots (ISRG Root X1, then ISRG Root X2, unless the files were swapped) and never turns verification off. It logs `gc.mem_free()` before and after the handshake. A bad certificate or a hostname mismatch shows `cert verify failed` and does not install. Manifest fetch and the version report are HMAC-signed. The gateway rejects unsigned calls. If the gateway is down, reading continues and the next sync tries again.
+
+A good manifest is staged under `/sd/next` and `READY` is written last. Menu installs, back skips. Install copies the live files to `/sd/prev`, copies `/next` into place, and sets a trial. If that app does not reach a good sleep within `trial_limit` boots (default 3), `boot.py` restores `/prev`. From the portal, "Install last good build" fetches the published build without running the broken app.
+
+A `/sd/next/main.py` with no `READY` file is still the older bench swap: copy to `/prev`, swap, and roll back if the `attempt` flag is still set on the next boot.
+
+## Gate
+
+From an empty reader: open the portal, save a network and an `https://gateway.example:8443` URL with a pairing code, then install one published update. The simulator covers that in `tests/fw/test_gate.py`.
 
 ## MicroPython core
 
-The MicroPython runtime is not updated from the SD card. Flash a new UF2
-over USB with the case open (hold BOOTSEL), or use the SWD header. The
-application update path above does not replace the core.
+The MicroPython runtime is not updated from the card or from a normal release. Flash a new UF2 over USB with the case open (hold BOOTSEL), or use the SWD header. A core release is staged and hash-checked like any other release, and it still needs the separate `--core` flag.

@@ -1,0 +1,108 @@
+# Pairing codes, per-reader keys, and reports. Files under /data are mode 600.
+# The key is written here when a code is redeemed. It is not an env var.
+
+import json
+import os
+import time
+
+
+def _write(path, data):
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as handle:
+        handle.write(data)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    os.chmod(path, 0o600)
+
+
+def _read_json(path):
+    try:
+        with open(path, "rb") as handle:
+            data = json.loads(handle.read().decode("utf-8"))
+    except (OSError, ValueError, UnicodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return data
+
+
+def codes_path(data_dir):
+    return os.path.join(data_dir, "codes.json")
+
+
+def readers_path(data_dir):
+    return os.path.join(data_dir, "readers.json")
+
+
+def reports_path(data_dir):
+    return os.path.join(data_dir, "reports.jsonl")
+
+
+def load_codes(data_dir):
+    return _read_json(codes_path(data_dir))
+
+
+def save_codes(data_dir, codes):
+    _write(codes_path(data_dir), json.dumps(codes).encode("utf-8"))
+
+
+def load_readers(data_dir):
+    return _read_json(readers_path(data_dir))
+
+
+def save_readers(data_dir, readers):
+    _write(readers_path(data_dir), json.dumps(readers).encode("utf-8"))
+
+
+def mint(data_dir, now=None, code=None):
+    """One-time code. It expires ten minutes after it is printed."""
+    if code is None:
+        code = os.urandom(4).hex()
+    current = int(time.time() if now is None else now)
+    codes = load_codes(data_dir)
+    codes[code] = {"expires": current + 600, "used": False}
+    save_codes(data_dir, codes)
+    return code, current + 600
+
+
+def redeem(data_dir, code, device_id, now=None):
+    """Swap a code for a new per-reader key. Expired and reused codes fail."""
+    current = int(time.time() if now is None else now)
+    codes = load_codes(data_dir)
+    row = codes.get(code)
+    if not row:
+        return None, "unknown"
+    if row.get("used"):
+        return None, "used"
+    if int(row.get("expires", 0)) < current:
+        return None, "expired"
+    row["used"] = True
+    key = os.urandom(32).hex()
+    readers = load_readers(data_dir)
+    readers[device_id] = key
+    save_readers(data_dir, readers)
+    save_codes(data_dir, codes)
+    return key, "ok"
+
+
+def reader_key(data_dir, device=None):
+    readers = load_readers(data_dir)
+    if device:
+        text = readers.get(device)
+        if not text:
+            raise SystemExit("reader key missing")
+        return bytes.fromhex(text)
+    if len(readers) != 1:
+        raise SystemExit("reader key missing")
+    return bytes.fromhex(next(iter(readers.values())))
+
+
+def append_report(data_dir, body):
+    path = reports_path(data_dir)
+    os.makedirs(data_dir, exist_ok=True)
+    with open(path, "ab") as handle:
+        handle.write(body.strip() + b"\n")
+    os.chmod(path, 0o600)

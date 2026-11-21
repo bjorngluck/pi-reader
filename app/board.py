@@ -76,6 +76,37 @@ class FakeHardware:
         self.panel_awake = False
         self.last_image = None
         self.last_kind = None
+        self.blinks = 0
+        self.led_on = 0
+        self._mac = "001122334455"
+        self.ntp_ok = True
+        self.bad_passwords = set()
+        self.wifi_attempts = []
+        self.tls_log = []
+        self.tls_hosts = []
+        self.tls_ports = []
+        self.resolve = None
+        self.ap = None
+
+    def led(self, on):
+        self.led_on = 1 if on else 0
+        if on:
+            self.blinks += 1
+
+    def mac(self):
+        return self._mac
+
+    def wifi_join(self, ssid, password):
+        self.wifi_attempts.append((ssid, password))
+        if password in self.bad_passwords or ssid in getattr(self, "bad_ssids", ()):
+            return False
+        return True
+
+    def start_ap(self, ssid, password):
+        self.ap = {"ssid": ssid, "password": password, "max_clients": 1}
+
+    def stop_ap(self):
+        self.ap = None
 
     def pin_value(self, name, value=None):
         if value is None:
@@ -144,6 +175,55 @@ class PicoHardware:
         self.panel_awake = False
         self.last_image = None
         self.last_kind = None
+        self._led = None
+        self.blinks = 0
+
+    def led(self, on):
+        from machine import Pin
+        if self._led is None:
+            self._led = Pin("LED", Pin.OUT)
+        self._led.value(1 if on else 0)
+        if on:
+            self.blinks += 1
+
+    def mac(self):
+        import network
+        wlan = network.WLAN(network.STA_IF)
+        wlan.active(True)
+        raw = wlan.config("mac")
+        text = []
+        for byte in raw:
+            text.append("%02x" % byte)
+        return "".join(text)
+
+    def wifi_join(self, ssid, password):
+        import network
+        import time
+        wlan = network.WLAN(network.STA_IF)
+        wlan.active(True)
+        if wlan.isconnected():
+            wlan.disconnect()
+        wlan.connect(ssid, password)
+        for _ in range(40):
+            if wlan.isconnected():
+                return True
+            time.sleep_ms(250)
+        return False
+
+    def start_ap(self, ssid, password):
+        import network
+        ap = network.WLAN(network.AP_IF)
+        ap.active(True)
+        try:
+            ap.config(essid=ssid, password=password, security=4, max_clients=1)
+        except TypeError:
+            ap.config(essid=ssid, password=password)
+        self._ap = ap
+
+    def stop_ap(self):
+        ap = getattr(self, "_ap", None)
+        if ap is not None:
+            ap.active(False)
 
     def _ensure(self):
         if self._pins is not None:
