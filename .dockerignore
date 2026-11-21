@@ -1,0 +1,9 @@
+.git
+**/__pycache__
+**/*.pyc
+gateway/deploy/local
+gateway/deploy/.env
+**/*.key
+**/reader.json
+renderer
+.venv

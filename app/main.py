@@ -10,9 +10,11 @@ import book
 import gauge
 import input
 import library
+import boot
 import panel
 import state
 import sync
+import update
 
 APP_FILES = (
     "main.py",
@@ -26,7 +28,7 @@ APP_FILES = (
     "sync.py",
 )
 
-MENU = ("Continue", "Library")
+MENU = ("Continue", "Library", "Setup")
 
 
 def _join(root, name):
@@ -130,6 +132,9 @@ def boot_update(root, app_directory):
         st["trial"] = "attempt"
         state.save(root, st)
         return "attempt"
+    # A gateway update waits for menu or back. Do not swap it on boot.
+    if update.ready(root):
+        return "ok"
     if not _exists(_join(_join(root, "next"), "main.py")):
         return "ok"
     try:
@@ -181,11 +186,14 @@ def dispatch(st, reason, library_count):
         elif reason == "back":
             st["mode"] = "reading"
         elif reason == "menu":
-            if int(st["index"]) <= 0:
+            index = int(st["index"])
+            if index <= 0:
                 st["mode"] = "reading"
-            else:
+            elif index == 1:
                 st["mode"] = "library"
                 st["index"] = 0
+            else:
+                st["open_setup"] = True
         return 0
     if mode == "library":
         last = library_count - 1
@@ -209,6 +217,7 @@ def _persist(root, st):
     if st.get("trial") == "attempt":
         st["trial"] = ""
     state.save(root, st)
+    boot.good_sleep(root)
 
 
 def _cpu_sleep(hw, cfg):
@@ -257,6 +266,19 @@ def step(hw):
     if not st.get("profile"):
         st["profile"] = cfg["profile"]
     reason = input.read_reason(hw)
+    if update.ready(root):
+        record = update.read_ready(root)
+        if reason == "menu":
+            update.install(root, hw.app_dir, hw)
+            hw.reset()
+            return
+        if reason == "back":
+            update.skip(root)
+        else:
+            _show(hw, cfg, st, panel.message_image("update %s" % record.get("version", "")))
+            _persist(root, st)
+            _cpu_sleep(hw, cfg)
+            return
     if gauge.low(hw, cfg["low_voltage"]):
         reading = gauge.read(hw)
         st["mode"] = "sleeping"
@@ -275,7 +297,22 @@ def step(hw):
     files = library.list_books(root)
     delta = dispatch(st, reason, len(files))
     if st.pop("held_sync", False):
-        sync.sync_now(root, st.get("profile") or cfg["profile"])
+        result = sync.sync_now(root, st.get("profile") or cfg["profile"], hw)
+        if result.get("reason") == "tls":
+            _show(hw, cfg, st, panel.message_image("cert verify failed"))
+            _persist(root, st)
+            _cpu_sleep(hw, cfg)
+            return
+    if st.pop("open_setup", False):
+        import setup_ap
+        session = setup_ap.Session(hw, hw.app_dir)
+        hw.setup_session = session
+        _show(hw, cfg, st, setup_ap.screen(session))
+        if not hw.fake:
+            setup_ap.serve(hw, hw.app_dir)
+        _persist(root, st)
+        _cpu_sleep(hw, cfg)
+        return
     picked = st.pop("pick", None)
     if picked is not None and 0 <= picked < len(files):
         st["book"] = files[picked]["name"]

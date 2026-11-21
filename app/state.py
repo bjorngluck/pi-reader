@@ -14,6 +14,9 @@ DEFAULTS = {
     "partials": 10,
     "index": 0,
     "trial": "",
+    "trial_boots": 0,
+    "pending_confirm": 0,
+    "version": "",
 }
 
 
@@ -60,6 +63,9 @@ def load(root):
     state["partials"] = int(state["partials"])
     state["index"] = int(state["index"])
     state["trial"] = state["trial"] or ""
+    state["trial_boots"] = int(state["trial_boots"] or 0)
+    state["pending_confirm"] = int(state["pending_confirm"] or 0)
+    state["version"] = str(state["version"] or "")
     return state
 
 
@@ -73,5 +79,8 @@ def save(root, state):
     data["partials"] = int(data["partials"])
     data["index"] = int(data["index"])
     data["trial"] = data["trial"] or ""
+    data["trial_boots"] = int(data["trial_boots"] or 0)
+    data["pending_confirm"] = int(data["pending_confirm"] or 0)
+    data["version"] = str(data["version"] or "")
     text = json.dumps(data)
     atomic_write(_path(root), text.encode("utf-8"))
