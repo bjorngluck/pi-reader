@@ -34,10 +34,12 @@ openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
 printf '%s\n' "subjectAltName=DNS:gateway.example" "basicConstraints=CA:FALSE" > "$TMP/server.ext"
 openssl x509 -req -in "$TMP/server.csr" \
     -CA "$TMP/certs/ca.pem" -CAkey "$TMP/certs/ca.key" \
-    -out "$TMP/certs/tls.pem" -days 2 -set_serial 1 \
+    -out "$TMP/certs/leaf.pem" -days 2 -set_serial 1 \
     -extfile "$TMP/server.ext" >/dev/null 2>&1
+# fullchain.pem is the leaf plus the issuing cert. The reader only has the root.
+cat "$TMP/certs/leaf.pem" "$TMP/certs/ca.pem" > "$TMP/certs/fullchain.pem"
 # The test cert is throwaway. Mode 644 lets uid 10001 read it without a chown.
-chmod 644 "$TMP/certs/tls.pem" "$TMP/certs/tls.key" "$TMP/certs/ca.pem" "$TMP/certs/ca.key"
+chmod 644 "$TMP/certs/fullchain.pem" "$TMP/certs/tls.key" "$TMP/certs/ca.pem" "$TMP/certs/ca.key"
 
 docker build -f "$ROOT/gateway/Dockerfile" -t pi-reader-gateway:test "$ROOT"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
@@ -47,7 +49,7 @@ docker run -d --name "$NAME" \
     --user 10001:10001 \
     -p "127.0.0.1:${PORT}:8443" \
     -e GATEWAY_PORT=8443 \
-    -e GATEWAY_CERT_FILE=/certs/tls.pem \
+    -e GATEWAY_CERT_FILE=/certs/fullchain.pem \
     -e GATEWAY_KEY_FILE=/certs/tls.key \
     -e GATEWAY_PUBLISH=/releases \
     -e GATEWAY_DATA=/data \

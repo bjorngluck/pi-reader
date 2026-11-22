@@ -70,6 +70,12 @@ A successful save leaves setup and runs one sync with no chord. The screen shows
 
 The form takes up to three networks, an `https://` gateway URL, a pairing code, or a raw key. A blank field keeps the stored value. Saved secrets render as `set` and are not echoed. Save tries the networks in order, then the gateway. A failure leaves the previous config file untouched. The gateway URL must be `https://`. The reader splits host and port (default listen port on the gateway is 8443; set `GATEWAY_PORT` in `gateway/deploy/.env`) and checks the certificate hostname against the host only.
 
+The same form can paste or upload one root PEM. It must be a single certificate (`BEGIN CERTIFICATE` through `END CERTIFICATE`, base64, at most 4 KB). A second certificate or a private key is rejected. A blank root field keeps the current roots. "Reset to Let's Encrypt" clears the override and verifies with the bundled ISRG Root X1 and X2 files again. The new roots are used for the save-time gateway check. If that check fails, the previous `reader.json` is left as it was, including the previous roots. There is no way to turn verification off.
+
+Custom roots are stored in `reader.json` on flash (at most two), in the same atomic write as the rest of that file. They are not written to the SD card. A normal update does not replace `reader.json` or `ca/override-1.pem` and `ca/override-2.pem`. When the override is set, `tlsclient.ca_paths` uses it instead of the ISRG files. The e-ink screen and the setup page show `sha256:` plus the first 16 hex digits of the active custom root, or `let's encrypt default` when the override is clear. Compare that fingerprint with the root you meant to trust before you save.
+
+The gateway must serve `fullchain.pem`: the leaf certificate and the intermediates, not the leaf alone. The reader only has the root, so a leaf with no chain will fail verification.
+
 `python3 tools/publish.py pair` (or `docker compose run --rm gateway pair`) prints a one-time code that expires in 10 minutes. The reader posts it to `/pair` and stores the returned key. An expired or reused code is rejected.
 
 ### Sync and trial

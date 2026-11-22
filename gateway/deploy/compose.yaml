@@ -15,7 +15,7 @@ services:
       - "${GATEWAY_BIND:?set GATEWAY_BIND in .env}:${GATEWAY_PORT:-8443}:${GATEWAY_PORT:-8443}"
     environment:
       GATEWAY_PORT: "${GATEWAY_PORT:-8443}"
-      GATEWAY_CERT_FILE: /certs/tls.pem
+      GATEWAY_CERT_FILE: /certs/fullchain.pem
       GATEWAY_KEY_FILE: /certs/tls.key
       GATEWAY_PUBLISH: /releases
       GATEWAY_DATA: /data

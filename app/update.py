@@ -28,6 +28,10 @@ PROTECTED = (
     "ca/isrg-root-x2.pem",
     "app/ca/isrg-root-x1.pem",
     "app/ca/isrg-root-x2.pem",
+    "ca/override-1.pem",
+    "ca/override-2.pem",
+    "app/ca/override-1.pem",
+    "app/ca/override-2.pem",
 )
 
 CONFIG_NAME = "reader.json"
