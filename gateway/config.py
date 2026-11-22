@@ -24,7 +24,7 @@ def defaults():
     return {
         "host": "0.0.0.0",
         "port": 8443,
-        "cert_file": "/certs/tls.pem",
+        "cert_file": "/certs/fullchain.pem",
         "key_file": "/certs/tls.key",
         "publish": "/releases",
         "data": "/data",

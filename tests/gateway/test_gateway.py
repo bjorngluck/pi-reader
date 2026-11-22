@@ -26,6 +26,7 @@ class GatewayTests(unittest.TestCase):
     def test_default_port_and_secret_env_refused(self):
         cfg = config.load_config(env={})
         self.assertEqual(cfg["port"], 8443)
+        self.assertTrue(cfg["cert_file"].endswith("fullchain.pem"))
         with self.assertRaises(SystemExit):
             config.load_config(env={"GATEWAY_HMAC_KEY": "nope"})
         with self.assertRaises(SystemExit):

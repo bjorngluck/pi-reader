@@ -14,7 +14,7 @@ HMAC stays on top of TLS. `GET /manifest.json`, `GET /files/<name>`, and `POST /
 
 | Mount | Mode | Contents |
 | --- | --- | --- |
-| `/certs` | read-only | `tls.pem` and `tls.key`. External automation replaces these to rotate a wildcard. |
+| `/certs` | read-only | `fullchain.pem` (leaf plus intermediates) and `tls.key`. External automation replaces these to rotate a wildcard. |
 | `/releases` | read-write | `publish` output: `manifest.json` and `files/` |
 | `/data` | read-write | Pairing codes, per-reader keys, and reports. Each file is mode 600. |
 
@@ -45,7 +45,7 @@ docker compose run --rm gateway publish --channel dev
 ```
 mkdir -p gateway/deploy/local/certs gateway/deploy/local/releases
 cp gateway/deploy/.env.example gateway/deploy/.env
-# Drop tls.pem and tls.key into gateway/deploy/local/certs.
+# Drop fullchain.pem and tls.key into gateway/deploy/local/certs.
 # chmod 600 the key. chmod 644 the certificate. chown 10001:10001 both.
 cd gateway/deploy
 docker compose config
@@ -80,7 +80,7 @@ Description=Pi Reader gateway
 ExecStart=/usr/bin/python3 -m gateway serve
 WorkingDirectory=/srv/pi-reader
 Environment=GATEWAY_PORT=8443
-Environment=GATEWAY_CERT_FILE=/srv/pi-reader/certs/tls.pem
+Environment=GATEWAY_CERT_FILE=/srv/pi-reader/certs/fullchain.pem
 Environment=GATEWAY_KEY_FILE=/srv/pi-reader/certs/tls.key
 Environment=GATEWAY_PUBLISH=/srv/pi-reader/releases
 Environment=GATEWAY_DATA=/srv/pi-reader/data

@@ -1,23 +1,165 @@
 # HTTPS client for the reader. Verification stays on: up to two root CAs,
 # hostname checked against the host (not the port), and a clock set from NTP
 # before the handshake. A failed check does not download an update.
+# A custom root lives in the protected reader config. When it is set, it
+# replaces the Let's Encrypt files for verify. There is no skip-verify path.
 
 import os
 import socket
 
 CA_NAMES = ("ca/isrg-root-x1.pem", "ca/isrg-root-x2.pem")
+OVERRIDE_NAMES = ("ca/override-1.pem", "ca/override-2.pem")
+PENDING_NAMES = ("ca/pending-1.pem", "ca/pending-2.pem")
+PEM_MAX = 4096
+PEM_BEGIN = "-----BEGIN CERTIFICATE-----"
+PEM_END = "-----END CERTIFICATE-----"
+_B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
 
 
 class TlsError(Exception):
     pass
 
 
-def ca_paths(app_dir):
-    """Protected roots, at most two. Missing files are skipped, not replaced."""
+def _join(root, name):
+    root = root.rstrip("/")
+    return root + "/" + name
+
+
+def parse_root_pem(text):
+    """One CA certificate, or "" when the text is not a single PEM cert.
+
+    Requires the BEGIN and END lines, base64 body, and at most PEM_MAX bytes.
+    A second certificate, a private key, or a larger blob is rejected.
+    """
+    if isinstance(text, bytes):
+        try:
+            text = text.decode("utf-8")
+        except UnicodeError:
+            return ""
+    if text is None:
+        return ""
+    raw = str(text).strip()
+    if not raw:
+        return ""
+    try:
+        size = len(raw.encode("utf-8"))
+    except UnicodeError:
+        return ""
+    if size > PEM_MAX:
+        return ""
+    if "PRIVATE KEY" in raw or "BEGIN RSA" in raw:
+        return ""
+    if raw.count(PEM_BEGIN) != 1 or raw.count(PEM_END) != 1:
+        return ""
+    if not raw.startswith(PEM_BEGIN) or not raw.endswith(PEM_END):
+        return ""
+    body = raw[len(PEM_BEGIN):-len(PEM_END)]
+    compact = "".join(body.split())
+    if not compact or len(compact) % 4:
+        return ""
+    for ch in compact:
+        if ch not in _B64:
+            return ""
+    try:
+        import binascii
+        der = binascii.a2b_base64(compact)
+    except Exception:
+        return ""
+    if not der or der[0] != 0x30:
+        return ""
+    wrapped = _format_pem(compact)
+    try:
+        import ssl
+        fn = getattr(ssl, "PEM_cert_to_DER_cert", None)
+        if fn is not None:
+            parsed = fn(wrapped)
+            if not parsed or parsed[0] != 0x30:
+                return ""
+    except Exception:
+        return ""
+    return wrapped
+
+
+def _format_pem(compact):
+    lines = []
+    index = 0
+    while index < len(compact):
+        lines.append(compact[index:index + 64])
+        index += 64
+    return PEM_BEGIN + "\n" + "\n".join(lines) + "\n" + PEM_END + "\n"
+
+
+def fingerprint(pem):
+    """Short sha256 of the certificate DER. Empty when the PEM is not a cert."""
+    parsed = parse_root_pem(pem)
+    if not parsed:
+        return ""
+    compact = "".join(parsed.replace(PEM_BEGIN, "").replace(PEM_END, "").split())
+    import binascii
+    import hashlib
+    der = binascii.a2b_base64(compact)
+    return hashlib.sha256(der).hexdigest()[:16]
+
+
+def stored_pems(app_dir):
+    """Custom roots from the protected config. At most two. Never the SD card."""
+    import update
+    data = update.load_reader(app_dir) or {}
     found = []
-    root = app_dir.rstrip("/")
+    for item in data.get("roots") or []:
+        pem = parse_root_pem(item)
+        if not pem:
+            continue
+        found.append(pem)
+        if len(found) == 2:
+            break
+    return found
+
+
+def root_label(app_dir):
+    """Fingerprint of the first custom root, or the Let's Encrypt default."""
+    pems = stored_pems(app_dir)
+    if not pems:
+        return "let's encrypt default"
+    return "sha256:" + fingerprint(pems[0])
+
+
+def _write_pem(path, pem):
+    import state
+    folder = path.rsplit("/", 1)[0]
+    if folder:
+        try:
+            os.mkdir(folder)
+        except OSError:
+            pass
+    state.atomic_write(path, pem.encode("utf-8"))
+
+
+def materialize(app_dir, pems, names=None):
+    """Write up to two PEM roots under app_dir (flash). Returns their paths."""
+    if names is None:
+        names = OVERRIDE_NAMES
+    paths = []
+    for index, pem in enumerate(pems[:2]):
+        path = _join(app_dir, names[index])
+        _write_pem(path, pem)
+        paths.append(path)
+    return paths
+
+
+def clear_named(app_dir, names):
+    for name in names:
+        try:
+            os.remove(_join(app_dir, name))
+        except OSError:
+            pass
+
+
+def default_ca_paths(app_dir):
+    """Bundled ISRG roots, at most two. Missing files are skipped."""
+    found = []
     for name in CA_NAMES:
-        path = root + "/" + name
+        path = _join(app_dir, name)
         try:
             os.stat(path)
         except OSError:
@@ -26,6 +168,19 @@ def ca_paths(app_dir):
         if len(found) == 2:
             break
     return found
+
+
+def ca_paths(app_dir):
+    """Custom roots when the protected config has them, else the ISRG files.
+
+    Verification is unchanged either way. Override files are rewritten from
+    the config so a normal app update cannot be the source of the trust anchor.
+    """
+    pems = stored_pems(app_dir)
+    if pems:
+        clear_named(app_dir, OVERRIDE_NAMES[len(pems):])
+        return materialize(app_dir, pems, OVERRIDE_NAMES)
+    return default_ca_paths(app_dir)
 
 
 def parse_https(url):

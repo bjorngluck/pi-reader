@@ -117,6 +117,47 @@ def _unquote(text):
     return "".join(out)
 
 
+def parse_multipart(body, content_type):
+    """Text fields plus one uploaded PEM. The file field is rootfile."""
+    if isinstance(body, str):
+        body = body.encode("utf-8")
+    marker = ""
+    for piece in str(content_type or "").split(";"):
+        piece = piece.strip()
+        if piece.lower().startswith("boundary="):
+            marker = piece.split("=", 1)[1].strip().strip('"')
+    if not marker:
+        return {}
+    delim = b"--" + marker.encode("utf-8")
+    out = {}
+    for chunk in body.split(delim):
+        if b"Content-Disposition" not in chunk:
+            continue
+        head, _, data = chunk.partition(b"\r\n\r\n")
+        if data.endswith(b"\r\n"):
+            data = data[:-2]
+        if data.endswith(b"--"):
+            data = data[:-2]
+        try:
+            text = data.decode("utf-8")
+        except UnicodeError:
+            continue
+        disp = head.decode("utf-8", "replace")
+        name = ""
+        if 'name="' in disp:
+            name = disp.split('name="', 1)[1].split('"', 1)[0]
+        if not name:
+            continue
+        out[name] = text
+    return out
+
+
+def parse_request(body, content_type=""):
+    if "multipart/form-data" in str(content_type or "").lower():
+        return parse_multipart(body, content_type)
+    return parse_form(body)
+
+
 def parse_form(body):
     if isinstance(body, bytes):
         body = body.decode("utf-8")
@@ -140,8 +181,8 @@ def page(session, saved=None):
     """One form. Passwords and the key are never put back into the inputs."""
     saved = saved if saved is not None else (update.load_reader(session.flash_root) or {})
     nets = saved.get("networks") or []
-    parts = ["<html><body><h1>Reader setup</h1><p>Open %s</p><form method=post action=/save>" % _esc(
-        session.portal)]
+    parts = ["<html><body><h1>Reader setup</h1><p>Open %s</p>" % _esc(session.portal)]
+    parts.append("<form method=post action=/save enctype=multipart/form-data>")
     for index in range(3):
         old = nets[index] if index < len(nets) else {}
         n = index + 1
@@ -154,6 +195,11 @@ def page(session, saved=None):
     parts.append("<p>Pairing code <input name=code value=\"\"></p>")
     parts.append("<p>Key <input name=key type=password value=\"\"> %s</p>" % _mark(
         saved.get("key")))
+    label = tlsclient.root_label(session.flash_root)
+    parts.append("<p>Root %s<br>" % _esc(label))
+    parts.append("<textarea name=root></textarea> ")
+    parts.append("<input name=rootfile type=file> blank keeps the current root</p>")
+    parts.append("<p><button name=reset_roots value=1>Reset to Let's Encrypt</button></p>")
     parts.append("<p><button name=recover value=1>Install last good build</button></p>")
     parts.append("<p><button type=submit>Save</button></p></form>")
     if session.status:
@@ -168,8 +214,9 @@ def screen(session):
     panel.draw_text(buf, session.ssid[:24], 16, 16)
     panel.draw_text(buf, session.password[:24], 16, 40)
     panel.draw_text(buf, session.portal[:40], 16, 64)
+    panel.draw_text(buf, tlsclient.root_label(session.flash_root)[:40], 16, 88)
     if session.status:
-        panel.draw_text(buf, session.status[:40], 16, 96)
+        panel.draw_text(buf, session.status[:40], 16, 112)
     grid = qr.matrix(wifi_payload(session.ssid, session.password))
     qr.draw(buf, grid, 520, 16, 4, panel.set_pixel)
     return buf
@@ -183,6 +230,39 @@ def _hex_key(text):
         if ch not in "0123456789abcdefABCDEF":
             return ""
     return text.lower()
+
+
+def choose_roots(old_roots, form):
+    """Return (choice, pems).
+
+    choice is keep, set, reset, or bad. A blank paste and upload keeps the
+    stored roots. Reset drops them so verification uses the ISRG files.
+    """
+    if str(form.get("reset_roots") or "") == "1":
+        return "reset", []
+    pasted = form.get("root") or ""
+    uploaded = form.get("rootfile") or ""
+    if not str(pasted).strip() and not str(uploaded).strip():
+        kept = []
+        for item in old_roots or []:
+            pem = tlsclient.parse_root_pem(item)
+            if pem:
+                kept.append(pem)
+            if len(kept) == 2:
+                break
+        return "keep", kept
+    slots = []
+    for blob in (pasted, uploaded):
+        if not str(blob).strip():
+            continue
+        pem = tlsclient.parse_root_pem(blob)
+        if not pem:
+            return "bad", []
+        if pem not in slots:
+            slots.append(pem)
+        if len(slots) == 2:
+            break
+    return "set", slots
 
 
 def merge(old, form):
@@ -222,6 +302,10 @@ def save(session, form, now=None):
     key = old.get("key") or ""
     raw = _hex_key(form.get("key", ""))
     code = (form.get("code") or "").strip()
+    choice, roots = choose_roots(old.get("roots") or [], form)
+    if choice == "bad":
+        session.status = "bad cert"
+        return "fail"
     if gateway and not gateway.startswith("https://"):
         session.status = "failed"
         return "fail"
@@ -229,17 +313,24 @@ def save(session, form, now=None):
         session.status = "failed"
         return "fail"
     device = old.get("device_id") or ("pireader-" + mac_last4(session.hw.mac()))
-    cas = tlsclient.ca_paths(session.flash_root)
+    if choice == "set":
+        cas = tlsclient.materialize(session.flash_root, roots, tlsclient.PENDING_NAMES)
+    elif choice == "reset":
+        cas = tlsclient.default_ca_paths(session.flash_root)
+    else:
+        cas = tlsclient.ca_paths(session.flash_root)
     if code:
         try:
             key = update.redeem_code(gateway, code, device, cas, session.hw)
         except (update.UpdateError, tlsclient.TlsError, ValueError, OSError):
             session.status = "failed"
+            tlsclient.clear_named(session.flash_root, tlsclient.PENDING_NAMES)
             return "fail"
     elif raw:
         key = raw
     if not update.probe_gateway(gateway, key, device, cas, session.hw):
         session.status = "failed"
+        tlsclient.clear_named(session.flash_root, tlsclient.PENDING_NAMES)
         _same(path, before)
         return "fail"
     data = {
@@ -248,7 +339,17 @@ def save(session, form, now=None):
         "networks": networks,
         "key": key,
     }
+    if choice == "set":
+        data["roots"] = roots
+    elif choice == "keep" and roots:
+        data["roots"] = roots
     update.save_reader(session.flash_root, data)
+    tlsclient.clear_named(session.flash_root, tlsclient.PENDING_NAMES)
+    if choice == "set":
+        tlsclient.materialize(session.flash_root, roots, tlsclient.OVERRIDE_NAMES)
+        tlsclient.clear_named(session.flash_root, tlsclient.OVERRIDE_NAMES[len(roots):])
+    elif choice == "reset":
+        tlsclient.clear_named(session.flash_root, tlsclient.OVERRIDE_NAMES)
     session.status = "saved"
     session.closed = "saved"
     if form.get("recover") != "1":
@@ -281,14 +382,14 @@ def _same(path, before):
         state.atomic_write(path, before)
 
 
-def handle(session, method, path, body, client_id, now=None):
+def handle(session, method, path, body, client_id, now=None, content_type=""):
     now = _clock(session.hw, now)
     if not accept_client(session, client_id, now):
         return 403, b"one client"
     if method == "GET" and path.split("?", 1)[0] in ("/", "/save"):
         return 200, page(session).encode("utf-8")
     if method == "POST" and path.split("?", 1)[0] == "/save":
-        result = save(session, parse_form(body), now)
+        result = save(session, parse_request(body, content_type), now)
         text = page(session)
         if result == "ok":
             return 200, text.encode("utf-8")
@@ -380,15 +481,19 @@ def serve(hw, flash_root=None, session=None, now=None):
                 method = bits[0] if bits else "GET"
                 target = bits[1] if len(bits) > 1 else "/"
                 length = 0
+                content_type = ""
                 for row in head.split(b"\r\n")[1:]:
                     if row.lower().startswith(b"content-length:"):
                         length = int(row.split(b":", 1)[1].strip() or b"0")
+                    elif row.lower().startswith(b"content-type:"):
+                        content_type = row.split(b":", 1)[1].strip().decode("utf-8")
                 while len(rest) < length:
                     block = conn.recv(1024)
                     if not block:
                         break
                     rest += block
-                status, body = handle(session, method, target, rest[:length], client)
+                status, body = handle(
+                    session, method, target, rest[:length], client, content_type=content_type)
                 conn.send(b"HTTP/1.0 %d\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % (
                     status, len(body)) + body)
             except OSError:
