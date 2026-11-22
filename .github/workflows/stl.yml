@@ -73,7 +73,7 @@ jobs:
           case/stl/print/coupon_cover_corner.stl
           case/stl/print/coupon_cap_black.stl
           case/stl/print/coupon_cap_white.stl
-          case/stl/print/coupons/coupon_fit_bridge_closed.stl
+          case/stl/print/coupons/coupon_fit_zip_anchor.stl
           case/stl/print/coupons/coupon_fit_pwr.stl
           EOF
           exit "$missing"
