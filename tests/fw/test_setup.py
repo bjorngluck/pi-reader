@@ -11,6 +11,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "app"))
 
 import board
+import panel
 import qr
 import setup_ap
 import update
@@ -129,6 +130,26 @@ class SetupTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(hw.wifi_attempts[0][0], "first")
         self.assertEqual(hw.wifi_attempts[1][0], "second")
+
+    def test_ap_address_matches_screen_and_page(self):
+        hw = board.FakeHardware("/tmp", "/tmp")
+        self.assertFalse(hasattr(hw, "show"))
+        session = setup_ap.serve(hw, "/tmp")
+        self.assertEqual(hw.ap["ip"], board.AP_IP)
+        self.assertEqual(session.portal, "http://192.168.4.1/")
+        self.assertEqual(hw.ap["ssid"], session.ssid)
+        self.assertEqual(hw.ap["password"], session.password)
+        html = setup_ap.page(session)
+        self.assertIn("http://192.168.4.1/", html)
+        image = setup_ap.screen(session)
+        self.assertEqual(bytes(hw.last_image), bytes(image))
+        blank = bytearray(panel.PAGE)
+        panel.draw_text(blank, session.portal[:40], 16, 64)
+        panel.draw_text(blank, session.ssid[:24], 16, 16)
+        panel.draw_text(blank, session.password[:24], 16, 40)
+        for index, value in enumerate(blank):
+            if value:
+                self.assertEqual(image[index] & value, value)
 
 
 class _Seq:

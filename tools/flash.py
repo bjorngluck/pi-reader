@@ -32,9 +32,22 @@ def is_credential(name):
 
 def device_name(rel):
     rel = rel.replace("\\", "/")
+    if rel == "bench/pico/sdcard.py":
+        return "sdcard.py"
     if rel.startswith("app/"):
         return rel[4:]
     return rel
+
+
+def source_path(root, device):
+    """Repo path for a device name. CA PEMs land in :ca/, sdcard.py at the root."""
+    device = device.replace("\\", "/")
+    if device == "sdcard.py":
+        return os.path.join(root, "bench", "pico", "sdcard.py")
+    app_path = os.path.join(root, "app", device)
+    if os.path.isfile(app_path):
+        return app_path
+    return os.path.join(root, device)
 
 
 def local_flash_files(root):
@@ -50,6 +63,9 @@ def local_flash_files(root):
             for name in sorted(os.listdir(ca)):
                 if name.endswith(".pem") and not is_credential(name):
                     names.append("app/ca/" + name)
+    sdcard = os.path.join(root, "bench", "pico", "sdcard.py")
+    if os.path.isfile(sdcard):
+        names.append("bench/pico/sdcard.py")
     boot = os.path.join(root, "boot.py")
     if os.path.isfile(boot):
         names.append("boot.py")

@@ -34,6 +34,10 @@ WAKE_NAMES = BUTTONS + ("reed", "usb_present")
 # Reed and USB present wake on either edge. Buttons wake on press (falling).
 EDGE_WAKE = ("reed", "usb_present")
 
+# MicroPython's AP interface uses this address. The portal is http://<AP_IP>/.
+AP_IP = "192.168.4.1"
+AP_MASK = "255.255.255.0"
+
 
 def app_dir():
     """Directory that holds these modules. '/' on the Pico when they live at the root."""
@@ -103,7 +107,12 @@ class FakeHardware:
         return True
 
     def start_ap(self, ssid, password):
-        self.ap = {"ssid": ssid, "password": password, "max_clients": 1}
+        self.ap = {
+            "ssid": ssid,
+            "password": password,
+            "max_clients": 1,
+            "ip": AP_IP,
+        }
 
     def stop_ap(self):
         self.ap = None
@@ -218,7 +227,9 @@ class PicoHardware:
             ap.config(essid=ssid, password=password, security=4, max_clients=1)
         except TypeError:
             ap.config(essid=ssid, password=password)
+        ap.ifconfig((AP_IP, AP_MASK, AP_IP, AP_IP))
         self._ap = ap
+        self.ap_ip = AP_IP
 
     def stop_ap(self):
         ap = getattr(self, "_ap", None)

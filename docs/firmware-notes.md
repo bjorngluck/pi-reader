@@ -20,7 +20,7 @@ library. Wi-Fi is not in this build. `sync.py` is a stub.
 | `app/gauge.py` | MAX17048 at 0x36, VSYS on ADC3 if the gauge is missing |
 | `app/sync.py` | Join a saved network and fetch one signed update |
 | `app/update.py` | Manifest HMAC, stage `/next`, install, report |
-| `app/boot.py` | Trial rollback, setup chord, good sleep |
+| `app/boot.py` | Trial rollback, auto setup, setup chord, good sleep |
 | `app/setup_ap.py` | Setup AP, portal, WIFI QR |
 | `app/tlsclient.py` | HTTPS, two roots, NTP, hostname check |
 | `app/qr.py` | WIFI QR for the setup screen |
@@ -58,15 +58,17 @@ in the profile is the reading position.
 
 ## Field update (Wi-Fi only)
 
-The closed case has no SD slot and no USB. There is no left-wall card slot and no SD `/update` drop. Wi-Fi is the only field update path. `tools/flash.sh` is the bench path, with the case open: it prints the BOOTSEL and UF2 steps, then copies changed app files with `mpremote`. It does not copy `reader.json`, `wifi.json`, or key files. No credentials are baked in at flash time.
+The closed case has no SD slot and no USB. There is no left-wall card slot and no SD `/update` drop. Wi-Fi is the only field update path. `tools/flash.sh` is the bench path, with the case open: it prints the BOOTSEL and UF2 steps, then copies changed app files with `mpremote`. It also copies `bench/pico/sdcard.py` to `:sdcard.py` and the CA PEMs to `:ca/` (the same paths `tlsclient.ca_paths` reads). It does not copy `reader.json`, `wifi.json`, or key files. No credentials are baked in at flash time.
 
 The reader keeps its networks, gateway URL, and HMAC key in `reader.json` on flash. That file is protected. So are `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, `wifi.json`, and the two CA PEMs. A normal manifest that names one of those paths is refused. `publish --core` may include the code and the CA PEMs. It still will not include `reader.json` or `wifi.json`.
 
 ### Setup
 
-Hold menu and back at boot, or choose Setup in the menu. The reader starts an access point named `pireader-` plus the last four hex digits of the MAC, with a new WPA2 password each time. The e-ink shows the SSID, the password, `http://192.0.2.1/`, and a WIFI QR (`WIFI:T:WPA;S:...;P:...;;`). One client. The portal closes on save, after 5 minutes idle, or at 10 minutes.
+The first boot opens the portal with no button chord when `reader.json` is missing or has no network or gateway. Hold menu and back to re-open setup and recovery, or choose Setup in the menu. One session starts the access point and draws the panel. The AP is named `pireader-` plus the last four hex digits of the MAC, with a new WPA2 password each time, at `192.168.4.1`. The e-ink shows the SSID, the password, `http://192.168.4.1/`, and a WIFI QR (`WIFI:T:WPA;S:...;P:...;;`). The HTML form links to that same URL. One client. The portal closes on save. After 5 minutes idle, or at 10 minutes, a configured reader closes. If it times out while still unconfigured, it redraws the QR and does not sleep blank.
 
-The form takes up to three networks, an `https://` gateway URL, a pairing code, or a raw key. A blank field keeps the stored value. Saved secrets render as `set` and are not echoed. Save tries the networks in order, then the gateway. A failure leaves the previous config file untouched. The gateway URL must be `https://`. The reader splits host and port (default listen port on the gateway is 8443) and checks the certificate hostname against the host only.
+A successful save leaves setup and runs one sync with no chord. The screen shows `READY`, or the cert, NTP, or gateway error. An empty library shows `ready, no books` instead of a blank sleep.
+
+The form takes up to three networks, an `https://` gateway URL, a pairing code, or a raw key. A blank field keeps the stored value. Saved secrets render as `set` and are not echoed. Save tries the networks in order, then the gateway. A failure leaves the previous config file untouched. The gateway URL must be `https://`. The reader splits host and port (default listen port on the gateway is 8443; set `GATEWAY_PORT` in `gateway/deploy/.env`) and checks the certificate hostname against the host only.
 
 `python3 tools/publish.py pair` (or `docker compose run --rm gateway pair`) prints a one-time code that expires in 10 minutes. The reader posts it to `/pair` and stores the returned key. An expired or reused code is rejected.
 
@@ -80,7 +82,7 @@ A `/sd/next/main.py` with no `READY` file is still the older bench swap: copy to
 
 ## Gate
 
-From an empty reader: open the portal, save a network and an `https://gateway.example:8443` URL with a pairing code, then install one published update. The simulator covers that in `tests/fw/test_gate.py`.
+From an empty reader the portal opens by itself. Save a network and an `https://gateway.example:8443` URL with a pairing code. The next step syncs once and stages the published update. An empty library still paints `ready, no books`. The simulator covers that in `tests/fw/test_gate.py`.
 
 ## MicroPython core
 

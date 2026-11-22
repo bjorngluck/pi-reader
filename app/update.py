@@ -124,6 +124,19 @@ def load_reader(flash_root):
     return data
 
 
+def configured(flash_root):
+    """True when a gateway and at least one network are stored."""
+    data = load_reader(flash_root)
+    if not data:
+        return False
+    if not str(data.get("gateway") or "").strip():
+        return False
+    for net in data.get("networks") or []:
+        if isinstance(net, dict) and str(net.get("ssid") or "").strip():
+            return True
+    return False
+
+
 def save_reader(flash_root, data):
     path = config_path(flash_root)
     _mkdirs(path)

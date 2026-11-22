@@ -228,6 +228,22 @@ def _panel_off(hw, cfg):
     panel.Panel(hw, int(cfg["full_every"])).sleep()
 
 
+def _sync_text(result, root, forced):
+    """Screen after a setup sync: READY, or the cert, NTP, or gateway error."""
+    reason = result.get("reason")
+    if reason == "tls":
+        return "cert verify failed"
+    if not forced:
+        return ""
+    if reason == "ntp":
+        return "ntp failed"
+    if not result.get("ok"):
+        return "gateway"
+    if update.ready(root):
+        return "READY"
+    return ""
+
+
 def _show(hw, cfg, st, image):
     view = panel.Panel(hw, int(cfg["full_every"]))
     st["partials"] = view.show(image, int(st["partials"]))
@@ -296,23 +312,24 @@ def step(hw):
         return
     files = library.list_books(root)
     delta = dispatch(st, reason, len(files))
-    if st.pop("held_sync", False):
-        result = sync.sync_now(root, st.get("profile") or cfg["profile"], hw)
-        if result.get("reason") == "tls":
-            _show(hw, cfg, st, panel.message_image("cert verify failed"))
+    if st.pop("open_setup", False):
+        import setup_ap
+        session = setup_ap.serve(hw, hw.app_dir)
+        if session.closed != "saved":
             _persist(root, st)
             _cpu_sleep(hw, cfg)
             return
-    if st.pop("open_setup", False):
-        import setup_ap
-        session = setup_ap.Session(hw, hw.app_dir)
-        hw.setup_session = session
-        _show(hw, cfg, st, setup_ap.screen(session))
-        if not hw.fake:
-            setup_ap.serve(hw, hw.app_dir)
-        _persist(root, st)
-        _cpu_sleep(hw, cfg)
-        return
+        st["pending_sync"] = 1
+    forced = int(st.get("pending_sync") or 0) == 1
+    if st.pop("held_sync", False) or forced:
+        st["pending_sync"] = 0
+        result = sync.sync_now(root, st.get("profile") or cfg["profile"], hw)
+        text = _sync_text(result, root, forced)
+        if text:
+            _show(hw, cfg, st, panel.message_image(text))
+            _persist(root, st)
+            _cpu_sleep(hw, cfg)
+            return
     picked = st.pop("pick", None)
     if picked is not None and 0 <= picked < len(files):
         st["book"] = files[picked]["name"]
@@ -359,6 +376,8 @@ def step(hw):
             labels = ["(no books)"]
         st["index"] = min(int(st["index"]), len(labels) - 1)
         _show(hw, cfg, st, panel.menu_image(labels, int(st["index"]), "Library"))
+    elif st["mode"] == "reading":
+        _show(hw, cfg, st, panel.message_image("ready, no books"))
     else:
         st["mode"] = "sleeping"
         st["partials"] = int(cfg["full_every"])
