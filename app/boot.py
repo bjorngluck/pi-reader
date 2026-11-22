@@ -1,8 +1,7 @@
 # Protected boot path. A normal OTA does not replace this file.
+# A missing reader.json, or one with no network or gateway, opens setup
+# with no button chord. Menu and back still re-open setup and recovery.
 # A trial that never reaches a good sleep is rolled back after N boots.
-# Holding menu and back here skips the app and opens setup mode.
-# The portal can still install the last good build. A trial that never
-# reaches a good sleep is rolled back after N boots.
 
 import json
 import os
@@ -52,6 +51,8 @@ def prepare(sd_root, app_dir, hw):
     back = hw.pin_value("back") == 0
     if menu and back:
         return "setup"
+    if not update.configured(app_dir):
+        return "setup"
     st = state.load(sd_root)
     if not _in_trial(st):
         return "ok"
@@ -75,7 +76,7 @@ def run(hw=None):
         hw = board.PicoHardware()
         hw.mount_sd()
     action = prepare(hw.sd_root, hw.app_dir, hw)
-    if action == "setup" and not hw.fake:
+    if action == "setup":
         import setup_ap
         setup_ap.serve(hw, hw.app_dir)
     return action

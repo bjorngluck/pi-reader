@@ -2,6 +2,7 @@
 # Bench flash. The closed case has no USB, so this is only for an open board.
 # First-time setup is printed every run. Then changed app files are copied.
 # No wifi config, reader key, or other credentials are copied.
+# bench/pico/sdcard.py is copied to :sdcard.py. CA PEMs are copied to :ca/.
 
 set -eu
 
@@ -74,16 +75,16 @@ if [ -z "$CHANGED" ]; then
     exit 0
 fi
 
-COPY=""
 for name in $CHANGED; do
-    if [ -f "app/$name" ]; then
-        COPY="$COPY app/$name"
-    elif [ -f "$name" ]; then
-        COPY="$COPY $name"
-    fi
+    src=$(python3 -c 'import sys; sys.path.insert(0, "tools"); import flash; print(flash.source_path(".", sys.argv[1]))' "$name")
+    case "$name" in
+        */*)
+            # shellcheck disable=SC2086
+            mpremote $MP_PORT mkdir ":$(dirname "$name")" || true
+            ;;
+    esac
+    # shellcheck disable=SC2086
+    mpremote $MP_PORT cp "$src" ":$name"
 done
-
-# shellcheck disable=SC2086
-mpremote $MP_PORT cp $COPY :
 mpremote $MP_PORT reset
 echo "reset"

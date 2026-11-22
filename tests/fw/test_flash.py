@@ -34,9 +34,25 @@ class FlashTests(unittest.TestCase):
                     handle.write(b"x")
             with open(os.path.join(app, "ca", "isrg-root-x1.pem"), "wb") as handle:
                 handle.write(b"pem")
+            pico = os.path.join(tmp, "bench", "pico")
+            os.makedirs(pico)
+            with open(os.path.join(pico, "sdcard.py"), "wb") as handle:
+                handle.write(b"driver")
             names = flash.local_flash_files(tmp)
             self.assertIn("app/main.py", names)
             self.assertIn("app/ca/isrg-root-x1.pem", names)
+            self.assertIn("bench/pico/sdcard.py", names)
+            dests = [flash.device_name(name) for name in names]
+            self.assertIn("sdcard.py", dests)
+            self.assertIn("ca/isrg-root-x1.pem", dests)
+            self.assertEqual(
+                flash.source_path(tmp, "ca/isrg-root-x1.pem"),
+                os.path.join(app, "ca", "isrg-root-x1.pem"),
+            )
+            self.assertEqual(
+                flash.source_path(tmp, "sdcard.py"),
+                os.path.join(pico, "sdcard.py"),
+            )
             blob = " ".join(names)
             self.assertNotIn("reader.json", blob)
             self.assertNotIn("wifi.json", blob)

@@ -17,6 +17,7 @@ DEFAULTS = {
     "trial_boots": 0,
     "pending_confirm": 0,
     "version": "",
+    "pending_sync": 0,
 }
 
 
@@ -66,6 +67,7 @@ def load(root):
     state["trial_boots"] = int(state["trial_boots"] or 0)
     state["pending_confirm"] = int(state["pending_confirm"] or 0)
     state["version"] = str(state["version"] or "")
+    state["pending_sync"] = int(state["pending_sync"] or 0)
     return state
 
 
@@ -82,5 +84,6 @@ def save(root, state):
     data["trial_boots"] = int(data["trial_boots"] or 0)
     data["pending_confirm"] = int(data["pending_confirm"] or 0)
     data["version"] = str(data["version"] or "")
+    data["pending_sync"] = int(data["pending_sync"] or 0)
     text = json.dumps(data)
     atomic_write(_path(root), text.encode("utf-8"))

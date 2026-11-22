@@ -2,16 +2,16 @@
 # protected flash config. Saved secrets are not echoed. A blank field keeps
 # the previous value. The gateway URL has to be https.
 
-import json
 import random
 
+import board
 import panel
 import qr
 import state
 import tlsclient
 import update
 
-PORTAL = "http://192.0.2.1/"
+PORTAL = "http://%s/" % board.AP_IP
 IDLE_S = 300
 LIMIT_S = 600
 _ALPHABET = "abcdefghijkmnopqrstuvwxyz23456789"
@@ -140,7 +140,8 @@ def page(session, saved=None):
     """One form. Passwords and the key are never put back into the inputs."""
     saved = saved if saved is not None else (update.load_reader(session.flash_root) or {})
     nets = saved.get("networks") or []
-    parts = ["<html><body><h1>Reader setup</h1><form method=post action=/save>"]
+    parts = ["<html><body><h1>Reader setup</h1><p>Open %s</p><form method=post action=/save>" % _esc(
+        session.portal)]
     for index in range(3):
         old = nets[index] if index < len(nets) else {}
         n = index + 1
@@ -250,6 +251,10 @@ def save(session, form, now=None):
     update.save_reader(session.flash_root, data)
     session.status = "saved"
     session.closed = "saved"
+    if form.get("recover") != "1":
+        st = state.load(session.hw.sd_root)
+        st["pending_sync"] = 1
+        state.save(session.hw.sd_root, st)
     if form.get("recover") == "1":
         try:
             update.recover(session.hw.sd_root, session.flash_root, session.hw)
@@ -291,12 +296,49 @@ def handle(session, method, path, body, client_id, now=None):
     return 404, b"missing"
 
 
-def serve(hw, flash_root=None):
-    """Block until save, idle, or the 10 minute cap. The AP allows one client."""
-    session = Session(hw, flash_root or hw.app_dir)
+def show_screen(session):
+    """Draw the QR screen through panel.Panel. PicoHardware has no show method."""
+    image = screen(session)
+    view = panel.Panel(session.hw, 10)
+    partials = int(getattr(session.hw, "partials", 10) or 0)
+    session.hw.partials = view.show(image, partials)
+    session.hw.last_image = view.last_image
+    session.hw.last_kind = view.last_kind
+    return image
+
+
+def keep_unconfigured(session, now):
+    """Timeout on an unconfigured reader redraws the QR and stays open.
+
+    A configured reader still closes. This never sleeps the panel.
+    """
+    poll(session, now)
+    if session.closed not in ("idle", "timeout"):
+        return False
+    if update.configured(session.flash_root):
+        return False
+    session.closed = ""
+    session.status = ""
+    session.started = now
+    session.last = now
+    show_screen(session)
+    return True
+
+
+def serve(hw, flash_root=None, session=None, now=None):
+    """One session. The AP credentials are the ones drawn on the panel.
+
+    Blocks until save, or until idle or the 10 minute cap on a reader that
+    already has a network and gateway. An unconfigured timeout redraws the QR
+    and keeps the portal up, so the panel never sleeps blank.
+    """
+    if session is None:
+        session = Session(hw, flash_root or hw.app_dir, now=now)
     hw.start_ap(session.ssid, session.password)
-    if hasattr(hw, "show"):
-        hw.show(screen(session))
+    show_screen(session)
+    hw.setup_session = session
+    if getattr(hw, "fake", False) and not getattr(hw, "portal_listen", False):
+        return session
     import socket
     srv = socket.socket()
     try:
@@ -308,7 +350,9 @@ def serve(hw, flash_root=None):
     srv.settimeout(1)
     try:
         while not session.closed:
-            poll(session, _clock(hw, None))
+            now = _clock(hw, None)
+            if keep_unconfigured(session, now):
+                continue
             if session.closed:
                 break
             try:

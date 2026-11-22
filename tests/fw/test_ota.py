@@ -141,6 +141,12 @@ class OtaTests(unittest.TestCase):
             os.makedirs(app)
             with open(os.path.join(app, "main.py"), "wb") as handle:
                 handle.write(b"OLD")
+            update.save_reader(app, {
+                "device_id": "pireader-4455",
+                "gateway": "https://gateway.example:8443",
+                "networks": [{"ssid": "example", "password": "x"}],
+                "key": "ab" * 16,
+            })
             transport = MapTransport([("main.py", b"NEW")])
             hw = board.FakeHardware(sd, app)
             update.fetch(sd, transport, KEY, hw)

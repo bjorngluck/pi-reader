@@ -1,7 +1,7 @@
 # Pico 2 W bench
 
 Panel, SD, buttons, and the fuel gauge on a Pico 2 W with MicroPython.
-Run these after the Pi Zero 2 W refresh check in `../README.md`.
+This is the official bench. Run `01_panel.py` through `04_gauge.py` with `mpremote run` on the reader. `../bench_refresh.py` is legacy.
 
 Partial refresh only works on a Waveshare 7.5in V2 sold after 2023-10-24.
 The date sticker on the panel is the record. Script 01 asks you to type it.
