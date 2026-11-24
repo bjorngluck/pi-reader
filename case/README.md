@@ -1,6 +1,6 @@
 # case
 
-OpenSCAD case for the Pi Reader, v0.4p (final design). Source is `pi_reader_case.scad`, with `gauge_mount.scad` (the Pico Panel gauge mount, used unchanged), `sd_coupon.scad` and `pwr_coupon.scad` (the signed off fit coupons). Run `clash_test.sh` to repeat the clash check, and `../tools/wirecheck.py` and `../tools/bridgecheck.py` for the wires and bridges.
+OpenSCAD case for the Pi Reader, v0.4t (final design; v0.4t turned the Pico 180 deg so its USB points to the top edge, see decision 65). Source is `pi_reader_case.scad`, with `gauge_mount.scad` (the Pico Panel gauge mount, used unchanged), `sd_coupon.scad` and `pwr_coupon.scad` (the signed off fit coupons). Run `clash_test.sh` to repeat the clash check, and `../tools/wirecheck.py` and `../tools/bridgecheck.py` for the wires and bridges.
 
 Print STLs for the current case live in `stl/print/` (print pose, z=0 on the bed), fit coupons in `stl/print/coupons/`. Assembly-pose copies of the same parts are in `stl/`. Rebuild all of them with `export_stl.sh`. The `stl` GitHub Actions workflow runs that export when files under `case/` change, and uploads a fresh build as the `pi-reader-stl` artifact. The workflow does not commit the files back. Versions are tracked by git history, commit messages and release tags, not by folders (decision 56).
 
