@@ -39,11 +39,13 @@ class EPD:
         self.buf_bytes = BUF_BYTES
         self.partial_on = False
         self.cs = Pin(CS, Pin.OUT, value=1)
-        self.dc = Pin(DC, Pin.OUT, value=0)
         self.rst = Pin(RST, Pin.OUT, value=1)
         self.busy = Pin(BUSY, Pin.IN, Pin.PULL_UP)
+        # SPI(1) defaults MISO to GP8, which is DC. Pass miso=None, then
+        # claim GP8 as an output. Creating DC first lets SPI take the pin back.
         self.spi = SPI(1, baudrate=4000000, polarity=0, phase=0,
-                       sck=Pin(CLK), mosi=Pin(DIN))
+                       sck=Pin(CLK), mosi=Pin(DIN), miso=None)
+        self.dc = Pin(DC, Pin.OUT, value=0)
         self.init()
 
     def send_command(self, command):
@@ -79,7 +81,7 @@ class EPD:
         time.sleep_ms(100)
         while self.busy.value() == 0:
             self.send_command(0x71)
-            time.sleep_ms(1)
+            time.sleep_ms(20)
         ms = time.ticks_diff(time.ticks_ms(), t0)
         time.sleep_ms(20)
         return ms
