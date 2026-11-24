@@ -10,12 +10,14 @@ The date sticker on the panel is the record. Script 01 asks you to type it.
 
 | Function | Pins |
 | --- | --- |
-| Panel SPI1 | CLK GP10, DIN GP11, CS GP9, DC GP8, RST GP12, BUSY GP13 |
+| Panel SPI1 | CLK GP10, DIN GP11, CS GP9, DC GP8, RST GP12, BUSY GP13. No MISO |
 | microSD SPI0 | CLK GP18, MOSI GP19, MISO GP16, CS GP17 |
 | Buttons to GND, internal pull-ups | prev GP14, next GP15, menu GP20, back GP21 |
 | Reed (cover) to GND, internal pull-up | GP7 |
 | MAX17048 I2C0, address 0x36 | SDA GP4, SCL GP5 |
 | VSYS fallback | ADC3 is VSYS/3 |
+
+SPI(1) on this chip defaults MISO to GP8. GP8 is the panel DC pin. `epd75.py` builds the SPI object with `miso=None`, then creates `Pin(8, Pin.OUT)` for DC. If DC is created first, SPI takes GP8 back and the panel never sees the data/command line.
 
 The Waveshare framebuffer is 1 = white. EPBK pages are 1 = black, so
 `epd75.display_epbk()` inverts that buffer and writes the page to command

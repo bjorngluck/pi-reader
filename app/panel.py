@@ -176,7 +176,7 @@ class Panel:
                 self.hw.sleep_ms(20)
                 return
             self._cmd(0x71)
-            self.hw.sleep_ms(1)
+            self.hw.sleep_ms(20)
 
     def _refresh(self):
         t0 = self.hw.ticks_ms()

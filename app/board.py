@@ -240,9 +240,11 @@ class PicoHardware:
         if self._pins is not None:
             return
         from machine import Pin, SPI
+        # SPI(1) defaults MISO to GP8, which is panel DC. miso=None leaves
+        # that pin free. The DC output is created after the SPI object.
         self._spi = SPI(
             1, baudrate=4000000, polarity=0, phase=0,
-            sck=Pin(PINS["clk"]), mosi=Pin(PINS["din"]),
+            sck=Pin(PINS["clk"]), mosi=Pin(PINS["din"]), miso=None,
         )
         self._pins = {
             "panel_cs": Pin(PINS["panel_cs"], Pin.OUT, value=1),
