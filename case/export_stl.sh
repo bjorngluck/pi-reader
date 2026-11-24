@@ -1,5 +1,5 @@
 #!/bin/bash
-# Exports the v0.4s STLs (one current design set, versions live in git): assembly pose into stl/, print pose (z=0 on the bed) into stl/print/,
+# Exports the v0.4t STLs (one current design set, versions live in git): assembly pose into stl/, print pose (z=0 on the bed) into stl/print/,
 # fit coupons into stl/print/coupons/.
 cd "$(dirname "$0")"
 mkdir -p stl/print/coupons
