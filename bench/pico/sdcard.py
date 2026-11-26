@@ -179,12 +179,13 @@ class SDCard:
     def readinto(self, buf, release):
         self.cs(0)
 
-        # read until start byte (0xff)
-        for i in range(_CMD_TIMEOUT):
+        # Poll the data token. A 1 ms sleep here costs a millisecond per
+        # sector and dominates a page read. A few hundred clocks is enough
+        # for the card to leave busy.
+        for i in range(2048):
             self.spi.readinto(self.tokenbuf, 0xFF)
             if self.tokenbuf[0] == _TOKEN_DATA:
                 break
-            time.sleep_ms(1)
         else:
             self.cs(1)
             raise OSError("timeout waiting for response")

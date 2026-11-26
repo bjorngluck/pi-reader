@@ -352,6 +352,8 @@ class PicoHardware:
         cs = Pin(PINS["sd_cs"], Pin.OUT, value=1)
         card = sdcard.SDCard(spi, cs)
         try:
+            import book
+            book.raise_sd_baud(spi, card)
             os.mount(card, "/sd")
         except OSError as exc:
             print("sd", exc)
