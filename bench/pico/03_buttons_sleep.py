@@ -1,14 +1,17 @@
-# lightsleep, wake on the four buttons and the reed, then show the next page.
-# Prints press-to-page-shown ms. That interval starts when lightsleep returns
-# on the button edge and ends when the full refresh has released BUSY, so it
-# includes panel init. The pin handler only records which pin. ticks_ms()
-# there still reads the time sleep began, because the clock is resynced
-# after the handler runs.
+# lightsleep, then read the buttons. The first IRQ name is not the source:
+# on this port it has reported the wrong pin (back as prev, menu as back,
+# and GP15 or GP14 as nothing).
+#
+# After lightsleep returns, wait about 20 ms and read GP14, GP15, GP20, GP21,
+# and GP7. Every pin that is low (value 0) is the source. If none are low,
+# print the IRQ name with an irq_only tag and sleep again. Do not turn a page.
+# press_to_page_ms starts when lightsleep returns and ends when BUSY releases.
+# A ticks_ms() sample inside the pin handler still reads the time sleep began.
 #
 # Buttons, to GND, internal pull-ups: prev GP14, next GP15, menu GP20, back GP21.
 # GP15 is also an SPI1 TX pin. It is set back to a pulled-up input before the
 # falling-edge wake IRQ is armed, after the panel SPI object exists.
-# Reed (cover) GP7, to GND, internal pull-up. A change of the reed wakes too.
+# Reed (cover) GP7, to GND, internal pull-up. A low reed is reported too.
 #
 # machine.lightsleep() with no timeout enters dormant mode. On current
 # MicroPython that path only arms the wireless host-wake pin, so the buttons
@@ -30,6 +33,9 @@ BUTTONS = (
     (21, "back"),
 )
 REED = (7, "reed")
+# Printed on every return from lightsleep, in this order.
+RAW_PINS = (14, 15, 20, 21, 7)
+DEBOUNCE_MS = 20
 SLEEP_MS = 3600000
 
 pressed = {"name": None}
@@ -50,21 +56,43 @@ def arm(pin, name, trigger):
 
 
 def make_pins():
-    pins = []
+    """List of (gp, name, pin). The pin objects stay alive across lightsleep."""
+    items = []
     for gp, name in BUTTONS:
-        pins.append(arm(Pin(gp, mode=Pin.IN, pull=Pin.PULL_UP), name, Pin.IRQ_FALLING))
+        items.append((gp, name, arm(Pin(gp, mode=Pin.IN, pull=Pin.PULL_UP), name, Pin.IRQ_FALLING)))
     gp, name = REED
-    pins.append(arm(
+    items.append((gp, name, arm(
         Pin(gp, mode=Pin.IN, pull=Pin.PULL_UP),
         name,
         Pin.IRQ_FALLING | Pin.IRQ_RISING,
-    ))
-    return pins
+    )))
+    return items
 
 
-def disarm(pins):
-    for pin in pins:
+def disarm(items):
+    for _gp, _name, pin in items:
         pin.irq(handler=None)
+
+
+def read_levels(items):
+    by_gp = {}
+    for gp, _name, pin in items:
+        by_gp[gp] = pin.value()
+    return by_gp
+
+
+def low_names(values):
+    found = []
+    for gp, name in BUTTONS + (REED,):
+        if values[gp] == 0:
+            found.append(name)
+    return found
+
+
+def format_pins(values):
+    return "gp14=%d gp15=%d gp20=%d gp21=%d gp7=%d" % (
+        values[14], values[15], values[20], values[21], values[7],
+    )
 
 
 def show(epd, n, source):
@@ -98,23 +126,30 @@ def main():
     epd.sleep()
     while True:
         pressed["name"] = None
-        pins = make_pins()
+        items = make_pins()
         print("asleep")
         time.sleep_ms(200)
-        # Drop an edge from the settle window. The wake edge is the one
-        # that makes lightsleep return.
+        # Drop an edge from the settle window. It is not a wake source.
         pressed["name"] = None
-        while pressed["name"] is None:
-            machine.lightsleep(SLEEP_MS)
+        machine.lightsleep(SLEEP_MS)
         t0 = time.ticks_ms()
-        name = pressed["name"]
-        disarm(pins)
+        irq_name = pressed["name"]
+        time.sleep_ms(DEBOUNCE_MS)
+        values = read_levels(items)
+        print("pins %s" % format_pins(values))
+        lows = low_names(values)
+        disarm(items)
+        if not lows:
+            if irq_name:
+                print("source %s irq_only" % irq_name)
+            continue
+        source = "+".join(lows)
         page += 1
         epd.init()
-        show(epd, page, name)
+        show(epd, page, source)
         dt = time.ticks_diff(time.ticks_ms(), t0)
         print("press_to_page_ms %d" % dt)
-        print("source %s" % name)
+        print("source %s" % source)
         epd.sleep()
 
 

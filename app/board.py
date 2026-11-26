@@ -311,6 +311,8 @@ class PicoHardware:
         self._wake = None
 
         def latch(name):
+            # Kept for diagnostics. The button source is the pin level
+            # after wake (see input.read_reason), not this first IRQ.
             def handler(_pin):
                 if self._wake is None:
                     self._wake = name

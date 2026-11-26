@@ -45,6 +45,31 @@ class InputTests(unittest.TestCase):
         closed["reed"] = 0
         self.assertEqual(input.classify(closed), "reed_closed")
 
+    def test_low_pins_beat_the_irq_name(self):
+        idle = {name: 1 for name in input.SENSE}
+        self.assertEqual(input.low_names(idle), [])
+        both = dict(idle)
+        both["back"] = 0
+        both["prev"] = 0
+        self.assertEqual(input.low_names(both), ["prev", "back"])
+        hw = board.FakeHardware(os.path.join(HERE, "unused"))
+        hw.set_wake("prev")
+        hw.pin_value("back", 0)
+        self.assertEqual(input.read_reason(hw), "back")
+        self.assertIsNone(hw.take_wake())
+        hw.pin_value("back", 1)
+        hw.pin_value("menu", 0)
+        hw.pin_value("back", 0)
+        self.assertEqual(input.read_reason(hw), "hold_back_menu")
+
+    def test_irq_only_wake_is_idle(self):
+        hw = board.FakeHardware(os.path.join(HERE, "unused"))
+        hw.set_wake("prev")
+        before = hw._ticks
+        self.assertEqual(input.read_reason(hw), "idle")
+        self.assertGreaterEqual(hw._ticks - before, input.DEBOUNCE_MS)
+        self.assertIsNone(hw.take_wake())
+
     def test_next_then_fresh_boot_keeps_the_page(self):
         with tempfile.TemporaryDirectory() as tmp:
             build_image.build(tmp)

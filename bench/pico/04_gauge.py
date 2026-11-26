@@ -1,6 +1,8 @@
 # MAX17048 on I2C0 SDA GP4, SCL GP5, address 0x36.
-# Prints VCELL, SOC, and CRATE next to the VSYS/3 reading on ADC3.
-# ADC3 is GPIO29. The divider is VSYS/3, so the volts are the reading times 3.
+# Prints VCELL, SOC, and CRATE next to VSYS.
+# On Pico 2 W, GPIO29 is the VSYS/3 divider and is shared with the wireless
+# SPI. Drive GP25 high so the radio releases GPIO29, read ADC(29), then
+# restore GP25. VSYS volts are raw * 3 * 3.3 / 65535.
 
 import time
 from machine import ADC, I2C, Pin
@@ -27,10 +29,15 @@ def read16(i2c, reg):
 
 
 def vsys_volts():
-    # Channel 3 is the VSYS/3 divider. Scale 0..65535 to 0..3.3 V, then times 3.
-    adc = ADC(3)
-    raw = adc.read_u16()
-    return raw * 3.3 * 3 / 65535, raw
+    # GP25 high releases GPIO29 from the wireless SPI. Restore the level after.
+    pin = Pin(25)
+    level = pin.value()
+    pin.init(mode=Pin.OUT, value=1)
+    try:
+        raw = ADC(29).read_u16()
+    finally:
+        pin.init(mode=Pin.OUT, value=level)
+    return raw * 3 * 3.3 / 65535, raw
 
 
 def main():
