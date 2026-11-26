@@ -1,4 +1,4 @@
-"""MicroPython on the Pico has no struct.Struct, and GP22 must wake."""
+"""MicroPython on the Pico has no struct.Struct, and GP26 must wake."""
 
 import os
 import sys
@@ -40,8 +40,8 @@ class MicroPythonLimitTests(unittest.TestCase):
         self.assertIn("struct.unpack_from(HEADER, raw_hdr, 0)", text)
         self.assertIn("struct.unpack(ENTRY,", text)
 
-    def test_next_gp22_is_pullup_falling_wake(self):
-        self.assertEqual(board.PINS["next"], 22)
+    def test_next_gp26_is_pullup_falling_wake(self):
+        self.assertEqual(board.PINS["next"], 26)
         self.assertIn("next", board.BUTTONS)
         self.assertIn("next", board.WAKE_NAMES)
         self.assertNotIn("next", board.EDGE_WAKE)
@@ -64,7 +64,7 @@ class MicroPythonLimitTests(unittest.TestCase):
             encoding="utf-8",
         ) as handle:
             bench = handle.read()
-        self.assertIn('(22, "next")', bench)
+        self.assertIn('(26, "next")', bench)
         self.assertIn("pull=Pin.PULL_UP", bench)
         self.assertIn("Pin.IRQ_FALLING", bench)
         self.assertIn("pin.init(mode=Pin.IN, pull=Pin.PULL_UP)", bench)
@@ -87,8 +87,8 @@ class MicroPythonLimitTests(unittest.TestCase):
         ) as handle:
             bench = handle.read()
         self.assertIn("DEBOUNCE_MS = 20", bench)
-        self.assertIn("RAW_PINS = (14, 22, 20, 21, 7)", bench)
-        self.assertIn('return "gp14=%d gp22=%d gp20=%d gp21=%d gp7=%d"', bench)
+        self.assertIn("RAW_PINS = (14, 26, 20, 21, 7)", bench)
+        self.assertIn('return "gp14=%d gp26=%d gp20=%d gp21=%d gp7=%d"', bench)
         self.assertIn("if values[gp] == 0:", bench)
         self.assertIn('print("pins %s" % format_pins(values))', bench)
         self.assertIn('print("source %s irq_only" % irq_name)', bench)

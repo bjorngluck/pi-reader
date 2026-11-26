@@ -34,7 +34,7 @@ Host checks are `tests/fw/`. `tools/fake_sd/` builds a card folder and runs
 | --- | --- |
 | Panel SPI1 | CLK GP10, DIN GP11, CS GP9, DC GP8, RST GP12, BUSY GP13 |
 | microSD SPI0 | CLK GP18, MOSI GP19, MISO GP16, CS GP17 |
-| Buttons to GND, internal pull-ups | prev GP14, next GP22, menu GP20, back GP21 |
+| Buttons to GND, internal pull-ups | prev GP14, next GP26, menu GP20, back GP21 |
 | Reed (cover) to GND, internal pull-up | GP7 |
 | USB present | GP6 input, no pull. 100k/100k divider off USB 5V. High means USB is present |
 | MAX17048 I2C0, address 0x36 | SDA GP4, SCL GP5 |
