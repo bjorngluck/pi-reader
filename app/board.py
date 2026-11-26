@@ -14,7 +14,7 @@ PINS = {
     "sd_miso": 16,
     "sd_cs": 17,
     "prev": 14,
-    "next": 22,
+    "next": 26,
     "menu": 20,
     "back": 21,
     "reed": 7,

@@ -1,7 +1,7 @@
 # Four buttons and the cover reed. The pins that are still low after wake
 # are the source. The first IRQ name is not. A wake with every pin high
 # is ignored, so a released or mis-attributed IRQ does not turn a page.
-# next is GP22 (board.PINS). Pin numbers are not stored in this module.
+# next is GP26 (board.PINS). Pin numbers are not stored in this module.
 
 BUTTONS = ("prev", "next", "menu", "back")
 # Order is the report order: prev, next, menu, back, then the reed.
