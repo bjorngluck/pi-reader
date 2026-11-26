@@ -39,23 +39,102 @@ def read_exact(f, n):
     return buf
 
 
-def packbits_decode(data, out_len=PAGE_BYTES):
-    out = bytearray()
+def _packbits_into(src, dst):
+    """PackBits into a preallocated buffer. Slice copies for literals, a fill for runs.
+
+    Host tests use the same routine in app/book.py. On device the viper loop
+    below writes the framebuffer directly.
+    """
     i = 0
-    n = len(data)
-    while i < n and len(out) < out_len:
-        c = data[i]
+    o = 0
+    n = len(src)
+    out_len = len(dst)
+    while i < n and o < out_len:
+        c = src[i]
         i += 1
         if c < 128:
             take = c + 1
-            out += data[i:i + take]
+            if i + take > n:
+                raise ValueError("packbits literal")
+            end = o + take
+            if end > out_len:
+                raise ValueError("packbits length")
+            dst[o:end] = src[i:i + take]
             i += take
+            o = end
         elif c > 128:
-            out += bytes((data[i],)) * (257 - c)
+            if i >= n:
+                raise ValueError("packbits run")
+            run = 257 - c
+            end = o + run
+            if end > out_len:
+                raise ValueError("packbits length")
+            dst[o:end] = bytes((src[i],)) * run
             i += 1
-    if len(out) != out_len:
-        raise ValueError("decoded %d, expected %d" % (len(out), out_len))
-    return bytes(out)
+            o = end
+    if o != out_len:
+        raise ValueError("decoded %d, expected %d" % (o, out_len))
+
+
+try:
+    import micropython
+except ImportError:
+    micropython = None
+
+if micropython is not None:
+    @micropython.viper
+    def _packbits_viper(src, dst) -> int:
+        sp = ptr8(src)
+        dp = ptr8(dst)
+        n = int(len(src))
+        out_len = int(len(dst))
+        i = 0
+        o = 0
+        while o < out_len:
+            if i >= n:
+                break
+            c = int(sp[i]) & 0xff
+            i = i + 1
+            if c < 128:
+                take = c + 1
+                end_i = i + take
+                end_o = o + take
+                if end_i > n:
+                    return -1
+                if end_o > out_len:
+                    return -1
+                while i < end_i:
+                    dp[o] = int(sp[i]) & 0xff
+                    i = i + 1
+                    o = o + 1
+            else:
+                if c > 128:
+                    if i >= n:
+                        return -1
+                    run = 257 - c
+                    end_o = o + run
+                    if end_o > out_len:
+                        return -1
+                    b = int(sp[i]) & 0xff
+                    i = i + 1
+                    while o < end_o:
+                        dp[o] = b
+                        o = o + 1
+        if o != out_len:
+            return -1
+        return o
+else:
+    _packbits_viper = None
+
+
+def packbits_decode(data, out_len=PAGE_BYTES):
+    out = bytearray(out_len)
+    if _packbits_viper is not None:
+        if _packbits_viper(data, out) != out_len:
+            raise ValueError("decoded %d, expected %d" % (0, out_len))
+    else:
+        _packbits_into(data, out)
+    return out
 
 
 def is_dir(path):
@@ -139,8 +218,11 @@ def show_page(path, page_n):
             raise ValueError("this bench script decodes raw and PackBits only")
         t0 = time.ticks_ms()
         f.seek(offset)
-        payload = read_exact(f, comp_len)
+        payload = bytearray(comp_len)
+        got = f.readinto(payload)
         read_ms = time.ticks_diff(time.ticks_ms(), t0)
+        if got != comp_len:
+            raise OSError("short read")
     finally:
         f.close()
 

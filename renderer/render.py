@@ -3,6 +3,7 @@
 
 Default layout is portrait 480x800, rotated 90 degrees into the native
 800x480 panel buffer. `--orientation landscape` lays out 800x480 directly.
+`--rotate 180` (the default) turns that native page before packing.
 
 Subcommands:
   preview  render the first N pages in several modes to PNG + raw 1bpp buffers
@@ -545,6 +546,22 @@ def to_native(img1, portrait):
     return img1
 
 
+def page_rotate(img, rotate=180):
+    """Rotate the native 800x480 page. Default 180 is upright on the panel."""
+    if rotate == 0:
+        return img
+    if rotate == 180:
+        return img.transpose(Image.Transpose.ROTATE_180)
+    raise SystemExit("rotate must be 0 or 180")
+
+
+def rotate_of(args):
+    value = getattr(args, "rotate", 180)
+    if value not in (0, 180):
+        raise SystemExit("rotate must be 0 or 180")
+    return value
+
+
 def make_layout(args, mode):
     fonts = FontSet(mode, ttf=args.font, size=args.size, line_spacing=args.line_spacing,
                     bdf_size=args.bdf_size)
@@ -564,7 +581,9 @@ def cmd_preview(args):
         if args.chapter:
             start = toc[args.chapter - 1][0]
         for i in range(start, min(start + args.pages, len(pages))):
-            img = to_native(lay.render(pages[i], i + 1, len(pages), mode), is_portrait(args))
+            img = page_rotate(
+                to_native(lay.render(pages[i], i + 1, len(pages), mode), is_portrait(args)),
+                rotate_of(args))
             base = os.path.join(args.out, f"mode-{mode}_p{i + 1:03d}")
             img.save(base + ".png", optimize=False)
             img.resize((NATIVE_W * 2, NATIVE_H * 2), Image.Resampling.NEAREST).save(base + "_2x.png")
@@ -587,7 +606,9 @@ def build(args):
     raws, times = [], []
     for i, pg in enumerate(pages):
         t0 = time.perf_counter()
-        img = to_native(lay.render(pg, i + 1, len(pages), args.mode), is_portrait(args))
+        img = page_rotate(
+            to_native(lay.render(pg, i + 1, len(pages), args.mode), is_portrait(args)),
+            rotate_of(args))
         raws.append((page_to_raw(img, args.polarity), pg["anchor"], pg["start_char"]))
         times.append(time.perf_counter() - t0)
     src_hash = hashlib.sha256(open(args.input, "rb").read()).hexdigest()
@@ -603,6 +624,7 @@ def build(args):
         "justify": int(not args.ragged),
         "images": args.images,
         "orientation": "portrait" if is_portrait(args) else "landscape",
+        "rotate": rotate_of(args),
         "pillow": PIL.__version__,
         "freetype": features.version("freetype2"),
         "source_sha256": src_hash,
@@ -637,6 +659,8 @@ def add_common(p):
     p.add_argument("--images", default="dither", choices=["dither", "placeholder", "skip"])
     p.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait",
                    help="portrait (default) lays out 480x800 and rotates into native 800x480; landscape lays out 800x480")
+    p.add_argument("--rotate", type=int, choices=(0, 180), default=180,
+                   help="rotate the native 800x480 page before packing. 180 is upright on the panel")
     p.add_argument("--polarity", type=int, default=bookfmt.POLARITY_BLACK_IS_1,
                    help="1 = bit set means black (controller native for 0x13), 0 = bit set means white")
 
