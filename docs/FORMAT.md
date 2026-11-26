@@ -14,6 +14,9 @@ the panel. All integers are little-endian. Offsets are absolute file offsets.
   rotated 90 degrees into this buffer. `--orientation landscape` lays the text
   out at 800 x 480 with no rotation. Render params record `orientation` as
   `portrait` or `landscape`.
+* `--rotate` then turns that whole 800 x 480 page before packing. The default
+  is 180, which is upright on the panel. `0` leaves the buffer as the
+  orientation step produced it. Render params record `rotate` as `0` or `180`.
 * Polarity is stored in the header. Default and recommended: `polarity = 1`,
   a set bit means BLACK.
 
@@ -123,7 +126,7 @@ be smaller than 48000 bytes, so `comp_len <= 48000` always.
 
 UTF-8 text, one `key=value` per line, keys sorted. v0 keys: `renderer`,
 `mode`, `font`, `font_size`, `line_spacing`, `margins_trbl`, `justify`,
-`images`, `orientation`, `pillow`, `freetype`, `source_sha256`,
+`images`, `orientation`, `rotate`, `pillow`, `freetype`, `source_sha256`,
 `source_name`. No timestamps, so identical input and params give identical
 bytes (verified by building twice and comparing sha256, see README).
 

@@ -51,6 +51,8 @@ Build defaults: mode `d`, DejaVu Serif 17 px, justified, margins 36/40/28/40
 placeholder` draws a box with the alt text, `--images skip` drops them),
 `--orientation portrait` (the default) lays out 480x800 and rotates into the
 native 800x480 buffer. `--orientation landscape` lays out 800x480 directly.
+`--rotate 180` (the default) turns that native page before packing so it is
+upright on the panel. `--rotate 0` skips that turn.
 
 Measurements and determinism check (writes `results/bench.json`, about 3 min):
 

@@ -28,8 +28,13 @@ class PackbitsTests(unittest.TestCase):
         for raw in samples:
             self.assertEqual(book.packbits_encode(raw), bookfmt.packbits_encode(raw))
             encoded = bookfmt.packbits_encode(raw)
-            self.assertEqual(book.packbits_decode(encoded), raw)
+            decoded = book.packbits_decode(encoded)
+            self.assertEqual(decoded, raw)
+            self.assertEqual(decoded, bookfmt.packbits_decode(encoded))
             self.assertEqual(bookfmt.packbits_decode(book.packbits_encode(raw)), raw)
+            into = bytearray(book.PAGE_BYTES)
+            book._packbits_into(encoded, into)
+            self.assertEqual(bytes(into), bookfmt.packbits_decode(encoded))
 
     def test_book_page_matches_renderer(self):
         raw = _raw(9)
@@ -43,6 +48,30 @@ class PackbitsTests(unittest.TestCase):
             other = bookfmt.Book(path)
             self.assertEqual(opened.decode(0), other.page(0))
             self.assertEqual(opened.decode(0), raw)
+            encoded = bookfmt.packbits_encode(raw)
+            seen = []
+            real = book._read_into
+
+            def wrapped(handle, buf):
+                seen.append(len(buf))
+                return real(handle, buf)
+
+            book._read_into = wrapped
+            try:
+                self.assertEqual(opened.decode(0), raw)
+            finally:
+                book._read_into = real
+            self.assertEqual(seen, [opened.entries[0][1]])
+
+    def test_bench_keeps_read_and_decode_timing_lines(self):
+        path = os.path.join(ROOT, "bench", "pico", "02_sd_stream.py")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn('print("read ms %d" % read_ms)', text)
+        self.assertIn('print("decode ms %d" % decode_ms)', text)
+        self.assertIn("f.readinto(payload)", text)
+        self.assertIn("@micropython.viper", text)
+        self.assertIn("def _packbits_into(", text)
 
 
 if __name__ == "__main__":
