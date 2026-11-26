@@ -163,10 +163,43 @@ def find_epbk(root="/sd"):
     return found
 
 
+# Same order as app/book.py: 20 MHz, then 10, then 5.
+SD_BAUDS = (20000000, 10000000, 5000000)
+
+
+def _sd_sector_clean(card):
+    first = bytearray(512)
+    second = bytearray(512)
+    card.readblocks(0, first)
+    card.readblocks(0, second)
+    if first != second:
+        return False
+    return first[510] == 0x55 and first[511] == 0xAA
+
+
+def raise_sd_baud(spi, card):
+    """After SDCard init, keep the fastest SPI0 rate that reads sector 0 cleanly."""
+    for baud in SD_BAUDS:
+        spi.init(baudrate=baud, polarity=0, phase=0)
+        try:
+            ok = _sd_sector_clean(card)
+        except OSError:
+            ok = False
+        if ok:
+            print("sd baud %d" % baud)
+            return baud
+    raise OSError("sd baud")
+
+
 def mount():
     spi = SPI(0, baudrate=1000000, polarity=0, phase=0,
               sck=Pin(CLK), mosi=Pin(MOSI), miso=Pin(MISO))
     card = sdcard.SDCard(spi, Pin(CS, Pin.OUT))
+    try:
+        raise_sd_baud(spi, card)
+    except OSError as exc:
+        print("sd baud: %s" % exc)
+        return False
     try:
         os.mount(card, "/sd")
     except OSError as exc:

@@ -158,6 +158,35 @@ def _read_into(handle, buf):
     return buf
 
 
+# Tried after SDCard init, fastest first. A clean read is sector 0 twice,
+# both copies matching, with the FAT boot signature at the end.
+SD_BAUDS = (20000000, 10000000, 5000000)
+
+
+def _sd_sector_clean(card):
+    first = bytearray(512)
+    second = bytearray(512)
+    card.readblocks(0, first)
+    card.readblocks(0, second)
+    if first != second:
+        return False
+    return first[510] == 0x55 and first[511] == 0xAA
+
+
+def raise_sd_baud(spi, card):
+    """Raise SPI0 after card init. Keep the fastest rate that reads cleanly."""
+    for baud in SD_BAUDS:
+        spi.init(baudrate=baud, polarity=0, phase=0)
+        try:
+            ok = _sd_sector_clean(card)
+        except OSError:
+            ok = False
+        if ok:
+            print("sd baud %d" % baud)
+            return baud
+    raise OSError("sd baud")
+
+
 class Book:
     def __init__(self, path):
         self.path = path
