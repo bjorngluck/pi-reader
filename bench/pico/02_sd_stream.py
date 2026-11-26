@@ -18,8 +18,9 @@ MOSI = 19
 MISO = 16
 CS = 17
 
-HEADER = struct.Struct("<4sHHHHBBBBB3xIIIIIIII16s")
-ENTRY = struct.Struct("<IIIIIBBH")
+HEADER = "<4sHHHHBBBBB3xIIIIIIII16s"
+ENTRY = "<IIIIIBBH"
+ENTRY_SIZE = struct.calcsize(ENTRY)
 PAGE_BYTES = epd75.BUF_BYTES
 
 
@@ -117,7 +118,7 @@ def show_page(path, page_n):
     f = open(path, "rb")
     try:
         raw_hdr = read_exact(f, 72)
-        fields = HEADER.unpack_from(raw_hdr, 0)
+        fields = struct.unpack_from(HEADER, raw_hdr, 0)
         magic = fields[0]
         if magic != b"EPBK":
             raise ValueError("not an EPBK file")
@@ -130,8 +131,8 @@ def show_page(path, page_n):
             raise ValueError("page out of range")
         if width * height // 8 != PAGE_BYTES:
             raise ValueError("page is not 48000 bytes")
-        f.seek(table_off + page_n * ENTRY.size)
-        entry = ENTRY.unpack(read_exact(f, ENTRY.size))
+        f.seek(table_off + page_n * ENTRY_SIZE)
+        entry = struct.unpack(ENTRY, read_exact(f, ENTRY_SIZE))
         offset, comp_len, crc, _anchor, start_char, codec, _flags, _res = entry
         print("page %d codec %d comp %d start_char %d" % (page_n, codec, comp_len, start_char))
         if codec not in (0, 1):

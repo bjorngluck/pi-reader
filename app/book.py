@@ -5,8 +5,9 @@ import struct
 import zlib
 
 MAGIC = b"EPBK"
-HEADER = struct.Struct("<4sHHHHBBBBB3xIIIIIIII16sI")
-ENTRY = struct.Struct("<IIIIIBBH")
+HEADER = "<4sHHHHBBBBB3xIIIIIIII16sI"
+ENTRY = "<IIIIIBBH"
+ENTRY_SIZE = struct.calcsize(ENTRY)
 PAGE_BYTES = 48000
 ROW_BYTES = 100
 
@@ -84,7 +85,7 @@ class Book:
                 raise ValueError("header")
             if crc32(raw[:68]) != struct.unpack_from("<I", raw, 68)[0]:
                 raise ValueError("header crc")
-            fields = HEADER.unpack(raw)
+            fields = struct.unpack(HEADER, raw)
             magic = fields[0]
             version = fields[1]
             width = fields[3]
@@ -101,10 +102,10 @@ class Book:
             if self.page_count > 20000:
                 raise ValueError("page count")
             handle.seek(table_at)
-            table = _read_exact(handle, self.page_count * ENTRY.size)
+            table = _read_exact(handle, self.page_count * ENTRY_SIZE)
         self.entries = []
         for index in range(self.page_count):
-            self.entries.append(ENTRY.unpack_from(table, index * ENTRY.size))
+            self.entries.append(struct.unpack_from(ENTRY, table, index * ENTRY_SIZE))
 
     def book_id_hex(self):
         return "".join("%02x" % byte for byte in self.book_id)
