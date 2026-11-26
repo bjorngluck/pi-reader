@@ -1,8 +1,13 @@
 # lightsleep, wake on the four buttons and the reed, then show the next page.
-# Prints press-to-page-shown ms. That interval starts in the pin handler and
-# ends when the full refresh has released BUSY, so it includes panel init.
+# Prints press-to-page-shown ms. That interval starts when lightsleep returns
+# on the button edge and ends when the full refresh has released BUSY, so it
+# includes panel init. The pin handler only records which pin. ticks_ms()
+# there still reads the time sleep began, because the clock is resynced
+# after the handler runs.
 #
 # Buttons, to GND, internal pull-ups: prev GP14, next GP15, menu GP20, back GP21.
+# GP15 is also an SPI1 TX pin. It is set back to a pulled-up input before the
+# falling-edge wake IRQ is armed, after the panel SPI object exists.
 # Reed (cover) GP7, to GND, internal pull-up. A change of the reed wakes too.
 #
 # machine.lightsleep() with no timeout enters dormant mode. On current
@@ -27,27 +32,33 @@ BUTTONS = (
 REED = (7, "reed")
 SLEEP_MS = 3600000
 
-pressed = {"t": None, "name": None}
+pressed = {"name": None}
 
 
 def on_edge(name):
     def handler(_pin):
-        if pressed["t"] is None:
-            pressed["t"] = time.ticks_ms()
+        if pressed["name"] is None:
             pressed["name"] = name
     return handler
+
+
+def arm(pin, name, trigger):
+    # Input and pull-up after any SPI claim, then the wake IRQ.
+    pin.init(mode=Pin.IN, pull=Pin.PULL_UP)
+    pin.irq(on_edge(name), trigger=trigger)
+    return pin
 
 
 def make_pins():
     pins = []
     for gp, name in BUTTONS:
-        pin = Pin(gp, Pin.IN, Pin.PULL_UP)
-        pin.irq(on_edge(name), Pin.IRQ_FALLING)
-        pins.append(pin)
+        pins.append(arm(Pin(gp, mode=Pin.IN, pull=Pin.PULL_UP), name, Pin.IRQ_FALLING))
     gp, name = REED
-    pin = Pin(gp, Pin.IN, Pin.PULL_UP)
-    pin.irq(on_edge(name), Pin.IRQ_FALLING | Pin.IRQ_RISING)
-    pins.append(pin)
+    pins.append(arm(
+        Pin(gp, mode=Pin.IN, pull=Pin.PULL_UP),
+        name,
+        Pin.IRQ_FALLING | Pin.IRQ_RISING,
+    ))
     return pins
 
 
@@ -86,15 +97,17 @@ def main():
     print("page 0 shown")
     epd.sleep()
     while True:
-        pressed["t"] = None
         pressed["name"] = None
         pins = make_pins()
         print("asleep")
         time.sleep_ms(200)
-        while pressed["t"] is None:
+        # Drop an edge from the settle window. The wake edge is the one
+        # that makes lightsleep return.
+        pressed["name"] = None
+        while pressed["name"] is None:
             machine.lightsleep(SLEEP_MS)
+        t0 = time.ticks_ms()
         name = pressed["name"]
-        t0 = pressed["t"]
         disarm(pins)
         page += 1
         epd.init()

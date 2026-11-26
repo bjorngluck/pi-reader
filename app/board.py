@@ -319,10 +319,17 @@ class PicoHardware:
         pins = []
         for name in WAKE_NAMES:
             pin = self._pins[name]
-            if name in EDGE_WAKE:
-                pin.irq(latch(name), machine.Pin.IRQ_FALLING | machine.Pin.IRQ_RISING)
+            # GP15 (next) is also an SPI1 TX pin. Put every wake pin back to
+            # an input immediately before the IRQ, after the panel SPI exists.
+            if name == "usb_present":
+                pin.init(mode=machine.Pin.IN)
             else:
-                pin.irq(latch(name), machine.Pin.IRQ_FALLING)
+                pin.init(mode=machine.Pin.IN, pull=machine.Pin.PULL_UP)
+            if name in EDGE_WAKE:
+                trigger = machine.Pin.IRQ_FALLING | machine.Pin.IRQ_RISING
+            else:
+                trigger = machine.Pin.IRQ_FALLING
+            pin.irq(latch(name), trigger=trigger)
             pins.append(pin)
         # A no-argument lightsleep on this port does not arm the buttons.
         # A timed sleep still returns on a GPIO edge.
