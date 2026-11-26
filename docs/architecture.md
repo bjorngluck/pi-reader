@@ -24,7 +24,7 @@
 - Position is a character offset, so a size change lands on the same sentence.
 
 ## Input
-- 4 buttons, all wake the Pico: prev (GP14), next (GP15), menu (GP20), back (GP21). Internal pull-ups, to GND.
+- 4 buttons, all wake the Pico: prev (GP14), next (GP22), menu (GP20), back (GP21). Internal pull-ups, to GND.
 - Cover reed on GP7, to GND, internal pull-up. A change wakes the Pico.
 - In menus: prev/next move, menu selects, back goes back. Hold back + menu: sync now.
 - Wake opens the last profile and book.

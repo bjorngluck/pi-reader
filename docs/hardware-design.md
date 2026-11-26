@@ -112,9 +112,9 @@ Pico 2 W pins (bench wiring v0, buttons and sensors are active low with internal
 | --- | --- |
 | e-ink HAT on SPI1 | GP11 DIN, GP10 CLK, GP9 CS, GP8 DC, GP12 RST, GP13 BUSY, VCC 3V3, GND |
 | microSD on SPI0 | GP18 CLK, GP19 MOSI, GP16 MISO, GP17 CS, 3V3, GND |
-| MAX17048 gauge (I2C, 0x36) | GP4 SDA, GP5 SCL, 3V3, GND, INT optional to GP22 |
-| Buttons | prev GP14, next GP15, menu GP20, back GP21, other leg of each tact to GND |
-| Reed switch (MKA14103) | one lead to GP7 with internal pull-up, other lead to GND, wakes the Pico when the cover magnet moves away. GP22 stays the optional gauge INT |
+| MAX17048 gauge (I2C, 0x36) | GP4 SDA, GP5 SCL, 3V3, GND. The INT pin is not connected |
+| Buttons | prev GP14, next GP22 (physical pin 29), menu GP20, back GP21, other leg of each tact to GND |
+| Reed switch (MKA14103) | one lead to GP7 with internal pull-up, other lead to GND, wakes the Pico when the cover magnet moves away |
 
 Power chain: LiPo 2800 mAh (protected cell) to the MAX17048 plug A, gauge plug B through a short JST PH jumper to the Amigo Pro BAT socket, Amigo DEVICE output to the Pico supply. The gauge sits in line and measures the cell. The older bench drawing `wiring.png` still shows a TP4056 and a Schottky diode, the Amigo Pro replaces them (see decision 8).
 

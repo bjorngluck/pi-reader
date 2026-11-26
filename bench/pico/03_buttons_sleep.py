@@ -1,17 +1,14 @@
-# lightsleep, then read the buttons. The first IRQ name is not the source:
-# on this port it has reported the wrong pin (back as prev, menu as back,
-# and GP15 or GP14 as nothing).
+# lightsleep, then read the buttons. The first IRQ name is not the source.
 #
-# After lightsleep returns, wait about 20 ms and read GP14, GP15, GP20, GP21,
+# After lightsleep returns, wait about 20 ms and read GP14, GP22, GP20, GP21,
 # and GP7. Every pin that is low (value 0) is the source. If none are low,
 # print the IRQ name with an irq_only tag and sleep again. Do not turn a page.
 # press_to_page_ms starts when lightsleep returns and ends when BUSY releases.
 # A ticks_ms() sample inside the pin handler still reads the time sleep began.
 #
-# Buttons, to GND, internal pull-ups: prev GP14, next GP15, menu GP20, back GP21.
-# GP15 is also an SPI1 TX pin. It is set back to a pulled-up input before the
-# falling-edge wake IRQ is armed, after the panel SPI object exists.
-# Reed (cover) GP7, to GND, internal pull-up. A low reed is reported too.
+# Buttons, to GND, internal pull-ups: prev GP14, next GP22, menu GP20, back GP21.
+# Next is physical pin 29. Reed (cover) GP7, to GND, internal pull-up.
+# A low reed is reported too.
 #
 # machine.lightsleep() with no timeout enters dormant mode. On current
 # MicroPython that path only arms the wireless host-wake pin, so the buttons
@@ -28,13 +25,13 @@ import epd75
 
 BUTTONS = (
     (14, "prev"),
-    (15, "next"),
+    (22, "next"),
     (20, "menu"),
     (21, "back"),
 )
 REED = (7, "reed")
 # Printed on every return from lightsleep, in this order.
-RAW_PINS = (14, 15, 20, 21, 7)
+RAW_PINS = (14, 22, 20, 21, 7)
 DEBOUNCE_MS = 20
 SLEEP_MS = 3600000
 
@@ -90,8 +87,8 @@ def low_names(values):
 
 
 def format_pins(values):
-    return "gp14=%d gp15=%d gp20=%d gp21=%d gp7=%d" % (
-        values[14], values[15], values[20], values[21], values[7],
+    return "gp14=%d gp22=%d gp20=%d gp21=%d gp7=%d" % (
+        values[14], values[22], values[20], values[21], values[7],
     )
 
 

@@ -14,7 +14,7 @@ PINS = {
     "sd_miso": 16,
     "sd_cs": 17,
     "prev": 14,
-    "next": 15,
+    "next": 22,
     "menu": 20,
     "back": 21,
     "reed": 7,
@@ -321,8 +321,6 @@ class PicoHardware:
         pins = []
         for name in WAKE_NAMES:
             pin = self._pins[name]
-            # GP15 (next) is also an SPI1 TX pin. Put every wake pin back to
-            # an input immediately before the IRQ, after the panel SPI exists.
             if name == "usb_present":
                 pin.init(mode=machine.Pin.IN)
             else:
