@@ -274,17 +274,6 @@ class PromptTests(unittest.TestCase):
         self.assertEqual(_Panel.made[0].slept, 1)
 
 
-def _ram_after(log, command):
-    chunks = []
-    capture = False
-    for dc, data in log:
-        if dc == 0 and len(data) == 1:
-            capture = data[0] == command
-        elif dc == 1 and capture:
-            chunks.append(data)
-    return b"".join(chunks)
-
-
 class _RecordingEPD:
     """Enough of machine.Pin and SPI for epd75.EPD to run on the host."""
 
@@ -332,8 +321,56 @@ class _RecordingEPD:
         return epd75, saved
 
 
+def _commands(log):
+    commands = []
+    current = None
+    for dc, data in log:
+        if dc == 0 and len(data) == 1:
+            current = [data[0], bytearray()]
+            commands.append(current)
+        elif dc == 1 and current is not None:
+            current[1].extend(data)
+    return [(command, bytes(payload)) for command, payload in commands]
+
+
+def _waveshare_partial(getbuffer, x, y, w, h):
+    """epd7in5_V2 init_part plus display_Partial, Python driver.
+
+    getbuffer is 1=black, the value display() writes to 0x13. display_Partial
+    inverts it. The C Display_Part does not invert, because its paint buffer
+    is already 1=white, and those are the same 0x13 bytes. Neither driver
+    writes 0x10 or 0x92 in the partial path. For a full 800x480 window the
+    Python (Xend-1) split and the C (x_end%256-1) split encode the same bytes.
+    """
+    xend = x + w
+    yend = y + h
+    wb = w // 8
+    ram = bytearray()
+    for row in range(h):
+        src = getbuffer[row * wb:(row + 1) * wb]
+        ram.extend(byte ^ 0xFF for byte in src)
+    window = bytes((
+        (x >> 8) & 0xFF, x & 0xFF,
+        ((xend - 1) >> 8) & 0xFF, (xend - 1) & 0xFF,
+        (y >> 8) & 0xFF, y & 0xFF,
+        ((yend - 1) >> 8) & 0xFF, (yend - 1) & 0xFF,
+        0x01,
+    ))
+    return [
+        (0x00, b"\x1F"),
+        (0x04, b""),
+        (0xE0, b"\x02"),
+        (0xE5, b"\x6E"),
+        (0x50, b"\xA9\x07"),
+        (0x91, b""),
+        (0x90, window),
+        (0x13, bytes(ram)),
+        (0x12, b""),
+    ]
+
+
 class RamPolarityTests(unittest.TestCase):
-    def test_partial_0x13_matches_full_for_both_polarities(self):
+    def test_partial_matches_waveshare_for_both_polarities(self):
         epd75, saved_machine = _RecordingEPD.install()
         try:
             page = bytearray(epd75.BUF_BYTES)
@@ -341,25 +378,22 @@ class RamPolarityTests(unittest.TestCase):
                 page[index] = (index * 3) & 0xFF
             page = bytes(page)
             epd = epd75.EPD()
-            # Same prep as show_page: polarity 1 is inverted before display_partial,
-            # polarity 0 is passed through. display_partial then inverts each byte.
-            cases = (
-                (1, epd.display_epbk, bytes(b ^ 0xFF for b in page)),
-                (0, epd.display, page),
-            )
-            for polarity, full, partial_image in cases:
+            # show_page hands display_partial a 1=white buffer: polarity 1 is
+            # inverted first, polarity 0 is already 1=white.
+            for polarity, handed, getbuffer in (
+                (1, bytes(b ^ 0xFF for b in page), page),
+                (0, page, bytes(b ^ 0xFF for b in page)),
+            ):
                 epd.spi.log = []
                 epd.partial_on = False
-                full(page)
-                full_ram = _ram_after(epd.spi.log, 0x13)
-                epd.spi.log = []
-                epd.display_partial(partial_image, 0, 0, epd.width, epd.height)
-                partial_ram = _ram_after(epd.spi.log, 0x13)
-                self.assertEqual(len(full_ram), epd75.BUF_BYTES, polarity)
-                self.assertEqual(partial_ram, full_ram, polarity)
-                cdi = _ram_after(epd.spi.log, 0x50)
-                self.assertGreaterEqual(len(cdi), 1)
-                self.assertEqual(cdi[0] & 0x20, 0)
+                epd.display_partial(handed, 0, 0, epd.width, epd.height)
+                self.assertEqual(
+                    _commands(epd.spi.log),
+                    _waveshare_partial(getbuffer, 0, 0, epd.width, epd.height),
+                    polarity,
+                )
+                self.assertNotIn(0x10, [command for command, _payload in _commands(epd.spi.log)])
+                self.assertNotIn(0x92, [command for command, _payload in _commands(epd.spi.log)])
         finally:
             if saved_machine is None:
                 sys.modules.pop("machine", None)
