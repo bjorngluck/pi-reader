@@ -117,17 +117,80 @@ class _Panel:
         self.width = 800
         self.height = 480
 
+    def init(self):
+        self.calls.append(("init",))
+
     def display_epbk(self, image):
         self.calls.append(("epbk", bytes(image)))
+        return 10
 
     def display(self, image):
         self.calls.append(("display", bytes(image)))
+        return 10
 
     def display_partial(self, image, x, y, w, h):
         self.calls.append(("partial", bytes(image), x, y, w, h))
+        return 10
 
     def sleep(self):
         self.slept += 1
+
+
+class _RecordPin:
+    OUT = 1
+    IN = 2
+    PULL_UP = 3
+
+    def __init__(self, number, *_args, **kwargs):
+        self.number = number
+        self.level = kwargs.get("value", 1)
+        if number == 8:
+            _RecordSPI.dc_pin = self
+
+    def value(self, level=None):
+        if level is None:
+            return self.level
+        self.level = level
+
+
+class _RecordSPI:
+    dc_pin = None
+
+    def __init__(self, *_args, **_kwargs):
+        self.log = []
+
+    def write(self, buf):
+        dc = self.dc_pin.value() if self.dc_pin is not None else 0
+        self.log.append((dc, bytes(buf)))
+
+
+def _commands(log):
+    commands = []
+    current = None
+    for dc, data in log:
+        if dc == 0 and len(data) == 1:
+            current = [data[0], bytearray()]
+            commands.append(current)
+        elif dc == 1 and current is not None:
+            current[1].extend(data)
+    return [(command, bytes(payload)) for command, payload in commands]
+
+
+def _recording_epd():
+    import time
+    if not hasattr(time, "ticks_ms"):
+        time.ticks_ms = lambda: 0
+        time.ticks_diff = lambda later, earlier: later - earlier
+    time.sleep_ms = lambda _ms: None
+    machine = types.ModuleType("machine")
+    machine.Pin = _RecordPin
+    machine.SPI = _RecordSPI
+    saved = sys.modules.get("machine")
+    sys.modules["machine"] = machine
+    sys.path.insert(0, PICO)
+    sys.modules.pop("epd75", None)
+    import epd75
+    return epd75, saved
 
 
 def _load_refresh():
@@ -180,15 +243,64 @@ class RefreshIntervalTests(unittest.TestCase):
                 else:
                     sys.modules[name] = mod
         kinds = [call[0] for call in epd.calls]
-        self.assertEqual(kinds, ["epbk", "partial", "partial", "epbk"])
-        self.assertEqual(epd.calls[1][1], bytes(b ^ 0xFF for b in pages[1]))
-        self.assertEqual(epd.calls[1][2:], (0, 0, 800, 480))
+        self.assertEqual(kinds, ["init", "epbk", "partial", "partial", "init", "epbk"])
+        partial = next(call for call in epd.calls if call[0] == "partial")
+        self.assertEqual(partial[1], bytes(b ^ 0xFF for b in pages[1]))
+        self.assertEqual(partial[2:], (0, 0, 800, 480))
         self.assertEqual(module.partial_image(b"\x01\x02", 0), b"\x01\x02")
         self.assertEqual(epd.slept, 1)
         self.assertIn("stopped", out.getvalue())
         self.assertIn("page 0 full partials 0", out.getvalue())
         self.assertIn("page 2 partial partials 2", out.getvalue())
         self.assertIn("full partials 0", out.getvalue())
+
+    def test_second_full_matches_first_and_partial_matches_stream(self):
+        epd75, saved = _recording_epd()
+        refresh_saved = None
+        try:
+            module, refresh_saved = _load_refresh()
+            page = bytearray(epd75.BUF_BYTES)
+            for index in range(0, len(page), 7):
+                page[index] = (index * 3) & 0xFF
+            page = bytes(page)
+            epd = epd75.EPD()
+            epd.spi.log = []
+            module.draw(epd, page, 1, "full")
+            full1 = _commands(epd.spi.log)
+            epd.spi.log = []
+            module.draw(epd, page, 1, "partial")
+            partial = _commands(epd.spi.log)
+            epd.spi.log = []
+            module.draw(epd, page, 1, "full")
+            full2 = _commands(epd.spi.log)
+            handed = bytes(b ^ 0xFF for b in page)
+            other = epd75.EPD()
+            other.spi.log = []
+            other.partial_on = False
+            other.display_partial(handed, 0, 0, other.width, other.height)
+            stream = _commands(other.spi.log)
+        finally:
+            if refresh_saved is not None:
+                for name, mod in refresh_saved.items():
+                    if mod is None:
+                        sys.modules.pop(name, None)
+                    else:
+                        sys.modules[name] = mod
+            if saved is None:
+                sys.modules.pop("machine", None)
+            else:
+                sys.modules["machine"] = saved
+            sys.modules.pop("epd75", None)
+        self.assertEqual(full1, full2)
+        self.assertEqual(partial, stream)
+        ram13 = [payload for command, payload in full2 if command == 0x13]
+        self.assertEqual(ram13, [page])
+        self.assertIn((0x50, b"\x10\x07"), full2)
+        self.assertNotIn((0x50, b"\xA9\x07"), full2)
+        self.assertEqual(
+            [payload for command, payload in partial if command == 0x13],
+            [handed],
+        )
 
 
 class _Led:
