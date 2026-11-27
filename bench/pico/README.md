@@ -45,6 +45,7 @@ mpremote connect auto run 01_panel.py
 mpremote connect auto run 02_sd_stream.py
 mpremote connect auto run 03_buttons_sleep.py
 mpremote connect auto run 04_gauge.py
+mpremote connect auto cp 05_reed.py :reed05.py
 ```
 
 `mpremote run` executes the local script. `epd75.py` and `sdcard.py` have to
@@ -78,6 +79,13 @@ Order is 01, then 02, then 03, then 04. 02 needs a FAT32 card with an
    again and does not turn a page.
 4. `04_gauge.py` prints `VCELL_V`, `SOC_PCT`, `CRATE_PCT_PER_H`, and
    `VSYS_V` five times. If the gauge is missing it still prints VSYS.
+5. `05_reed.py` does not use the panel. Copy it as `reed05.py` (a name
+   `import` can load). In `mpremote repl`, press Ctrl-D, then
+   `import reed05`. For 20 s it prints `gp7=0 closed` or `gp7=1 open`
+   every 200 ms. Closed is level 0, the reed to ground. Open is the
+   pull-up. It then asks `Arm GP7 wake and lightsleep? [y/n]`. `y` arms
+   both edges and `machine.lightsleep` (not deepsleep). On wake it prints
+   `wake reason`, `slept ms`, and the level. `n` prints `skipped`.
 
 ## Sleep current
 
