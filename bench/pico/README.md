@@ -62,9 +62,12 @@ Order is 01, then 02, then 03, then 04. 02 needs a FAT32 card with an
    refresh worked and prints `PARTIAL_OK yes` or `PARTIAL_OK no`, then a
    summary block with the date sticker and the ghosting count.
 2. `02_sd_stream.py` mounts the card, asks which book and which page, then
-   prints `sd baud`, `read ms`, `decode ms`, and `display ms`. The card is
-   initialised slowly, then SPI0 is raised to 20 MHz, or 10 MHz, or 5 MHz,
-   whichever is the fastest that reads sector 0 cleanly.
+   prints `sd baud`. The chosen page is a full refresh. After 10 s, and again
+   every 10 s, the next page is a partial refresh, three times, or fewer when
+   the book ends. Each turn prints `page`, `read ms`, `decode ms`,
+   `display ms`, and `crc`. Ctrl-C sleeps the panel. The card is initialised
+   slowly, then SPI0 is raised to 20 MHz, or 10 MHz, or 5 MHz, whichever is
+   the fastest that reads sector 0 cleanly.
 3. `03_buttons_sleep.py` shows page 0, sleeps the panel, then
    `machine.lightsleep`. A press on any of the four buttons, or a change on
    the reed, shows the next page and prints `press_to_page_ms`. That time
