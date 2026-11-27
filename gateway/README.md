@@ -4,7 +4,7 @@ HTTPS update service for one reader. It serves a directory that `publish` wrote,
 
 The certificate is a wildcard (or any other certificate) dropped into `/certs` by something outside this process. This service does not speak ACME. When the cert or key file mtime changes, or the process receives SIGHUP, it reloads the TLS context.
 
-Books are not in this milestone. The closed case has no SD slot and no USB, so this service is the field update path. USB flash (`tools/flash.sh`) is only for an open board, and it does not copy credentials.
+Books are not in this milestone. The closed case has no SD slot and no USB, so this service is the field update path. USB flash (`./flash.sh`) is only for an open board, and it does not copy credentials.
 
 Placeholder name: `gateway.example`. Default listen port: `8443`.
 

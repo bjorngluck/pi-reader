@@ -192,7 +192,7 @@ def dispatch(st, reason, library_count):
         if reason == "prev":
             return -1
         if reason == "menu":
-            st["mode"] = "menu"
+            st["mode"] = "library"
             st["index"] = 0
         elif reason == "back":
             st["mode"] = "sleeping"
@@ -223,8 +223,7 @@ def dispatch(st, reason, library_count):
         elif reason == "prev":
             st["index"] = max(int(st["index"]) - 1, 0)
         elif reason == "back":
-            st["mode"] = "menu"
-            st["index"] = 1
+            st["mode"] = "reading"
         elif reason == "menu" and library_count:
             st["pick"] = int(st["index"])
             st["mode"] = "reading"
@@ -360,7 +359,10 @@ def step(hw):
         _cpu_sleep(hw, cfg)
         return
     files = library.list_books(root)
+    was_sleeping = st["mode"] == "sleeping"
     delta = dispatch(st, reason, len(files))
+    if was_sleeping and st["mode"] == "reading" and reason in ("idle", "timeout"):
+        st["partials"] = int(cfg["full_every"])
     if st.pop("open_setup", False):
         import setup_ap
         session = setup_ap.serve(hw, hw.app_dir)
@@ -381,6 +383,8 @@ def step(hw):
             return
     picked = st.pop("pick", None)
     if picked is not None and 0 <= picked < len(files):
+        if files[picked]["name"] != st.get("book"):
+            st["page"] = 0
         st["book"] = files[picked]["name"]
     _ensure_book(root, st)
     if st["mode"] == "reading" and st.get("book"):
@@ -391,11 +395,9 @@ def step(hw):
             _show(hw, cfg, st, panel.message_image("book unreadable"))
         else:
             profile = library.load_profile(root, st["profile"])
-            entry = profile.get(opened.book_id_hex())
-            offset = 0
-            if isinstance(entry, dict):
-                offset = int(entry.get("offset", 0))
-            page = opened.page_for_char(offset)
+            page = int(st.get("page") or 0)
+            if page < 0 or page >= opened.page_count:
+                page = 0
             if delta > 0:
                 page = min(page + 1, opened.page_count - 1)
             elif delta < 0:

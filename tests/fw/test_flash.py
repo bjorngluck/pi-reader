@@ -58,15 +58,23 @@ class FlashTests(unittest.TestCase):
             self.assertNotIn("wifi.json", blob)
             self.assertNotIn(".key", blob)
 
-    def test_dry_run_mentions_bootsel_and_port(self):
-        script = os.path.join(ROOT, "tools", "flash.sh")
+    def test_dry_run_lists_files_and_skips_tests_and_bench(self):
+        script = os.path.join(ROOT, "flash.sh")
+        subprocess.check_call(
+            ["shellcheck", script, os.path.join(ROOT, "tools", "flash.sh")],
+        )
         out = subprocess.check_output(
-            ["sh", script, "--dry-run", "--port", "/dev/ttyACM0"],
+            [script, "--dry-run", "--port", "/dev/ttyACM0"],
             cwd=ROOT, text=True)
         self.assertIn("BOOTSEL", out)
         self.assertIn("UF2", out)
         self.assertIn("connect /dev/ttyACM0", out)
         self.assertIn("Credentials are not copied.", out)
+        self.assertIn("app/main.py -> main.py", out)
+        self.assertIn("bench/pico/sdcard.py -> sdcard.py", out)
+        self.assertIn("skips the tests directory and the bench scripts", out)
+        self.assertNotIn("01_panel.py", out)
+        self.assertNotIn("02_sd_stream.py", out)
 
 
 if __name__ == "__main__":

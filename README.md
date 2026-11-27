@@ -26,8 +26,20 @@ Each step is proven before the next.
 1. Pico 2 W bench: `mpremote run bench/pico/01_panel.py` through `04_gauge.py` on the reader
 2. Pico 2 W with the panel on spi1, one hardcoded page
 3. SD on spi0, stream a page from a book file, time decode plus SPI
-4. Buttons, deep sleep and wake
+4. Buttons, timed lightsleep and wake
 5. TP4056 and MAX17048 battery gauge
 6. Wifi sync last
 
 `bench/bench_refresh.py` is the legacy panel script. The first boot of the reader opens setup by itself when `reader.json` has no network or gateway. The gateway listen port stays 8443. Set `GATEWAY_PORT` in `gateway/deploy/.env`.
+
+## Flash the Pico
+
+`./flash.sh` copies `app/` and the SD library (`bench/pico/sdcard.py` as `sdcard.py`) onto the board with `mpremote`. It skips the tests directory and the bench scripts. It does not copy `reader.json`, `wifi.json`, or key files.
+
+```
+./flash.sh
+./flash.sh --port /dev/ttyACM0
+./flash.sh --dry-run
+```
+
+`--dry-run` lists each file and the name it would get on the device. `--port` is optional. Hold BOOTSEL, copy the MicroPython UF2, then run the script once the board is on the serial device.
