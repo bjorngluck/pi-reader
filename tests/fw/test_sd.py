@@ -155,5 +155,85 @@ class MultiBlockTests(unittest.TestCase):
         self.assertNotIn(17, spi.cmds)
 
 
+class _InitSPI:
+    def __init__(self):
+        self.cs_level = 1
+        self.writes = []
+        self.pending = []
+        self.cmds = []
+        self.cmd0 = 0
+        self.cmd58 = 0
+
+    def init(self, baudrate, polarity=0, phase=0):
+        self.baud = baudrate
+
+    def write(self, buf):
+        data = bytes(buf)
+        self.writes.append((self.cs_level, data))
+        if len(data) == 6 and data[0] & 0xC0 == 0x40:
+            self._command(data[0] & 0x3F)
+
+    def readinto(self, buf, val=0xFF):
+        if self.pending:
+            buf[0] = self.pending.pop(0)
+        else:
+            buf[0] = 0xFF
+
+    def write_readinto(self, src, dst):
+        for index in range(len(dst)):
+            dst[index] = 0
+        if len(dst) >= 10:
+            dst[0] = 0x40
+
+    def _command(self, cmd):
+        self.cmds.append(cmd)
+        if cmd == 12:
+            self.pending = [0xFF, 0x00]
+        elif cmd == 0:
+            self.cmd0 += 1
+            self.pending = [0x01 if self.cmd0 >= 3 else 0x00]
+        elif cmd == 58:
+            self.cmd58 += 1
+            if self.cmd58 == 1:
+                self.pending = [0x00]
+            else:
+                self.pending = [0x00, 0xC0]
+        elif cmd == 8:
+            self.pending = [0x01]
+        elif cmd == 9:
+            self.pending = [0x00, 0xFE]
+        else:
+            self.pending = [0x00]
+
+
+class _InitCS:
+    def __init__(self, spi):
+        self.spi = spi
+        self.OUT = 1
+
+    def init(self, mode, value=1):
+        self.spi.cs_level = value
+
+    def __call__(self, value):
+        self.spi.cs_level = value
+
+
+class InitRecoveryTests(unittest.TestCase):
+    def test_soft_reset_clocks_then_cmd12_then_cmd0_retries(self):
+        sdcard = _load_sdcard()
+        spi = _InitSPI()
+        sdcard.SDCard(spi, _InitCS(spi))
+        clocks = 0
+        for cs, data in spi.writes:
+            if len(data) == 6 and data[0] & 0xC0 == 0x40:
+                break
+            if cs == 1:
+                clocks += len(data) * 8
+        self.assertGreaterEqual(clocks, 74)
+        self.assertEqual(spi.cmds[0], 12)
+        self.assertEqual(spi.cmds[1:4], [0, 0, 0])
+        self.assertEqual(spi.cmd0, 3)
+
+
 if __name__ == "__main__":
     unittest.main()
