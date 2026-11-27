@@ -274,5 +274,98 @@ class PromptTests(unittest.TestCase):
         self.assertEqual(_Panel.made[0].slept, 1)
 
 
+def _ram_after(log, command):
+    chunks = []
+    capture = False
+    for dc, data in log:
+        if dc == 0 and len(data) == 1:
+            capture = data[0] == command
+        elif dc == 1 and capture:
+            chunks.append(data)
+    return b"".join(chunks)
+
+
+class _RecordingEPD:
+    """Enough of machine.Pin and SPI for epd75.EPD to run on the host."""
+
+    class Pin:
+        OUT = 1
+        IN = 2
+        PULL_UP = 3
+
+        def __init__(self, number, *_args, **kwargs):
+            self.number = number
+            self.level = kwargs.get("value", 1)
+            if number == 8:
+                _RecordingEPD.SPI.dc_pin = self
+
+        def value(self, level=None):
+            if level is None:
+                return self.level
+            self.level = level
+
+    class SPI:
+        dc_pin = None
+
+        def __init__(self, *_args, **_kwargs):
+            self.log = []
+
+        def write(self, buf):
+            dc = self.dc_pin.value() if self.dc_pin is not None else 0
+            self.log.append((dc, bytes(buf)))
+
+    @classmethod
+    def install(cls):
+        import time
+        if not hasattr(time, "ticks_ms"):
+            time.ticks_ms = lambda: 0
+            time.ticks_diff = lambda later, earlier: later - earlier
+        time.sleep_ms = lambda _ms: None
+        machine = types.ModuleType("machine")
+        machine.Pin = cls.Pin
+        machine.SPI = cls.SPI
+        saved = sys.modules.get("machine")
+        sys.modules["machine"] = machine
+        sys.path.insert(0, os.path.join(ROOT, "bench", "pico"))
+        sys.modules.pop("epd75", None)
+        import epd75
+        return epd75, saved
+
+
+class RamPolarityTests(unittest.TestCase):
+    def test_partial_0x13_matches_full_for_both_polarities(self):
+        epd75, saved_machine = _RecordingEPD.install()
+        try:
+            page = bytearray(epd75.BUF_BYTES)
+            for index in range(0, len(page), 7):
+                page[index] = (index * 3) & 0xFF
+            page = bytes(page)
+            epd = epd75.EPD()
+            # Same prep as show_page: polarity 1 is inverted before display_partial,
+            # polarity 0 is passed through. display_partial then inverts each byte.
+            cases = (
+                (1, epd.display_epbk, bytes(b ^ 0xFF for b in page)),
+                (0, epd.display, page),
+            )
+            for polarity, full, partial_image in cases:
+                epd.spi.log = []
+                epd.partial_on = False
+                full(page)
+                full_ram = _ram_after(epd.spi.log, 0x13)
+                epd.spi.log = []
+                epd.display_partial(partial_image, 0, 0, epd.width, epd.height)
+                partial_ram = _ram_after(epd.spi.log, 0x13)
+                self.assertEqual(len(full_ram), epd75.BUF_BYTES, polarity)
+                self.assertEqual(partial_ram, full_ram, polarity)
+                cdi = _ram_after(epd.spi.log, 0x50)
+                self.assertGreaterEqual(len(cdi), 1)
+                self.assertEqual(cdi[0] & 0x20, 0)
+        finally:
+            if saved_machine is None:
+                sys.modules.pop("machine", None)
+            else:
+                sys.modules["machine"] = saved_machine
+
+
 if __name__ == "__main__":
     unittest.main()

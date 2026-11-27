@@ -191,8 +191,11 @@ class EPD:
             self.init_part()
         xend = x + w
         yend = y + h
+        # Full init writes 0x50, 0x10 (DDX clear, so 0x13 bit 1 is black).
+        # 0xA9 sets DDX (bit 5) and the panel draws that same RAM inverted.
+        # 0x89 keeps the other partial bits and leaves DDX clear.
         self.send_command(0x50)
-        self.send_data(0xA9)
+        self.send_data(0x89)
         self.send_data(0x07)
         self.send_command(0x91)
         self.send_command(0x90)
