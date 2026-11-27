@@ -1,5 +1,6 @@
-"""Full refresh first, then three partial pages, and sleep on Ctrl-C."""
-import importlib.util
+"""File prompt, then page prompt, then a full page and three partials."""
+import builtins
+import io
 import os
 import sys
 import tempfile
@@ -12,6 +13,9 @@ sys.path.insert(0, os.path.join(ROOT, "renderer"))
 
 import bookfmt
 
+SCRIPT = os.path.join(ROOT, "bench", "pico", "02_sd_stream.py")
+CHOSEN = "/sd/f3.epbk"
+
 
 def _page(marker):
     raw = bytearray(bookfmt.PAGE_BYTES)
@@ -20,8 +24,8 @@ def _page(marker):
     return bytes(raw)
 
 
-def _write(path, markers):
-    pages = [(_page(marker), 0, 0) for marker in markers]
+def _write(path, count):
+    pages = [(_page(marker), 0, 0) for marker in range(count)]
     bookfmt.write_book(
         path, pages, [], {"renderer": "test"},
         bookfmt.CODEC_PACKBITS, bookfmt.POLARITY_BLACK_IS_1, b"\xab" * 16,
@@ -29,7 +33,10 @@ def _write(path, markers):
 
 
 class _Panel:
+    made = []
+
     def __init__(self):
+        _Panel.made.append(self)
         self.width = 800
         self.height = 480
         self.calls = []
@@ -51,11 +58,53 @@ class _Panel:
         self.slept += 1
 
 
-def _load_stream():
+def _os_proxy():
+    proxy = types.ModuleType("os")
+
+    def listdir(path):
+        if path == "/sd":
+            return ["f0.epbk", "f1.epbk", "f2.epbk", "f3.epbk"]
+        return os.listdir(path)
+
+    def stat(path):
+        if isinstance(path, str) and path.startswith("/sd/"):
+            return (0x8000,)
+        return os.stat(path)
+
+    def mount(card, point):
+        proxy.mounted = point
+
+    proxy.listdir = listdir
+    proxy.stat = stat
+    proxy.mount = mount
+    return proxy
+
+
+class _SDCard:
+    def __init__(self, spi, cs):
+        self.spi = spi
+
+    def readblocks(self, block, buf):
+        for index in range(510):
+            buf[index] = 0
+        buf[510] = 0x55
+        buf[511] = 0xAA
+
+
+def _source(run_main):
+    with open(SCRIPT, encoding="utf-8") as handle:
+        text = handle.read()
+    if run_main:
+        return text
+    stripped = text.rstrip() + "\n"
+    call = stripped.rfind("\nmain()\n")
+    if call < 0:
+        raise AssertionError("script does not end by calling main()")
+    return stripped[:call] + "\n"
+
+
+def _prepare(book_path):
     import time
-    stub = sys.modules.get("micropython")
-    if stub is not None and not hasattr(stub, "viper"):
-        sys.modules.pop("micropython", None)
     if not hasattr(time, "ticks_ms"):
         time._tick = 0
 
@@ -65,97 +114,164 @@ def _load_stream():
 
         time.ticks_ms = ticks_ms
         time.ticks_diff = lambda later, earlier: later - earlier
+    gaps = []
+
+    def sleep_ms(ms):
+        gaps.append(ms)
+
+    time.sleep_ms = sleep_ms
+    stub = sys.modules.get("micropython")
+    if stub is not None and not hasattr(stub, "viper"):
+        sys.modules.pop("micropython", None)
+
     machine = types.ModuleType("machine")
-    machine.Pin = object
-    machine.SPI = object
+
+    class Pin:
+        OUT = 1
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+    class SPI:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def init(self, **kwargs):
+            pass
+
+    machine.Pin = Pin
+    machine.SPI = SPI
     epd75 = types.ModuleType("epd75")
     epd75.BUF_BYTES = bookfmt.PAGE_BYTES
     epd75.EPD = _Panel
     sdcard = types.ModuleType("sdcard")
-    saved = {}
-    for name, mod in (("machine", machine), ("epd75", epd75), ("sdcard", sdcard)):
-        saved[name] = sys.modules.get(name)
+    sdcard.SDCard = _SDCard
+    saved_modules = {}
+    proxies = {
+        "machine": machine,
+        "epd75": epd75,
+        "sdcard": sdcard,
+        "os": _os_proxy(),
+    }
+    for name, mod in proxies.items():
+        saved_modules[name] = sys.modules.get(name)
         sys.modules[name] = mod
-    path = os.path.join(ROOT, "bench", "pico", "02_sd_stream.py")
-    spec = importlib.util.spec_from_file_location("sd_stream_02", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module, saved
+    real_open = builtins.open
+    real_input = builtins.input
+
+    def fake_open(path, mode="r", *args, **kwargs):
+        if path == CHOSEN:
+            return real_open(book_path, mode)
+        return real_open(path, mode, *args, **kwargs)
+
+    builtins.open = fake_open
+    return time, gaps, saved_modules, real_open, real_input
 
 
-def _restore(saved):
-    for name, mod in saved.items():
+def _restore(saved_modules, real_open, real_input):
+    builtins.open = real_open
+    builtins.input = real_input
+    for name, mod in saved_modules.items():
         if mod is None:
             sys.modules.pop(name, None)
         else:
             sys.modules[name] = mod
 
 
-class PartialTurnTests(unittest.TestCase):
-    def test_first_draw_is_full_then_three_partials(self):
-        module, saved = _load_stream()
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                path = os.path.join(tmp, "demo.epbk")
-                markers = (10, 11, 12, 13, 14, 15)
-                _write(path, markers)
-                panel = _Panel()
-                gaps = []
-                start = 1
-                module.play(path, start, panel, gaps.append)
-            kinds = [call[0] for call in panel.calls]
-            self.assertEqual(kinds, ["full", "partial", "partial", "partial"])
-            self.assertEqual(panel.calls[0][1], _page(markers[start]))
-            for step in range(1, 4):
-                call = panel.calls[step]
-                self.assertEqual(call[1:5], (0, 0, 800, 480))
-                raw = _page(markers[start + step])
-                self.assertEqual(call[5], bytes(b ^ 0xFF for b in raw))
-            self.assertEqual(gaps, [module.TURN_MS, module.TURN_MS, module.TURN_MS])
-            self.assertEqual(panel.slept, 1)
-            self.assertEqual(module.PARTIAL_TURNS, 3)
-        finally:
-            _restore(saved)
+def _exec(source, stdout):
+    module = types.ModuleType("sd_stream_02")
+    previous = sys.stdout
+    sys.stdout = stdout
+    try:
+        exec(compile(source, SCRIPT, "exec"), module.__dict__)
+    finally:
+        sys.stdout = previous
+    return module
+
+
+class PromptTests(unittest.TestCase):
+    def test_file_3_then_page_5_draws_5_through_8(self):
+        _Panel.made = []
+        with tempfile.TemporaryDirectory() as tmp:
+            book = os.path.join(tmp, "demo.epbk")
+            _write(book, 9)
+            time, gaps, saved, real_open, real_input = _prepare(book)
+            answers = ["3", "5"]
+
+            def fake_input(prompt=""):
+                return answers.pop(0)
+
+            builtins.input = fake_input
+            out = io.StringIO()
+            try:
+                _exec(_source(True), out)
+            finally:
+                _restore(saved, real_open, real_input)
+        text = out.getvalue()
+        file_at = text.find("which file number:")
+        page_at = text.find("page N, 0-based [0]:")
+        self.assertGreaterEqual(file_at, 0)
+        self.assertGreater(page_at, file_at)
+        self.assertEqual(len(_Panel.made), 1)
+        panel = _Panel.made[0]
+        kinds = [call[0] for call in panel.calls]
+        self.assertEqual(kinds, ["full", "partial", "partial", "partial"])
+        self.assertEqual(panel.calls[0][1], _page(5))
+        for step in range(1, 4):
+            call = panel.calls[step]
+            self.assertEqual(call[1:5], (0, 0, 800, 480))
+            self.assertEqual(call[5], bytes(b ^ 0xFF for b in _page(5 + step)))
+        self.assertEqual(gaps, [10000, 10000, 10000])
+        self.assertEqual(panel.slept, 1)
+        self.assertLess(page_at, text.find("read ms"))
 
     def test_stops_on_the_last_page(self):
-        module, saved = _load_stream()
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                path = os.path.join(tmp, "demo.epbk")
-                _write(path, (10, 11))
-                panel = _Panel()
-                gaps = []
-                module.play(path, 0, panel, gaps.append)
-                self.assertEqual([call[0] for call in panel.calls], ["full", "partial"])
-                self.assertEqual(panel.calls[1][5][0], 11 ^ 0xFF)
-                self.assertEqual(gaps, [module.TURN_MS])
-                self.assertEqual(panel.slept, 1)
-
-                panel = _Panel()
-                gaps = []
-                module.play(path, 1, panel, gaps.append)
-                self.assertEqual([call[0] for call in panel.calls], ["full"])
-                self.assertEqual(gaps, [])
-                self.assertEqual(panel.slept, 1)
-        finally:
-            _restore(saved)
+        _Panel.made = []
+        with tempfile.TemporaryDirectory() as tmp:
+            book = os.path.join(tmp, "demo.epbk")
+            _write(book, 2)
+            time, gaps, saved, real_open, real_input = _prepare(book)
+            out = io.StringIO()
+            try:
+                module = _exec(_source(False), out)
+                held = sys.stdout
+                sys.stdout = out
+                try:
+                    module.show_page(book, 1)
+                finally:
+                    sys.stdout = held
+            finally:
+                _restore(saved, real_open, real_input)
+        self.assertEqual([call[0] for call in _Panel.made[0].calls], ["full"])
+        self.assertEqual(gaps, [])
+        self.assertIn("end of book", out.getvalue())
+        self.assertEqual(_Panel.made[0].slept, 1)
 
     def test_ctrl_c_sleeps_the_panel(self):
-        module, saved = _load_stream()
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                path = os.path.join(tmp, "demo.epbk")
-                _write(path, (10, 11, 12, 13, 14))
-                panel = _Panel()
+        _Panel.made = []
+        with tempfile.TemporaryDirectory() as tmp:
+            book = os.path.join(tmp, "demo.epbk")
+            _write(book, 5)
+            time, gaps, saved, real_open, real_input = _prepare(book)
 
-                def sleep_ms(_ms):
-                    raise KeyboardInterrupt
+            def sleep_ms(_ms):
+                raise KeyboardInterrupt
 
-                module.play(path, 0, panel, sleep_ms)
-            self.assertEqual([call[0] for call in panel.calls], ["full"])
-            self.assertEqual(panel.slept, 1)
-        finally:
-            _restore(saved)
+            time.sleep_ms = sleep_ms
+            out = io.StringIO()
+            try:
+                module = _exec(_source(False), out)
+                held = sys.stdout
+                sys.stdout = out
+                try:
+                    module.show_page(book, 0)
+                finally:
+                    sys.stdout = held
+            finally:
+                _restore(saved, real_open, real_input)
+        self.assertEqual([call[0] for call in _Panel.made[0].calls], ["full"])
+        self.assertIn("stopped", out.getvalue())
+        self.assertEqual(_Panel.made[0].slept, 1)
 
 
 if __name__ == "__main__":
