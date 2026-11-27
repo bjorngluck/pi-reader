@@ -120,7 +120,7 @@ Power chain: LiPo 2800 mAh (protected cell) to the MAX17048 plug A, gauge plug B
 
 ## 8. Runtime math
 
-From `architecture.md`: the Pico deep sleeps between page turns. Runtime in hours is the cell capacity divided by the average current.
+From `architecture.md`: between page turns the Pico uses timed `lightsleep`, not deep sleep. Runtime in hours is the cell capacity divided by the average current.
 
 | Average current | Runtime from 2800 mAh |
 | --- | --- |

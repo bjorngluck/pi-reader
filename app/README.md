@@ -78,7 +78,8 @@ full refresh. Below `low_voltage` the device draws a low-battery screen and slee
 | `full_every` | 10 | Full refresh after this many partials |
 | `low_voltage` | 3.3 | Sleep when the cell (or VSYS) is below this |
 | `profile` | `default` | Profile name when state has none |
-| `sleep_ms` | 3600000 | How long to wait for a pin change. On rp2, lightsleep with USB attached returns at once, so the wait then polls every 50 ms |
+| `sleep_ms` | 3600000 | Wait for a pin change while the cover is open |
+| `sleep_poll_s` | 5 | While the cover is closed, timed `lightsleep` for this many seconds, then read GP7 and the buttons. Still closed and no press: sleep again. Open or a press: the next step draws the current page. Clamped to 1..60. There is no deep sleep. USB making `lightsleep` return at once still falls back to a 50 ms poll for that interval |
 
 Missing file, or a missing key, uses the default.
 
