@@ -69,14 +69,14 @@ Order is 01, then 02, then 03, then 04. 02 needs a FAT32 card with an
    `display ms`, and `crc`. Ctrl-C sleeps the panel. The card is initialised
    slowly, then SPI0 is raised to 20 MHz, or 10 MHz, or 5 MHz, whichever is
    the fastest that reads sector 0 cleanly.
-3. `03_buttons_sleep.py` shows page 0, sleeps the panel, then
-   `machine.lightsleep`. A press on any of the four buttons, or a change on
-   the reed, shows the next page and prints `press_to_page_ms`. That time
-   includes waking, panel init, and a full refresh. A no-argument
-   `lightsleep()` on this port enters dormant mode and only arms the
-   wireless host-wake pin, so the script uses a one-hour timed sleep that
-   still returns on a GPIO edge. If the hour elapses with no press it sleeps
-   again and does not turn a page.
+3. `03_buttons_sleep.py` asks `mode press or sleep [press]`. Enter runs
+   the press mode: for 20 s each new low on prev GP14, next GP26, menu GP20,
+   or back GP21 prints `press <name>`, then `press window done`. No sleep,
+   so the USB REPL stays up. Copy it as `btn03.py`, Ctrl-D, `import btn03`.
+   `sleep` is the older path: page 0, panel sleep, then a one-hour
+   `machine.lightsleep`. A low button or the reed shows the next page and
+   prints `press_to_page_ms`. Unplug USB after `asleep` or the chip does not
+   stay asleep. Plug it back after a wake to read the millisecond line.
 4. `04_gauge.py` prints `VCELL_V`, `SOC_PCT`, `CRATE_PCT_PER_H`, and
    `VSYS_V` five times. If the gauge is missing it still prints VSYS.
 5. `05_reed.py` does not use the panel. Copy it as `reed05.py` (a name
@@ -89,6 +89,23 @@ Order is 01, then 02, then 03, then 04. 02 needs a FAT32 card with an
    1 ms and the script says so, then polls every 50 ms. Moving the magnet
    prints `wake reason pin`. Leaving it still for 30 s prints
    `wake reason timeout`.
+6. `06_refresh.py` asks for a book, a page, and `full every K partials [5]`.
+   The chosen page is a full refresh. Next (GP26) and prev (GP14) turn
+   pages with `display_partial`. Every K partials the next draw is full.
+   Each draw prints `page`, `full` or `partial`, `partials`, and `ms`.
+   Ctrl-C prints `stopped` and sleeps the panel. Copy `epd75.py`,
+   `sdcard.py`, `02_sd_stream.py`, and this file as `refresh06.py`.
+   Ctrl-D, `import refresh06`.
+7. `07_sleep.py` is the no-USB current check. Do not copy it to `main.py`.
+   Copy `epd75.py` and this file as `sleep07.py`. Ctrl-D, `import sleep07`.
+   The LED blinks 3 times, the panel sleeps, then there is a 5 s pause to
+   unplug USB. `machine.lightsleep()` with no arguments is the dormant
+   path. On MicroPython 1.29 that wake source is only the CYW43 host pin.
+   GP7 and the four buttons are armed anyway. Current points, meter on the
+   cell side: A during the 3 blinks (ignore), B after the panel is asleep
+   and the CPU is still running, C while dormant (record this in
+   `docs/bench.md`). If it wakes, the LED blinks 5 times and it sleeps
+   again. If it does not wake, power-cycle the board.
 
 ## Sleep current
 

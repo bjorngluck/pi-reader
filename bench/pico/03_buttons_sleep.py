@@ -34,6 +34,8 @@ REED = (7, "reed")
 RAW_PINS = (14, 26, 20, 21, 7)
 DEBOUNCE_MS = 20
 SLEEP_MS = 3600000
+PRESS_MS = 20000
+PRESS_POLL_MS = 20
 
 pressed = {"name": None}
 
@@ -102,6 +104,22 @@ def show(epd, n, source):
     epd.display(buf)
 
 
+def watch_presses(pins, sleep_ms, ticks_ms, ticks_diff, emit):
+    """Print each new low edge for PRESS_MS. No lightsleep, so USB stays up."""
+    last = {}
+    for gp, _name, pin in pins:
+        last[gp] = pin.value()
+    t0 = ticks_ms()
+    while ticks_diff(ticks_ms(), t0) < PRESS_MS:
+        for gp, name, pin in pins:
+            level = pin.value()
+            if last[gp] != 0 and level == 0:
+                emit("press %s" % name)
+            last[gp] = level
+        sleep_ms(PRESS_POLL_MS)
+    emit("press window done")
+
+
 def meter_prompt():
     print("Sleep current: software cannot measure it. Read a USB meter or an inline meter.")
     print("Measure on the cell side. Put the meter in series between the cell and the gauge.")
@@ -115,6 +133,15 @@ def meter_prompt():
 
 
 def main():
+    print("mode press or sleep [press]")
+    mode = input().strip().lower()
+    if mode in ("", "press", "p"):
+        print("press names for %d s. no sleep." % (PRESS_MS // 1000))
+        pins = []
+        for gp, name in BUTTONS:
+            pins.append((gp, name, Pin(gp, mode=Pin.IN, pull=Pin.PULL_UP)))
+        watch_presses(pins, time.sleep_ms, time.ticks_ms, time.ticks_diff, print)
+        return
     meter_prompt()
     epd = epd75.EPD()
     page = 0
