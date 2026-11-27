@@ -59,15 +59,19 @@ def partial_image(page, polarity):
 
 
 def draw(epd, page, polarity, kind):
-    t0 = time.ticks_ms()
+    """Same calls as 02_sd_stream.show_page. The returned ms is refresh() only.
+
+    display_epbk and display do not call init(). display_partial leaves the
+    controller in partial mode (partial LUT, CDI 0xA9, partial_on set). A
+    later full has to call init() first, or 0x12 is a partial refresh and
+    0x13 is read as 1 = white.
+    """
     if kind == "full":
+        epd.init()
         if polarity == 1:
-            epd.display_epbk(page)
-        else:
-            epd.display(page)
-    else:
-        epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
-    return time.ticks_diff(time.ticks_ms(), t0)
+            return epd.display_epbk(page)
+        return epd.display(page)
+    return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
 
 
 def wait_turn(prev, nxt, sleep_ms):

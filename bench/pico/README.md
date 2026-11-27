@@ -93,6 +93,10 @@ Order is 01, then 02, then 03, then 04. 02 needs a FAT32 card with an
    The chosen page is a full refresh. Next (GP26) and prev (GP14) turn
    pages with `display_partial`. Every K partials the next draw is full.
    Each draw prints `page`, `full` or `partial`, `partials`, and `ms`.
+   `ms` is the value `display_epbk`, `display`, or `display_partial` returns,
+   which is the refresh time. That is the same number `02` prints as
+   `display ms`. A full after partials calls `init()` first, so it is a full
+   refresh again.
    Ctrl-C prints `stopped` and sleeps the panel. Copy `epd75.py`,
    `sdcard.py`, `02_sd_stream.py`, and this file as `refresh06.py`.
    Ctrl-D, `import refresh06`.
