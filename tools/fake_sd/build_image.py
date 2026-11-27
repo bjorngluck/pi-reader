@@ -61,6 +61,7 @@ def build(dest):
         "low_voltage": 3.3,
         "profile": "default",
         "sleep_ms": 3600000,
+        "sleep_poll_s": 5,
     }
     with open(os.path.join(dest, "config.json"), "w", encoding="utf-8") as handle:
         json.dump(config, handle)

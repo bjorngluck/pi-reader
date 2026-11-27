@@ -3,7 +3,7 @@
 ## Platform
 - Reader: Raspberry Pi Pico 2 W, runs directly off a 1S LiPo (TP4056 charger, no boost).
 - Bench: `mpremote run` of `bench/pico/01_panel.py` through `04_gauge.py` on that Pico. `bench/bench_refresh.py` is legacy.
-- Why: deep sleep between pages. A larger Pi-class board gets about 12 to 16 h on 10.4 Wh. The Pico lasts weeks to months (about 3 weeks at 5 mA average, about 4 months at 1 mA).
+- Why: the CPU sleeps between pages with timed `lightsleep`, not deep sleep. While the cover is closed it wakes every `sleep_poll_s` (default 5 s) and checks the reed and the buttons. A larger Pi-class board gets about 12 to 16 h on 10.4 Wh. The Pico lasts weeks to months (about 3 weeks at 5 mA average, about 4 months at 1 mA).
 - Cost: pages are pre-rendered on a PC or gateway. The Pico does no layout.
 
 ## Display
@@ -56,7 +56,7 @@ The gate, from an empty reader: set up through the portal, then install one upda
 1. Pico bench: `mpremote run bench/pico/01_panel.py` through `04_gauge.py` on the reader (partial refresh, SD, sleep, gauge).
 2. Pico 2 W + panel on spi1, one page from flash.
 3. SD on spi0, stream a page from a real book file, time decode plus SPI.
-4. Buttons, deep sleep and wake, old-frame re-send then partial.
+4. Buttons, timed lightsleep and wake, old-frame re-send then partial.
 5. Battery: TP4056, battery sense on VSYS/3.
 6. Library, profiles, font sizes (v1).
 7. Wi-Fi timing, then gateway and sync (v2).

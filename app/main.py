@@ -52,12 +52,26 @@ def _isdir(path):
         return False
 
 
+def clamp_sleep_poll_s(value):
+    """Seconds between cover checks. Default 5. Range 1 to 60."""
+    try:
+        seconds = int(value)
+    except (TypeError, ValueError):
+        return 5
+    if seconds < 1:
+        return 1
+    if seconds > 60:
+        return 60
+    return seconds
+
+
 def load_config(root):
     cfg = {
         "full_every": 10,
         "low_voltage": 3.3,
         "profile": "default",
         "sleep_ms": 3600000,
+        "sleep_poll_s": 5,
     }
     try:
         with open(_join(root, "config.json"), "rb") as handle:
@@ -71,6 +85,7 @@ def load_config(root):
     cfg["full_every"] = int(cfg["full_every"])
     cfg["low_voltage"] = float(cfg["low_voltage"])
     cfg["sleep_ms"] = int(cfg["sleep_ms"])
+    cfg["sleep_poll_s"] = clamp_sleep_poll_s(cfg["sleep_poll_s"])
     cfg["profile"] = str(cfg["profile"])
     return cfg
 
@@ -161,7 +176,11 @@ def dispatch(st, reason, library_count):
         return 0
     mode = st["mode"]
     if mode == "sleeping":
-        if reason in ("idle", "timeout", "reed_closed"):
+        if reason == "reed_closed":
+            return 0
+        # Cover open, or a press. Draw the current page on this step.
+        if reason in ("idle", "timeout"):
+            st["mode"] = "reading"
             return 0
         st["mode"] = "reading"
         if reason == "reed":
@@ -220,7 +239,37 @@ def _persist(root, st):
     boot.good_sleep(root)
 
 
+def wake_after_poll(hw):
+    """True when the cover is open or any button is held."""
+    if hw.pin_value("reed") == 1:
+        return True
+    for name in ("prev", "next", "menu", "back"):
+        if hw.pin_value(name) == 0:
+            return True
+    return False
+
+
+def sleep_until_open(hw, poll_ms, limit=None):
+    """Timed lightsleep, then look at GP7 and the buttons.
+
+    Cover still closed and no button: sleep again. No deep sleep.
+    limit is for tests. The device passes none and waits.
+    """
+    polls = 0
+    while True:
+        hw.arm_and_sleep(poll_ms)
+        polls += 1
+        if wake_after_poll(hw):
+            return "wake", polls
+        if limit is not None and polls >= limit:
+            return "asleep", polls
+
+
 def _cpu_sleep(hw, cfg):
+    poll_ms = int(cfg["sleep_poll_s"]) * 1000
+    if hw.pin_value("reed") == 0:
+        sleep_until_open(hw, poll_ms)
+        return
     hw.arm_and_sleep(int(cfg["sleep_ms"]))
 
 
