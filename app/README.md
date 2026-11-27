@@ -14,7 +14,6 @@ then sleeps. Python variables are not the memory.
 | --- | --- |
 | `main.py` | Boot, `/next` swap and rollback, wake reason, one step, sleep |
 | `board.py` | Pin map and hardware. Host tests use `FakeHardware` |
-| `dormant.py` | RP2350 dormant-wake registers for reed and buttons |
 | `state.py` | `reading` / `menu` / `library` / `sleeping` in `/state.json` |
 | `book.py` | EPBK v0 header, page table, PackBits, page and character offset |
 | `panel.py` | Panel driver. Full refresh every N partials |
@@ -33,7 +32,7 @@ Flash a Pico 2 W MicroPython UF2 first (see `bench/pico/README.md`). Then:
 ```
 python3 -m pip install mpremote
 cd app
-mpremote connect auto cp main.py board.py dormant.py state.py book.py panel.py input.py library.py gauge.py sync.py :
+mpremote connect auto cp main.py board.py state.py book.py panel.py input.py library.py gauge.py sync.py :
 mpremote connect auto cp ../bench/pico/sdcard.py :
 mpremote connect auto reset
 ```

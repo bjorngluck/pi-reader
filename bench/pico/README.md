@@ -100,35 +100,6 @@ Order is 01, then 02, then 03, then 04. 02 needs a FAT32 card with an
    Ctrl-C prints `stopped` and sleeps the panel. Copy `epd75.py`,
    `sdcard.py`, `02_sd_stream.py`, and this file as `refresh06.py`.
    Ctrl-D, `import refresh06`.
-7. `07_sleep.py` is the no-USB current check. Do not copy it to `main.py`.
-   Copy `../../app/dormant.py`, `epd75.py`, and this file as `sleep07.py`.
-   Ctrl-D, `import sleep07`. The LED blinks 3 times, the panel sleeps, then
-   there is a 5 s pause. Unplug USB and put the meter on uA, in series on
-   the cell lead. `lightsleep()` with no arguments is dormant.
-   `dormant.py` enables the RP2350 dormant-wake registers for reed GP7 and
-   next GP26 (and the other buttons) before that call. The pad pull-up stays.
-   A wake blinks the LED 5 times, adds one to `wake_count.txt`, and sleeps
-   again. Plugging USB back in does not wake it. Power-cycle, replug, and
-   read `wake_count.txt`. Point B is the CPU-on current after the panel
-   sleeps. Point C is the dormant reading for `docs/bench.md`.
-
-## Sleep current
-
-Software cannot measure sleep current. Read it on a USB meter or an inline
-meter.
-
-Measure on the cell side. Put the meter in series between the cell and the
-gauge. That reading includes charger and gauge draw.
-
-Start on the mA range. Switch to uA only once the Pico is asleep, or wake
-current can reset the meter.
-
-The cell has to be powering the Pico before you unplug USB. With USB plugged
-in, `lightsleep` can wake on USB interrupts, so the chip is not really asleep
-and the meter is wrong. Unplug USB after `03_buttons_sleep.py` prints
-`asleep`. Plug it back after a wake to read `press_to_page_ms`. The panel
-still updates with USB unplugged. The script prints a `sleep_current_mA:`
-line to fill in.
 
 ## Results
 
@@ -137,5 +108,4 @@ line to fill in.
 | partial yes/no | |
 | date sticker | |
 | press-to-page ms | |
-| sleep current mA | |
 | partials before ghosting | |

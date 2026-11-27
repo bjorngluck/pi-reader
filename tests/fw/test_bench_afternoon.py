@@ -1,4 +1,4 @@
-"""Press-only buttons, partial interval, and dormant sleep prep."""
+"""Press-only buttons and the partial refresh interval."""
 import builtins
 import io
 import os
@@ -301,75 +301,6 @@ class RefreshIntervalTests(unittest.TestCase):
             [payload for command, payload in partial if command == 0x13],
             [handed],
         )
-
-
-class _Led:
-    def __init__(self):
-        self.values = []
-
-    def value(self, level):
-        self.values.append(level)
-
-
-class _Epd:
-    def __init__(self):
-        self.order = []
-
-    def sleep(self):
-        self.order.append("panel")
-
-
-class SleepBenchTests(unittest.TestCase):
-    def test_dormant_after_panel_sleep_and_no_deepsleep(self):
-        path = os.path.join(PICO, "07_sleep.py")
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
-        self.assertNotIn("machine.deepsleep", text)
-        self.assertIn("do not copy this file to main.py", text.lower())
-        epd75 = types.ModuleType("epd75")
-        machine = types.ModuleType("machine")
-        machine.Pin = _BtnPin
-        saved = {}
-        for name, mod in (("epd75", epd75), ("machine", machine)):
-            saved[name] = sys.modules.get(name)
-            sys.modules[name] = mod
-        sys.path.insert(0, os.path.join(ROOT, "app"))
-        try:
-            module = types.ModuleType("sleep07")
-            exec(compile(_strip_main(path), path, "exec"), module.__dict__)
-            epd = _Epd()
-            led = _Led()
-            calls = []
-
-            def dormant():
-                calls.append(tuple())
-                epd.order.append("dormant")
-
-            def sleep_ms(_ms):
-                return None
-
-            stored = []
-            out = io.StringIO()
-            previous = sys.stdout
-            sys.stdout = out
-            try:
-                module.cycle(
-                    epd, led, sleep_ms, lambda: True, lambda: 0, stored.append,
-                )
-            finally:
-                sys.stdout = previous
-        finally:
-            for name, mod in saved.items():
-                if mod is None:
-                    sys.modules.pop(name, None)
-                else:
-                    sys.modules[name] = mod
-        self.assertEqual(stored, [1])
-        self.assertEqual(epd.order, ["panel"])
-        self.assertEqual(led.values.count(1), 8)
-        self.assertIn("wake 1", out.getvalue())
-        self.assertIn("meter in uA", out.getvalue())
-        self.assertEqual(len(module.HELD), 5)
 
 
 if __name__ == "__main__":

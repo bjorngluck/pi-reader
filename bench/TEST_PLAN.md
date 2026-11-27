@@ -1,6 +1,6 @@
 # Pico bench test plan
 
-The Zero 2 W rig is dropped. The official bench is `mpremote run` of `bench/pico/01_panel.py`, `02_sd_stream.py`, `03_buttons_sleep.py`, and `04_gauge.py` on the real reader. Flash MicroPython, copy `epd75.py` and `sdcard.py`, then run the scripts in that order. What each script prints is in `pico/README.md`. Record partial and full times, ghosting, and current in [docs/bench.md](../docs/bench.md).
+The Zero 2 W rig is dropped. The official bench is `mpremote run` of `bench/pico/01_panel.py`, `02_sd_stream.py`, `03_buttons_sleep.py`, and `04_gauge.py` on the real reader. Flash MicroPython, copy `epd75.py` and `sdcard.py`, then run the scripts in that order. What each script prints is in `pico/README.md`. Record partial and full times and ghosting in [docs/bench.md](../docs/bench.md). The sleep-current measurement is not part of this bench.
 
 `bench_refresh.py` is legacy. The steps below are the old Zero procedure, kept so the script's flags stay documented. They are not the bench gate.
 

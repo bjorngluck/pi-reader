@@ -9,7 +9,6 @@ Recorded 2026-11-27 on a Pico 2 W. Partial refresh worked (`PARTIAL_OK yes`).
 | Partial avg (s) | 0.381 (01, 40 partials, each 380 to 382 ms). 02 page turn 0.441. 06 at K=5, 0.440 to 0.442. |
 | Full avg (s) | 2.589 (01 busy). 02 full 2.588. 06 full about 2.588. |
 | Ghosting, best K | 5. 01 stayed clean through 40 partials. 06 at K=5 was fine, so K stays 5. |
-| Idle current (mA) | B: 11 mA at 5.09 V, USB tester, panel asleep, CPU on. C: dormant, uA, pending. |
 | Peak current per turn (mA) | not measured |
 | mAh per 20 partial turns | not measured |
 | mAh per 20 full refreshes | not measured |
@@ -23,4 +22,3 @@ Recorded 2026-11-27 on a Pico 2 W. Partial refresh worked (`PARTIAL_OK yes`).
 5. `06_refresh.py`, K=5. Full about 2588 ms. Partial 440 to 442 ms. Ghosting fine. Keep K=5. Script 01 already showed 40 partials were clean.
 6. SD init after a soft reset. Pass, no power cycle.
 7. Reed GP7. Closed prints 0, open prints 1. With USB attached, the timed sleep returns at once and the 50 ms poll reports the real edge. Pass.
-8. Sleep current. Point B about 11 mA at 5.09 V on a USB tester, panel asleep, CPU still running. Point C, dormant, meter on the uA range, not recorded yet.

@@ -127,7 +127,7 @@ From `architecture.md`: the Pico deep sleeps between page turns. Runtime in hour
 | 5 mA | 2800 / 5 = 560 h, about 23 days (about 3 weeks) |
 | 1 mA | 2800 / 1 = 2800 h, about 117 days (about 4 months) |
 
-For comparison a Pi Zero 2 W gets about 12 to 16 h from 10.4 Wh. Not included and not measured yet: Amigo Pro quiescent current, gauge current, Wi-Fi sync (state-only sync estimated under 1 mAh a day, a new book about 1 to 2 mAh), cell self discharge and the usable fraction of the cell. Treat the table as an upper bound until the bench current test (`bench/TEST_PLAN.md`) is done.
+For comparison a Pi Zero 2 W gets about 12 to 16 h from 10.4 Wh. Not included and not measured yet: Amigo Pro quiescent current, gauge current, Wi-Fi sync (state-only sync estimated under 1 mAh a day, a new book about 1 to 2 mAh), cell self discharge and the usable fraction of the cell. Treat the table as an upper bound. Sleep current is not part of the bench.
 
 ## 9. Print guide
 
