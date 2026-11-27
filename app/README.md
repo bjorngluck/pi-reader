@@ -78,7 +78,7 @@ full refresh. Below `low_voltage` the device draws a low-battery screen and slee
 | `full_every` | 10 | Full refresh after this many partials |
 | `low_voltage` | 3.3 | Sleep when the cell (or VSYS) is below this |
 | `profile` | `default` | Profile name when state has none |
-| `sleep_ms` | 3600000 | Timed light sleep. A pin edge wakes sooner |
+| `sleep_ms` | 3600000 | How long to wait for a pin change. On rp2, lightsleep with USB attached returns at once, so the wait then polls every 50 ms |
 
 Missing file, or a missing key, uses the default.
 

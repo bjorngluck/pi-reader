@@ -83,9 +83,12 @@ Order is 01, then 02, then 03, then 04. 02 needs a FAT32 card with an
    `import` can load). In `mpremote repl`, press Ctrl-D, then
    `import reed05`. For 20 s it prints `gp7=0 closed` or `gp7=1 open`
    every 200 ms. Closed is level 0, the reed to ground. Open is the
-   pull-up. It then asks `Arm GP7 wake and lightsleep? [y/n]`. `y` arms
-   both edges and `machine.lightsleep` (not deepsleep). On wake it prints
-   `wake reason`, `slept ms`, and the level. `n` prints `skipped`.
+   pull-up. It then asks `Arm GP7 wake and lightsleep? [y/n]`. `n` prints
+   `skipped`. `y` arms the edge opposite the current level and calls
+   `machine.lightsleep(30000)`. With USB attached that returns in about
+   1 ms and the script says so, then polls every 50 ms. Moving the magnet
+   prints `wake reason pin`. Leaving it still for 30 s prints
+   `wake reason timeout`.
 
 ## Sleep current
 
