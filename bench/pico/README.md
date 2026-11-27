@@ -101,15 +101,16 @@ Order is 01, then 02, then 03, then 04. 02 needs a FAT32 card with an
    `sdcard.py`, `02_sd_stream.py`, and this file as `refresh06.py`.
    Ctrl-D, `import refresh06`.
 7. `07_sleep.py` is the no-USB current check. Do not copy it to `main.py`.
-   Copy `epd75.py` and this file as `sleep07.py`. Ctrl-D, `import sleep07`.
-   The LED blinks 3 times, the panel sleeps, then there is a 5 s pause to
-   unplug USB. `machine.lightsleep()` with no arguments is the dormant
-   path. On MicroPython 1.29 that wake source is only the CYW43 host pin.
-   GP7 and the four buttons are armed anyway. Current points, meter on the
-   cell side: A during the 3 blinks (ignore), B after the panel is asleep
-   and the CPU is still running, C while dormant (record this in
-   `docs/bench.md`). If it wakes, the LED blinks 5 times and it sleeps
-   again. If it does not wake, power-cycle the board.
+   Copy `../../app/dormant.py`, `epd75.py`, and this file as `sleep07.py`.
+   Ctrl-D, `import sleep07`. The LED blinks 3 times, the panel sleeps, then
+   there is a 5 s pause. Unplug USB and put the meter on uA, in series on
+   the cell lead. `lightsleep()` with no arguments is dormant.
+   `dormant.py` enables the RP2350 dormant-wake registers for reed GP7 and
+   next GP26 (and the other buttons) before that call. The pad pull-up stays.
+   A wake blinks the LED 5 times, adds one to `wake_count.txt`, and sleeps
+   again. Plugging USB back in does not wake it. Power-cycle, replug, and
+   read `wake_count.txt`. Point B is the CPU-on current after the panel
+   sleeps. Point C is the dormant reading for `docs/bench.md`.
 
 ## Sleep current
 
