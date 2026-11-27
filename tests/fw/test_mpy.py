@@ -55,7 +55,8 @@ class MicroPythonLimitTests(unittest.TestCase):
         arm_at = app.find("def arm_and_sleep")
         arm = app[arm_at:]
         self.assertIn("pull=machine.Pin.PULL_UP", arm)
-        self.assertIn("trigger = machine.Pin.IRQ_FALLING", arm)
+        self.assertIn("machine.Pin.IRQ_FALLING", arm)
+        self.assertIn("machine.Pin.IRQ_RISING", arm)
         self.assertLess(arm.find("pin.init("), arm.find("pin.irq("))
         self.assertLess(arm.find("self._ensure()"), arm.find("pin.init("))
 

@@ -307,6 +307,7 @@ class PicoHardware:
 
     def arm_and_sleep(self, timeout_ms):
         import machine
+        import time
         self._ensure()
         self._wake = None
 
@@ -318,22 +319,62 @@ class PicoHardware:
                     self._wake = name
             return handler
 
+        # MicroPython 1.29 ports/rp2/modmachine.c mp_machine_lightsleep:
+        # a timeout is __wfi() plus a timer alarm. gpio_set_dormant_irq_enabled
+        # runs only for CYW43_PIN_WL_HOST_WAKE, and only for lightsleep()
+        # with no arguments. With USB mounted, tud_mounted() keeps the USB
+        # clock in sleep_en, so USBCTRL_IRQ returns from WFI at once.
+        # cyw43_poll_is_pending() returns before the WFI. Arm the edge that
+        # leaves the current level, and do not treat that early return as a wake.
         pins = []
+        start = {}
         for name in WAKE_NAMES:
             pin = self._pins[name]
             if name == "usb_present":
                 pin.init(mode=machine.Pin.IN)
             else:
                 pin.init(mode=machine.Pin.IN, pull=machine.Pin.PULL_UP)
-            if name in EDGE_WAKE:
-                trigger = machine.Pin.IRQ_FALLING | machine.Pin.IRQ_RISING
+            level = pin.value()
+            start[name] = level
+            if level == 0:
+                trigger = machine.Pin.IRQ_RISING
             else:
                 trigger = machine.Pin.IRQ_FALLING
+            pin.irq(handler=None)
             pin.irq(latch(name), trigger=trigger)
             pins.append(pin)
-        # A no-argument lightsleep on this port does not arm the buttons.
-        # A timed sleep still returns on a GPIO edge.
-        machine.lightsleep(timeout_ms)
+
+        def changed():
+            if self._wake is not None:
+                return True
+            for name in WAKE_NAMES:
+                if self._pins[name].value() != start[name]:
+                    return True
+            return False
+
+        t0 = time.ticks_ms()
+        use_poll = False
+        while time.ticks_diff(time.ticks_ms(), t0) < timeout_ms:
+            if use_poll:
+                time.sleep_ms(50)
+            else:
+                remain = timeout_ms - time.ticks_diff(time.ticks_ms(), t0)
+                if remain <= 1:
+                    break
+                before = time.ticks_ms()
+                machine.lightsleep(remain)
+                slept = time.ticks_diff(time.ticks_ms(), before)
+                if changed():
+                    break
+                if slept < 50:
+                    use_poll = True
+                    if not getattr(self, "_sleep_poll_told", False):
+                        print("lightsleep returned in %d ms without a pin edge." % slept)
+                        print("rp2 lightsleep cannot wake on gpio while usb is attached. polling.")
+                        self._sleep_poll_told = True
+                    continue
+            if changed():
+                break
         for pin in pins:
             pin.irq(handler=None)
 
