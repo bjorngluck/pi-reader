@@ -59,7 +59,8 @@ class RefreshTests(unittest.TestCase):
         self.assertNotIn(0x10, commands)
         streams = _streams(hw.log)
         self.assertEqual(streams[0][0], 0x13)
-        self.assertEqual(bytes(streams[0][1]), image)
+        self.assertEqual(bytes(streams[0][1]), bytes(byte ^ 0xFF for byte in image))
+        self.assertIn(0xA9, [data[0] for dc, data in hw.log if dc == 1 and len(data) == 1])
 
     def test_gauge_math(self):
         hw = board.FakeHardware(os.path.join(HERE, "unused"))

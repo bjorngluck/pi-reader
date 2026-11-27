@@ -9,11 +9,13 @@
 # restriction, subject to the MIT conditions in the Waveshare repository.
 # The software is provided as is, without warranty.
 #
-# Buffer convention: the Waveshare framebuffer is 1 = white. This driver's
-# display() and display_partial() keep that convention and invert on the way
-# to command 0x13, where the controller wants 1 = black.
-# EPBK pages are already 1 = black, so display_epbk() inverts relative to the
-# Waveshare buffer and writes those bytes to 0x13 unchanged.
+# Buffer convention: the Waveshare framebuffer is 1 = white. display()
+# inverts that on the way to command 0x13, where a full refresh wants 1 = black.
+# display_partial() writes its buffer straight to 0x13. In the e-Paper Python
+# driver, display_Partial inverts getbuffer (already 1 = black), so the bytes
+# on 0x13 are 1 = white: the inverse of a full refresh's 0x13.
+# EPBK pages are already 1 = black, so display_epbk() writes them to 0x13
+# unchanged.
 
 from machine import Pin, SPI
 import time
@@ -177,6 +179,8 @@ class EPD:
     def display_partial(self, image, x, y, w, h):
         """Partial window. image is the window only, row-major, 1 = white.
 
+        Those are the bytes Waveshare's Python display_Partial stores in 0x13
+        after inverting getbuffer. This method does not invert again.
         x and w are pixels and must be multiples of 8. The first call switches
         the controller into partial mode (init_part).
         """
@@ -191,11 +195,9 @@ class EPD:
             self.init_part()
         xend = x + w
         yend = y + h
-        # Full init writes 0x50, 0x10 (DDX clear, so 0x13 bit 1 is black).
-        # 0xA9 sets DDX (bit 5) and the panel draws that same RAM inverted.
-        # 0x89 keeps the other partial bits and leaves DDX clear.
+        # Same CDI byte as epd7in5_V2 display_Partial. Sent here, not in init_part.
         self.send_command(0x50)
-        self.send_data(0x89)
+        self.send_data(0xA9)
         self.send_data(0x07)
         self.send_command(0x91)
         self.send_command(0x90)
@@ -210,8 +212,7 @@ class EPD:
         self.send_data(0x01)
         self.send_command(0x13)
         for row in range(h):
-            src = image[row * wb:(row + 1) * wb]
-            self.send_bytes(bytes(b ^ 0xFF for b in src))
+            self.send_bytes(image[row * wb:(row + 1) * wb])
         return self.refresh()
 
     def sleep(self):

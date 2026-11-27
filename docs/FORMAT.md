@@ -38,7 +38,10 @@ Checked against the official Waveshare driver for the 7.5in V2 panel
   (comment: "in the e-paper world 0=white and 1=black"), `display()` sends
   `~image` to 0x10 and `image` to 0x13.
 * `Clear()` confirms it: 0x10 gets all 0xFF, 0x13 gets all 0x00, result is a
-  white screen. `display_Partial()` writes 0x13 only.
+  white screen. Python `display_Partial()` writes 0x13 only, after inverting
+  the 1=black buffer, so partial 0x13 is the inverse of full 0x13. The C
+  `Display_Part` does not invert: the paint buffer is already 1=white
+  (`WHITE` is 0xFF), and those bytes are what land on 0x13.
 
 So with polarity 1 the decoded bytes go to command 0x13 with no transform.
 The official full-refresh sequence also writes the bitwise inverse to 0x10;

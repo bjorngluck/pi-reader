@@ -319,6 +319,10 @@ def show_page(path, page_n):
                 break
             time.sleep_ms(TURN_MS)
             page, read_ms, decode_ms, crc = read_decoded(path, nxt)
+            # display_partial writes this buffer to 0x13 unchanged.
+            # Polarity 1 matches Waveshare getbuffer (1 = black). Their
+            # display_Partial inverts that, so 0x13 must get the 1 = white bytes.
+            # Polarity 0 is already 1 = white, which is what 0x13 should get.
             if polarity == 1:
                 image = bytes(b ^ 0xFF for b in page)
             else:

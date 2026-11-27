@@ -1,6 +1,8 @@
 # Waveshare 7.5in V2 driver plus a full refresh every N partials.
 # Command sequence follows bench/pico/epd75.py.
-# EPBK stores 1 = black. Command 0x13 gets those bytes unchanged.
+# EPBK stores 1 = black. A full refresh writes those bytes to command 0x13
+# unchanged. A partial refresh inverts them: Waveshare's Python
+# display_Partial sends ~getbuffer to 0x13.
 # Command 0x10 (old data, full refresh only) gets each byte inverted,
 # which is 1 = white in the Waveshare framebuffer.
 
@@ -259,9 +261,9 @@ class Panel:
     def _partial(self, image):
         if getattr(self.hw, "panel_mode", None) != "partial":
             self.init_part()
-        # Match the full-refresh CDI polarity. 0xA9 sets DDX and inverts 0x13.
+        # epd7in5_V2 display_Partial: CDI 0xA9 here, not in init_part.
         self._cmd(0x50)
-        self._data(0x89)
+        self._data(0xA9)
         self._data(0x07)
         self._cmd(0x91)
         self._cmd(0x90)
@@ -275,7 +277,7 @@ class Panel:
         self._data(0xDF)
         self._data(0x01)
         self._cmd(0x13)
-        self._rows(image, False)
+        self._rows(image, True)
         self._refresh()
         self.hw.panel_mode = "partial"
         self.hw.panel_awake = True

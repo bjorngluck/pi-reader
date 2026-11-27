@@ -42,7 +42,7 @@ Host checks are `tests/fw/`. `tools/fake_sd/` builds a card folder and runs
 
 EPBK pages are 1 = black. A full refresh writes the inverse to command 0x10
 and the stored bytes to command 0x13. A partial refresh writes command 0x13
-only, same bytes.
+only, each byte inverted (Waveshare Python `display_Partial` sends `~getbuffer`).
 
 ## Reed
 
