@@ -65,7 +65,7 @@ in the profile is the reading position.
 
 ## Field update (Wi-Fi only)
 
-The closed case has no SD slot and no USB. There is no left-wall card slot and no SD `/update` drop. Wi-Fi is the only field update path. `tools/flash.sh` is the bench path, with the case open: it prints the BOOTSEL and UF2 steps, then copies changed app files with `mpremote`. It also copies `bench/pico/sdcard.py` to `:sdcard.py` and the CA PEMs to `:ca/` (the same paths `tlsclient.ca_paths` reads). It does not copy `reader.json`, `wifi.json`, or key files. No credentials are baked in at flash time.
+The closed case has no SD slot and no USB. There is no left-wall card slot and no SD `/update` drop. Wi-Fi is the only field update path. `./flash.sh` is the bench path, with the case open: it prints the BOOTSEL and UF2 steps, then copies changed app files with `mpremote`. It also copies `bench/pico/sdcard.py` to `:sdcard.py` and the CA PEMs to `:ca/` (the same paths `tlsclient.ca_paths` reads). It does not copy `reader.json`, `wifi.json`, or key files. No credentials are baked in at flash time.
 
 The reader keeps its networks, gateway URL, and HMAC key in `reader.json` on flash. That file is protected. So are `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, `wifi.json`, and the two CA PEMs. A normal manifest that names one of those paths is refused. `publish --core` may include the code and the CA PEMs. It still will not include `reader.json` or `wifi.json`.
 

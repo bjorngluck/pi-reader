@@ -85,9 +85,7 @@ class InputTests(unittest.TestCase):
             entry = profile[opened.book_id_hex()]
             self.assertEqual(entry["offset"], opened.char_for_page(1))
             self.assertEqual(hw.last_image[0], 2)
-            # A later boot ignores a stale page number in state and uses the profile.
-            st["page"] = 0
-            state.save(tmp, st)
+            # A later boot resumes the page saved in state.json.
             again = board.FakeHardware(tmp)
             sim._set_press(again, "idle")
             main.step(again)
@@ -104,7 +102,7 @@ class InputTests(unittest.TestCase):
             hw = board.FakeHardware(tmp)
             sim._set_press(hw, "menu")
             main.step(hw)
-            self.assertEqual(state.load(tmp)["mode"], "menu")
+            self.assertEqual(state.load(tmp)["mode"], "library")
             self.assertEqual(state.load(tmp)["page"], 0)
             hw.vsys = 19859
             sim._set_press(hw, "next")

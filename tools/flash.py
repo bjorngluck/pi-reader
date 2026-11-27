@@ -1,4 +1,4 @@
-# Decide which Pico files mpremote should copy. tools/flash.sh calls this.
+# Decide which Pico files mpremote should copy. ./flash.sh calls this.
 # Credentials are never part of a flash. The bench copies code and the public CAs.
 
 import os
