@@ -1,5 +1,7 @@
 # Mount a FAT32 microSD, open an .epbk, PackBits-decode page N, show it.
-# Prints read ms, decode ms, and display ms separately.
+# The chosen page is a full refresh. Then, every 10 s, the next page is a
+# partial refresh, three times or until the book ends. Each turn prints
+# page, read ms, decode ms, display ms, and crc. Ctrl-C sleeps the panel.
 #
 # SD SPI0: CLK GP18, MOSI GP19, MISO GP16, CS GP17.
 # EPBK pages are 1 = black. display_epbk() inverts the Waveshare
@@ -22,6 +24,8 @@ HEADER = "<4sHHHHBBBBB3xIIIIIIII16s"
 ENTRY = "<IIIIIBBH"
 ENTRY_SIZE = struct.calcsize(ENTRY)
 PAGE_BYTES = epd75.BUF_BYTES
+PARTIAL_TURNS = 3
+TURN_MS = 10000
 
 
 def ask(prompt):
@@ -226,39 +230,35 @@ def choose_book():
     return files[n]
 
 
-def show_page(path, page_n):
-    f = open(path, "rb")
+def open_book(path):
+    handle = open(path, "rb")
     try:
-        raw_hdr = read_exact(f, 72)
+        raw_hdr = read_exact(handle, 72)
         fields = struct.unpack_from(HEADER, raw_hdr, 0)
-        magic = fields[0]
-        if magic != b"EPBK":
+        if fields[0] != b"EPBK":
             raise ValueError("not an EPBK file")
         width, height = fields[3], fields[4]
-        polarity = fields[6]
-        page_count = fields[10]
-        table_off = fields[11]
-        print("pages %d polarity %d size %dx%d" % (page_count, polarity, width, height))
-        if page_n < 0 or page_n >= page_count:
-            raise ValueError("page out of range")
         if width * height // 8 != PAGE_BYTES:
             raise ValueError("page is not 48000 bytes")
-        f.seek(table_off + page_n * ENTRY_SIZE)
-        entry = struct.unpack(ENTRY, read_exact(f, ENTRY_SIZE))
-        offset, comp_len, crc, _anchor, start_char, codec, _flags, _res = entry
-        print("page %d codec %d comp %d start_char %d" % (page_n, codec, comp_len, start_char))
-        if codec not in (0, 1):
-            raise ValueError("this bench script decodes raw and PackBits only")
-        t0 = time.ticks_ms()
-        f.seek(offset)
-        payload = bytearray(comp_len)
-        got = f.readinto(payload)
-        read_ms = time.ticks_diff(time.ticks_ms(), t0)
-        if got != comp_len:
-            raise OSError("short read")
-    finally:
-        f.close()
+    except Exception:
+        handle.close()
+        raise
+    return handle, fields
 
+
+def read_page(f, table_off, page_n):
+    f.seek(table_off + page_n * ENTRY_SIZE)
+    entry = struct.unpack(ENTRY, read_exact(f, ENTRY_SIZE))
+    offset, comp_len, crc, _anchor, _start, codec, _flags, _res = entry
+    if codec not in (0, 1):
+        raise ValueError("this bench script decodes raw and PackBits only")
+    t0 = time.ticks_ms()
+    f.seek(offset)
+    payload = bytearray(comp_len)
+    got = f.readinto(payload)
+    read_ms = time.ticks_diff(time.ticks_ms(), t0)
+    if got != comp_len:
+        raise OSError("short read")
     t1 = time.ticks_ms()
     if codec == 1:
         page = packbits_decode(payload)
@@ -267,17 +267,68 @@ def show_page(path, page_n):
         if len(page) != PAGE_BYTES:
             raise ValueError("raw page length")
     decode_ms = time.ticks_diff(time.ticks_ms(), t1)
+    return page, read_ms, decode_ms, crc
 
-    epd = epd75.EPD()
+
+def draw_page(epd, page, polarity, partial):
+    """Full refresh, or a full-frame partial. EPBK polarity 1 is 1 = black.
+
+    display_partial() takes the Waveshare buffer, 1 = white, and inverts it
+    on the way to command 0x13.
+    """
+    if not partial:
+        if polarity == 1:
+            return epd.display_epbk(page)
+        return epd.display(page)
+    image = page
     if polarity == 1:
-        display_ms = epd.display_epbk(page)
-    else:
-        display_ms = epd.display(page)
-    epd.sleep()
+        image = bytes(b ^ 0xFF for b in page)
+    return epd.display_partial(image, 0, 0, epd.width, epd.height)
+
+
+def report(page_n, read_ms, decode_ms, display_ms, crc):
+    print("page %d" % page_n)
     print("read ms %d" % read_ms)
     print("decode ms %d" % decode_ms)
     print("display ms %d" % display_ms)
     print("crc %08x" % (crc & 0xFFFFFFFF))
+
+
+def show_turns(path, page_n, epd, sleep_ms):
+    """Full refresh of page_n, then up to PARTIAL_TURNS following pages."""
+    handle, fields = open_book(path)
+    try:
+        polarity = fields[6]
+        page_count = fields[10]
+        table_off = fields[11]
+        width, height = fields[3], fields[4]
+        print("pages %d polarity %d size %dx%d" % (page_count, polarity, width, height))
+        if page_n < 0 or page_n >= page_count:
+            raise ValueError("page out of range")
+        page, read_ms, decode_ms, crc = read_page(handle, table_off, page_n)
+        display_ms = draw_page(epd, page, polarity, False)
+        report(page_n, read_ms, decode_ms, display_ms, crc)
+        for step in range(1, PARTIAL_TURNS + 1):
+            nxt = page_n + step
+            if nxt >= page_count:
+                print("end of book")
+                return
+            sleep_ms(TURN_MS)
+            page, read_ms, decode_ms, crc = read_page(handle, table_off, nxt)
+            display_ms = draw_page(epd, page, polarity, True)
+            report(nxt, read_ms, decode_ms, display_ms, crc)
+    finally:
+        handle.close()
+
+
+def play(path, page_n, epd, sleep_ms):
+    """Run the turns. Ctrl-C still leaves the panel asleep."""
+    try:
+        show_turns(path, page_n, epd, sleep_ms)
+    except KeyboardInterrupt:
+        print("stopped")
+    finally:
+        epd.sleep()
 
 
 def main():
@@ -288,7 +339,9 @@ def main():
         return
     line = ask("page N, 0-based [0]:")
     page_n = int(line) if line else 0
-    show_page(path, page_n)
+    epd = epd75.EPD()
+    play(path, page_n, epd, time.sleep_ms)
 
 
-main()
+if __name__ == "__main__":
+    main()
