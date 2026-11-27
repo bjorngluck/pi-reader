@@ -259,8 +259,9 @@ class Panel:
     def _partial(self, image):
         if getattr(self.hw, "panel_mode", None) != "partial":
             self.init_part()
+        # Match the full-refresh CDI polarity. 0xA9 sets DDX and inverts 0x13.
         self._cmd(0x50)
-        self._data(0xA9)
+        self._data(0x89)
         self._data(0x07)
         self._cmd(0x91)
         self._cmd(0x90)
