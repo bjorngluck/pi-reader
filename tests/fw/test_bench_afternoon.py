@@ -333,6 +333,7 @@ class SleepBenchTests(unittest.TestCase):
         for name, mod in (("epd75", epd75), ("machine", machine)):
             saved[name] = sys.modules.get(name)
             sys.modules[name] = mod
+        sys.path.insert(0, os.path.join(ROOT, "app"))
         try:
             module = types.ModuleType("sleep07")
             exec(compile(_strip_main(path), path, "exec"), module.__dict__)
@@ -347,11 +348,14 @@ class SleepBenchTests(unittest.TestCase):
             def sleep_ms(_ms):
                 return None
 
+            stored = []
             out = io.StringIO()
             previous = sys.stdout
             sys.stdout = out
             try:
-                module.cycle(epd, led, sleep_ms, dormant)
+                module.cycle(
+                    epd, led, sleep_ms, lambda: True, lambda: 0, stored.append,
+                )
             finally:
                 sys.stdout = previous
         finally:
@@ -360,10 +364,11 @@ class SleepBenchTests(unittest.TestCase):
                     sys.modules.pop(name, None)
                 else:
                     sys.modules[name] = mod
-        self.assertEqual(calls, [()])
-        self.assertEqual(epd.order, ["panel", "dormant"])
+        self.assertEqual(stored, [1])
+        self.assertEqual(epd.order, ["panel"])
         self.assertEqual(led.values.count(1), 8)
-        self.assertIn("current C:", out.getvalue())
+        self.assertIn("wake 1", out.getvalue())
+        self.assertIn("meter in uA", out.getvalue())
         self.assertEqual(len(module.HELD), 5)
 
 

@@ -50,9 +50,13 @@ The cover reed is GP7, the other lead to GND, internal pull-up. A change on
 that pin wakes the Pico, same as the four buttons. GP6 (USB present) is the
 other edge wake: no pull, high when the USB 5V divider is up. Cover closed sleeps.
 On MicroPython 1.29 for rp2, `machine.lightsleep(ms)` is `__wfi()` plus a timer
-(`ports/rp2/modmachine.c`). It does not arm user GPIO for dormant wake, and with
-USB mounted the USB interrupt returns from that wait immediately. The firmware
-then polls the wake pins every 50 ms until a level changes or `sleep_ms` elapses.
+(`ports/rp2/modmachine.c`). With USB mounted that wait returns immediately, and
+the firmware polls every 50 ms. With USB unplugged, `lightsleep()` with no
+arguments is `xosc_dormant()`. `app/dormant.py` enables `DORMANT_WAKE_INTE` for
+the reed and the buttons before that call, which is the register write the
+port leaves to the caller. `deepsleep()` resets afterwards, so the reader uses
+`lightsleep()`. The dormant path has no timer: `sleep_ms` applies to the USB
+and poll paths. Pad pull-ups stay on. The CYW43 is not powered down.
 Opening the cover shows the book again. Hold back and menu together calls
 the sync stub.
 

@@ -249,7 +249,12 @@ class ReedBenchTests(unittest.TestCase):
 
         machine = types.ModuleType("machine")
         machine.Pin = Pin
-        machine.lightsleep = lambda ms: calls.append(ms) or tick.__setitem__("n", tick["n"] + 1)
+        class Mem(dict):
+            def __setitem__(self, key, value):
+                dict.__setitem__(self, key, value & 0xFFFFFFFF)
+
+        machine.mem32 = Mem()
+        machine.lightsleep = lambda *args: calls.append(args) or tick.__setitem__("n", tick["n"] + 1)
         machine.deepsleep = lambda *_args: (_ for _ in ()).throw(AssertionError("deepsleep"))
         saved_machine = sys.modules.get("machine")
         sys.modules["machine"] = machine
@@ -264,7 +269,8 @@ class ReedBenchTests(unittest.TestCase):
                 hw._pins[name] = Pin(level)
             hw._ensure = lambda: None
             hw.arm_and_sleep(200)
-            self.assertEqual(calls, [200])
+            self.assertEqual(calls, [()])
+            self.assertNotIn("deepsleep", out.getvalue())
             self.assertEqual(polls, [50, 50])
             self.assertLess(tick["n"], 200)
             self.assertEqual(hw._pins["next"].level, 0)

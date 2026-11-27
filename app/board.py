@@ -319,13 +319,13 @@ class PicoHardware:
                     self._wake = name
             return handler
 
-        # MicroPython 1.29 ports/rp2/modmachine.c mp_machine_lightsleep:
-        # a timeout is __wfi() plus a timer alarm. gpio_set_dormant_irq_enabled
-        # runs only for CYW43_PIN_WL_HOST_WAKE, and only for lightsleep()
-        # with no arguments. With USB mounted, tud_mounted() keeps the USB
-        # clock in sleep_en, so USBCTRL_IRQ returns from WFI at once.
-        # cyw43_poll_is_pending() returns before the WFI. Arm the edge that
-        # leaves the current level, and do not treat that early return as a wake.
+        # USB present: timed lightsleep is __wfi() plus a timer. USBCTRL_IRQ
+        # returns from that wait at once, so a 1 ms return is not a pin wake.
+        # USB absent: lightsleep() with no arguments is xosc_dormant().
+        # app/dormant.py enables IO_BANK0 DORMANT_WAKE for the reed and the
+        # buttons first. That sleep has no timer, so timeout_ms is not armed
+        # while the oscillators are stopped. An immediate return (cyw43 poll)
+        # falls back to the 50 ms poll.
         pins = []
         start = {}
         for name in WAKE_NAMES:
@@ -354,9 +354,32 @@ class PicoHardware:
 
         t0 = time.ticks_ms()
         use_poll = False
+        usb_off = self._pins["usb_present"].value() == 0
         while time.ticks_diff(time.ticks_ms(), t0) < timeout_ms:
             if use_poll:
                 time.sleep_ms(50)
+            elif usb_off:
+                import dormant
+                levels = [
+                    (PINS[name], start[name])
+                    for name in WAKE_NAMES
+                    if name != "usb_present"
+                ]
+                dormant.arm(levels, machine.mem32)
+                before = time.ticks_ms()
+                machine.lightsleep()
+                slept = time.ticks_diff(time.ticks_ms(), before)
+                dormant.disarm([gpio for gpio, _level in levels], machine.mem32)
+                if changed():
+                    break
+                if slept < 50:
+                    use_poll = True
+                    if not getattr(self, "_sleep_poll_told", False):
+                        print("lightsleep returned in %d ms without a pin edge." % slept)
+                        print("dormant returned before a gpio edge. polling.")
+                        self._sleep_poll_told = True
+                    continue
+                break
             else:
                 remain = timeout_ms - time.ticks_diff(time.ticks_ms(), t0)
                 if remain <= 1:
