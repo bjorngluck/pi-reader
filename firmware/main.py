@@ -175,6 +175,56 @@ def load_full_every(root):
     return FULL_EVERY
 
 
+def load_state(root, names):
+    """(cursor, book, page) from state.json. A missing file is page 0.
+
+    A bad file or a book that is not in the list prints one line and is ignored.
+    """
+    path = _join(root, "state.json")
+    try:
+        handle = open(path, "rb")
+    except OSError:
+        return 0, "", 0
+    try:
+        try:
+            data = json.loads(handle.read().decode("utf-8"))
+        except KeyboardInterrupt:
+            raise
+        except Exception:
+            print("state ignored")
+            return 0, "", 0
+    finally:
+        handle.close()
+    book = data.get("book") if isinstance(data, dict) else None
+    page = data.get("page") if isinstance(data, dict) else None
+    if (
+        not isinstance(book, str)
+        or book not in names
+        or isinstance(page, bool)
+        or not isinstance(page, int)
+        or page < 0
+    ):
+        print("state ignored")
+        return 0, "", 0
+    return names.index(book), book, page
+
+
+def save_state(root, book, page):
+    """Replace state.json. A crash leaves the previous file or no file."""
+    path = _join(root, "state.json")
+    tmp = path + ".tmp"
+    handle = open(tmp, "w")
+    try:
+        handle.write(json.dumps({"book": book, "page": page}))
+    finally:
+        handle.close()
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    os.rename(tmp, path)
+
+
 def plan(partials, every):
     """After a full, partials is 0. The next `every` draws are partials."""
     if partials >= every:
@@ -262,6 +312,21 @@ def read_page(path, n):
     else:
         raise ValueError("codec")
     return page, polarity, count
+
+
+def page_count(path):
+    """Page count from the header. Does not decode a page."""
+    handle = open(path, "rb")
+    try:
+        raw = handle.read(72)
+    finally:
+        handle.close()
+    if len(raw) < 72:
+        raise ValueError("not an EPBK file")
+    fields = struct.unpack_from(HEADER, raw, 0)
+    if fields[0] != b"EPBK":
+        raise ValueError("not an EPBK file")
+    return fields[10]
 
 
 def portrait_text(lines):
@@ -416,14 +481,18 @@ def _paint(panel, root, names, cursor, view, book, page, screens, kind):
         screens.append(shown)
 
 
-def _press(names, cursor, view, book, page, count, key):
+def _press(names, cursor, view, book, page, count, key, remembered=None):
     if view == "list":
         if key == "next" and names and cursor < len(names) - 1:
             return cursor + 1, view, book, page, count, True
         if key == "prev" and cursor > 0:
             return cursor - 1, view, book, page, count, True
         if key == "menu" and names:
-            return cursor, "page", names[cursor], 0, 0, True
+            chosen = names[cursor]
+            open_page = 0
+            if remembered is not None and remembered[0] == chosen:
+                open_page = remembered[1]
+            return cursor, "page", chosen, open_page, 0, True
         return cursor, view, book, page, count, False
     if key == "back":
         return cursor, "list", book, page, count, True
@@ -451,7 +520,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             last[name] = pin.value()
     every = load_full_every(root)
     names = list_books(root)
-    cursor = 0
+    cursor, saved_book, saved_page = load_state(root, names)
     view = "list"
     book = ""
     page = 0
@@ -469,18 +538,25 @@ def run(root="/sd", presses=None, screens=None, panel=None):
                 continue
         prev_view = view
         cursor, view, book, page, count, changed = _press(
-            names, cursor, view, book, page, count, key)
+            names, cursor, view, book, page, count, key,
+            (saved_book, saved_page))
         if not changed:
             continue
         if view == "page" and prev_view != "page":
-            _image, _polarity, count = read_page(_join(root, book), 0)
+            count = page_count(_join(root, book))
+            if page < 0 or page >= count:
+                page = 0
             partials = 0
             _paint(panel, root, names, cursor, view, book, page, screens, "full")
+            save_state(root, book, page)
+            saved_book, saved_page = book, page
         elif view == "list" and prev_view == "page":
             _paint(panel, root, names, cursor, view, book, page, screens, "full")
         elif view == "page":
             kind, partials = plan(partials, every)
             _paint(panel, root, names, cursor, view, book, page, screens, kind)
+            save_state(root, book, page)
+            saved_book, saved_page = book, page
         else:
             _paint(panel, root, names, cursor, view, book, page, screens, "partial")
 

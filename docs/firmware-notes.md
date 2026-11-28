@@ -26,7 +26,7 @@ EPBK pages are 1 = black. A full refresh writes the inverse to command 0x10 and 
 
 ## Loop
 
-Boot lists every `.epbk` in the SD root. Menu opens the selected book at page 0. Next and prev turn pages. Back returns to the list. `full_every` in `/sd/config.json` sets how many partials run before a full refresh. There is no saved page, no Wi-Fi, and no sleep.
+Boot lists every `.epbk` in the SD root. Menu opens the selected book. The book in `/sd/state.json` opens at the saved page. Any other book opens at page 0. Next and prev turn pages. Back returns to the list. `full_every` in `/sd/config.json` sets how many partials run before a full refresh. There is no Wi-Fi and no sleep.
 
 ## Stage 8 and 9, not in this image
 
