@@ -72,40 +72,18 @@ def local_flash_files(root):
     return [name for name in names if not is_credential(device_name(name))]
 
 
-def files_to_copy(local_sizes, remote_sizes):
-    """Names whose local size is missing on the board or does not match.
-
-    local_sizes and remote_sizes are name -> size. Remote-only names are kept.
-    """
-    changed = []
-    for name in sorted(local_sizes):
-        if remote_sizes.get(name) != local_sizes[name]:
-            changed.append(name)
-    return changed
+def copy_targets(root):
+    """Every file to copy. mpremote skips one when the hash already matches."""
+    return [(rel, device_name(rel)) for rel in local_flash_files(root)]
 
 
 def main(argv):
-    if len(argv) >= 2 and argv[1] == "diff":
-        local = {}
-        remote = {}
-        mode = None
-        for arg in argv[2:]:
-            if arg == "--local":
-                mode = "local"
-                continue
-            if arg == "--remote":
-                mode = "remote"
-                continue
-            if mode is None or "=" not in arg:
-                print("usage: flash.py diff --local name=size --remote name=size")
-                return 2
-            name, size = arg.split("=", 1)
-            bucket = local if mode == "local" else remote
-            bucket[name] = int(size)
-        for name in files_to_copy(local, remote):
-            print(name)
+    if len(argv) >= 2 and argv[1] == "list":
+        root = argv[2] if len(argv) > 2 else "."
+        for rel, dev in copy_targets(root):
+            print("%s %s" % (rel, dev))
         return 0
-    print("usage: flash.py diff --local name=size --remote name=size")
+    print("usage: flash.py list [ROOT]")
     return 2
 
 
