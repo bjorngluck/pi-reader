@@ -126,17 +126,29 @@ class ConfigTests(unittest.TestCase):
         portrait[59] = 0x01
         portrait[60 * 100 + 10] = 0xAA
         portrait[60 * 799 + 30] = 0x0F
-        expect = Image.frombytes("1", (480, 800), bytes(portrait)).transpose(
-            Image.Transpose.ROTATE_90
-        ).tobytes()
-        self.assertEqual(bytes(main.rotate90(portrait)), expect)
+        img = Image.frombytes("1", (480, 800), bytes(portrait))
+        rot90 = img.transpose(Image.Transpose.ROTATE_90)
+        expect = rot90.transpose(Image.Transpose.ROTATE_180)
+        rot270 = img.transpose(Image.Transpose.ROTATE_270)
+        self.assertEqual(expect.tobytes(), rot270.tobytes())
+        self.assertNotEqual(expect.tobytes(), rot90.tobytes())
+        self.assertEqual(bytes(main.rotate270(portrait)), expect.tobytes())
         saved = main.portrait_text
         main.portrait_text = lambda lines: portrait
         try:
-            got = main.list_image(["a.epbk", "b.epbk"], 0)
+            screens = (
+                main.list_image(["a.epbk", "b.epbk"], 0),
+                main.text_image(["no books"]),
+                main.text_image(["no sd card"]),
+            )
         finally:
             main.portrait_text = saved
-        self.assertEqual(bytes(got), expect)
+        for got in screens:
+            self.assertEqual(bytes(got), expect.tobytes())
+            turned = Image.frombytes("1", (800, 480), bytes(got)).transpose(
+                Image.Transpose.ROTATE_180
+            )
+            self.assertEqual(turned.tobytes(), rot90.tobytes())
 
 
 if __name__ == "__main__":

@@ -204,23 +204,28 @@ def portrait_text(lines):
     return buf
 
 
-def rotate90(src):
-    """PIL Image.Transpose.ROTATE_90. 480x800 becomes 800x480."""
+def rotate270(src):
+    """Portrait 480x800 to 800x480 in one pass.
+
+    Renderer default: PIL ROTATE_90, then ROTATE_180. That is ROTATE_270.
+    dest (x, y) is source (y, 799 - x). Stored pages are not passed through here.
+    """
     dst = bytearray(PAGE)
     row_bytes = WIDTH // 8
     for y in range(HEIGHT):
-        sx = PORTRAIT_W - 1 - y
+        sx = y
         sbi = sx >> 3
         sshift = 7 - (sx & 7)
         row = y * row_bytes
         for x in range(WIDTH):
-            if (src[x * PORTRAIT_ROW + sbi] >> sshift) & 1:
+            sy = WIDTH - 1 - x
+            if (src[sy * PORTRAIT_ROW + sbi] >> sshift) & 1:
                 dst[row + (x >> 3)] |= 1 << (7 - (x & 7))
     return dst
 
 
 def text_image(lines):
-    return rotate90(portrait_text(lines))
+    return rotate270(portrait_text(lines))
 
 
 def list_image(names, cursor):
