@@ -201,7 +201,7 @@ def _install_pin_machine():
 
 
 def _cover_pins(reed, usb):
-    names = ("next", "prev", "menu", "back")
+    names = ("next", "prev", "menu", "home")
     pins = [(name, LevelPin()) for name in names]
     last = {}
     for name in names:
@@ -239,7 +239,7 @@ def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None):
     )
     cover = LevelPin(reed)
     usb_pin = LevelPin(usb)
-    names = ("next", "prev", "menu", "back")
+    names = ("next", "prev", "menu", "home")
     pins = [(name, LevelPin()) for name in names]
     real_save = main.save_place
     main.pressed["name"] = None
@@ -306,7 +306,7 @@ def _drive_real_sleep(root, panel, lightsleep, clock):
     machine.lightsleep = lightsleep
     saved = (main.mount_sd, main.make_pins, main.make_cover)
     cover = LevelPin(0)
-    names = ("next", "prev", "menu", "back")
+    names = ("next", "prev", "menu", "home")
     pins = [(name, LevelPin()) for name in names]
     main.pressed["name"] = None
     main.mount_sd = lambda: True
@@ -339,7 +339,7 @@ class ReaderTests(unittest.TestCase):
             screens = []
             presses = [
                 "next", "prev", "menu", "menu", "next", "prev",
-                "back", "back", "next", "menu", "menu",
+                "home", "next", "menu", "menu",
             ]
             main.run(root=tmp, presses=presses, screens=screens, panel=panel)
         self.assertEqual(screens, [
@@ -350,7 +350,6 @@ class ReaderTests(unittest.TestCase):
             ("a.s17.epbk", 0),
             ("a.s17.epbk", 1),
             ("a.s17.epbk", 0),
-            ("a", 17),
             ("a", None),
             ("b", None),
             ("b", 17),
@@ -363,7 +362,7 @@ class ReaderTests(unittest.TestCase):
             "init", "display_epbk",
             "display_partial", "display_partial",
             "init", "display",
-            "display_partial", "display_partial", "display_partial",
+            "display_partial", "display_partial",
             "init", "display_epbk",
         ])
         opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_epbk"]
@@ -383,13 +382,12 @@ class ReaderTests(unittest.TestCase):
     def test_saved_page_survives_reopen(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._two_books(tmp)
-            first = self._run(tmp, ["menu", "menu", "next", "back", "back", "menu", "menu"])
+            first = self._run(tmp, ["menu", "menu", "next", "home", "menu", "menu"])
             self.assertEqual(first, [
                 ("a", None),
                 ("a", 17),
                 ("a.s17.epbk", 0),
                 ("a.s17.epbk", 1),
-                ("a", 17),
                 ("a", None),
                 ("a", 17),
                 ("a.s17.epbk", 1),
@@ -410,14 +408,13 @@ class ReaderTests(unittest.TestCase):
             self._two_books(tmp)
             with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
                 json.dump({"book": "a.s17.epbk", "page": 1, "extra": 9}, handle)
-            screens = self._run(tmp, ["back", "back", "next", "menu", "menu"])
+            screens = self._run(tmp, ["home", "next", "menu", "menu"])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
             got_a = _entry(tmp, "a")["offset"]
             got_b = _entry(tmp, "b")["offset"]
         self.assertEqual(screens, [
             ("a.s17.epbk", 1),
-            ("a", 17),
             ("a", None),
             ("b", None),
             ("b", 17),
@@ -540,7 +537,7 @@ class ReaderTests(unittest.TestCase):
         sys.modules["machine"] = machine
         try:
             armed = main.make_pins()
-            self.assertEqual([name for name, _pin in armed], ["next", "prev", "menu", "back"])
+            self.assertEqual([name for name, _pin in armed], ["next", "prev", "menu", "home"])
             for _name, pin in armed:
                 self.assertEqual(pin.trigger, machine.Pin.IRQ_FALLING)
             main.pressed["name"] = None
@@ -551,7 +548,7 @@ class ReaderTests(unittest.TestCase):
             main.pressed["name"] = None
 
         def drive(during_paint):
-            pins = [(name, FakePin()) for name in ("next", "prev", "menu", "back")]
+            pins = [(name, FakePin()) for name in ("next", "prev", "menu", "home")]
             nxt = pins[0][1]
 
             class _Panel:
@@ -617,6 +614,20 @@ class ReaderTests(unittest.TestCase):
                 del time.sleep_ms
             else:
                 time.sleep_ms = previous
+
+    def test_mount_sd_accepts_an_existing_mount(self):
+        original = os.listdir
+
+        def listdir(path):
+            if path == "/sd":
+                return ["books"]
+            return original(path)
+
+        os.listdir = listdir
+        try:
+            self.assertIs(main.mount_sd(), True)
+        finally:
+            os.listdir = original
 
     def test_main_has_no_radio(self):
         path = os.path.join(ROOT, "firmware", "main.py")
@@ -1041,7 +1052,7 @@ class LibraryTests(unittest.TestCase):
             panel = Panel()
             main.run(
                 root=tmp,
-                presses=["next", "menu", "menu", "next", "back", "next", "menu"],
+                presses=["next", "menu", "menu", "next", "home", "menu", "next", "menu"],
                 screens=screens,
                 panel=panel,
             )
@@ -1066,6 +1077,22 @@ class LibraryTests(unittest.TestCase):
             main.run(root=tmp, presses=[], screens=screens, panel=Panel())
         self.assertEqual(screens, [("a.s17.epbk", 1)])
 
+    def test_home_on_a_page_opens_the_top_list(self):
+        files = {"a": [(17, "a.s17.epbk")]}
+        stayed = main._press(
+            ["default"], 0, ["a"], files, 0, 0, "page", "a.s17.epbk", 1, 2,
+            "menu", {}, False)
+        self.assertEqual(stayed[3], "page")
+        self.assertFalse(stayed[7])
+        titles = main._press(
+            ["default"], 0, ["a"], files, 0, 0, "page", "a.s17.epbk", 1, 2,
+            "home", {}, False)
+        self.assertEqual(titles[3], "titles")
+        profiles = main._press(
+            ["ann", "bo"], 0, ["a"], files, 0, 0, "page", "a.s17.epbk", 1, 2,
+            "home", {}, True)
+        self.assertEqual(profiles[3], "profiles")
+
     def test_other_title_opens_at_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
             _lib(tmp, "a", (0xA0, 0xA1), starts=(0, 50))
@@ -1074,7 +1101,7 @@ class LibraryTests(unittest.TestCase):
                 json.dump({"book": "a.s17.epbk", "page": 1}, handle)
             screens = []
             main.run(
-                root=tmp, presses=["back", "back", "next", "menu", "menu"],
+                root=tmp, presses=["home", "home", "next", "menu", "menu"],
                 screens=screens, panel=Panel(),
             )
         self.assertEqual(screens[0], ("a.s17.epbk", 1))
@@ -1129,7 +1156,7 @@ class LibraryTests(unittest.TestCase):
                 root=tmp,
                 presses=[
                     "menu", "menu", "menu", "next",
-                    "back", "back", "back", "prev", "menu", "menu", "menu",
+                    "home", "home", "home", "prev", "menu", "menu", "menu",
                 ],
                 screens=screens,
                 panel=Panel(),

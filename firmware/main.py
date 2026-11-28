@@ -13,7 +13,7 @@ PORTRAIT_ROW = PORTRAIT_W // 8
 FULL_EVERY = 10
 HEADER = "<4sHHHHBBBBB3xIIIIIIII16s"
 ENTRY = "<IIIIIBBH"
-BUTTONS = (("next", 26), ("prev", 14), ("menu", 20), ("back", 21))
+BUTTONS = (("next", 26), ("prev", 14), ("menu", 20), ("home", 21))
 REED_GP = 7
 USB_GP = 6
 GAUGE_ADDR = 0x36
@@ -140,7 +140,16 @@ def _sector_ok(card):
 
 
 def mount_sd():
-    """Mount /sd. Return True, or the error to print."""
+    """Mount /sd. Return True, or the error to print.
+
+    Setup mounts the card before the book starts. A second mount is refused,
+    so an existing /sd is already success.
+    """
+    try:
+        os.listdir("/sd")
+        return True
+    except OSError:
+        pass
     from machine import Pin, SPI
     import sdcard
     try:
@@ -889,7 +898,8 @@ def show_text(panel, text):
 
 def on_edge(name):
     def handler(_pin):
-        if pressed["name"] is None:
+        # Home wins over a second edge, so a confirm press cannot steal it.
+        if pressed["name"] is None or name == "home":
             pressed["name"] = name
     return handler
 
@@ -1113,7 +1123,7 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
             return profile_i, 0, 0, "titles", book, page, count, True
         return profile_i, title_i, size_i, view, book, page, count, False
     if view == "titles":
-        if key == "back" and many:
+        if key == "home" and many:
             return profile_i, title_i, size_i, "profiles", book, page, count, True
         if key == "next" and titles and title_i < len(titles) - 1:
             return profile_i, title_i + 1, size_i, view, book, page, count, True
@@ -1129,8 +1139,9 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
         return profile_i, title_i, size_i, view, book, page, count, False
     if view == "sizes":
         pairs = files[titles[title_i]]
-        if key == "back":
-            return profile_i, title_i, size_i, "titles", book, page, count, True
+        if key == "home":
+            top = "profiles" if many else "titles"
+            return profile_i, title_i, size_i, top, book, page, count, True
         if key == "next" and size_i < len(pairs) - 1:
             return profile_i, title_i, size_i + 1, view, book, page, count, True
         if key == "prev" and size_i > 0:
@@ -1139,8 +1150,9 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
             filename = pairs[size_i][1]
             return profile_i, title_i, size_i, "page", filename, 0, 0, True
         return profile_i, title_i, size_i, view, book, page, count, False
-    if key == "back":
-        return profile_i, title_i, size_i, "sizes", book, page, count, True
+    if key == "home":
+        top = "profiles" if many else "titles"
+        return profile_i, title_i, size_i, top, book, page, count, True
     if key == "next" and page + 1 < count:
         return profile_i, title_i, size_i, view, book, page + 1, count, True
     if key == "prev" and page > 0:
