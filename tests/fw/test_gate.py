@@ -12,7 +12,6 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
 
 import board
-import boot
 import gateway.cli as cli
 import gateway.store as store
 import main
@@ -40,10 +39,10 @@ class GateTests(unittest.TestCase):
                 hw.resolve = lambda host: "127.0.0.1"
                 session = setup_ap.Session(hw, app, now=0, rng=_Seq())
                 self.assertFalse(hasattr(hw, "show"))
-                self.assertEqual(boot.prepare(sd, app, hw), "ok")
+                self.assertEqual(main.prepare(sd, app, hw), "ok")
                 hw.pin_value("menu", 0)
                 hw.pin_value("back", 0)
-                self.assertEqual(boot.prepare(sd, app, hw), "setup")
+                self.assertEqual(main.prepare(sd, app, hw), "setup")
                 self.assertEqual(open(os.path.join(app, "main.py"), "rb").read(), b"OLD")
                 html = setup_ap.page(session)
                 self.assertNotIn("kept-secret", html)
@@ -60,7 +59,7 @@ class GateTests(unittest.TestCase):
                 self.assertIn("set", setup_ap.page(session))
                 hw.pin_value("menu", 1)
                 hw.pin_value("back", 1)
-                self.assertEqual(boot.prepare(sd, app, hw), "ok")
+                self.assertEqual(main.prepare(sd, app, hw), "ok")
                 src = os.path.join(tmp, "src")
                 os.makedirs(src)
                 with open(os.path.join(src, "main.py"), "wb") as handle:
@@ -113,7 +112,7 @@ class GateTests(unittest.TestCase):
                 )
                 hw.pin_value("menu", 0)
                 hw.pin_value("back", 0)
-                self.assertEqual(boot.prepare(sd, app, hw), "setup")
+                self.assertEqual(main.prepare(sd, app, hw), "setup")
                 session.closed = ""
                 self.assertEqual(setup_ap.save(session, {"recover": "1"}, 2), "ok")
                 self.assertEqual(open(os.path.join(app, "main.py"), "rb").read(), b"GOOD")

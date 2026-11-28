@@ -11,8 +11,8 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "app"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "fake_sd"))
 
+import ast
 import board
-import boot
 import main
 import panel
 import state
@@ -21,6 +21,46 @@ import sim
 
 
 class OfflineBootTests(unittest.TestCase):
+    def test_boot_py_is_only_the_safe_mode_check(self):
+        path = os.path.join(ROOT, "app", "boot.py")
+        with open(path, encoding="utf-8") as handle:
+            source = handle.read()
+        tree = ast.parse(source)
+        imports = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    imports.append(alias.name.split(".")[0])
+            elif isinstance(node, ast.ImportFrom):
+                imports.append((node.module or "").split(".")[0])
+        self.assertEqual(imports, ["machine"])
+        raised = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+                if isinstance(node.exc.func, ast.Name):
+                    raised.append(node.exc.func.id)
+        self.assertEqual(raised, ["RuntimeError"])
+        names = set()
+        attrs = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                if isinstance(node.func, ast.Name):
+                    names.add(node.func.id)
+                elif isinstance(node.func, ast.Attribute):
+                    attrs.add(node.func.attr)
+        self.assertEqual(names, {"Pin", "RuntimeError"})
+        self.assertEqual(attrs, {"value"})
+        main_path = os.path.join(ROOT, "app", "main.py")
+        with open(main_path, encoding="utf-8") as handle:
+            main_tree = ast.parse(handle.read())
+        called = []
+        for node in main_tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name == "run":
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name):
+                        called.append(sub.func.id)
+        self.assertIn("prepare", called)
+
     def test_missing_reader_json_is_ok_until_the_chord(self):
         with tempfile.TemporaryDirectory() as tmp:
             app = os.path.join(tmp, "app")
@@ -29,11 +69,11 @@ class OfflineBootTests(unittest.TestCase):
             os.makedirs(sd)
             hw = board.FakeHardware(sd, app)
             sys.modules.pop("setup_ap", None)
-            self.assertEqual(boot.run(hw), "ok")
+            self.assertEqual(main.prepare(sd, app, hw), "ok")
             self.assertNotIn("setup_ap", sys.modules)
             hw.pin_value("menu", 0)
             hw.pin_value("back", 0)
-            self.assertEqual(boot.prepare(sd, app, hw), "setup")
+            self.assertEqual(main.prepare(sd, app, hw), "setup")
 
     def test_boot_then_step_shows_page_zero_then_a_partial(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -46,7 +86,27 @@ class OfflineBootTests(unittest.TestCase):
             hw = board.FakeHardware(tmp, app)
             self.assertEqual(hw.pin_value("reed"), 1)
             sys.modules.pop("setup_ap", None)
-            self.assertEqual(boot.run(hw), "ok")
+            order = []
+            real_sleep = hw.sleep_ms
+            real_step = main.step
+
+            def sleep_ms(ms):
+                order.append("sleep")
+                return real_sleep(ms)
+
+            def step(item):
+                order.append("step")
+                return real_step(item)
+
+            hw.sleep_ms = sleep_ms
+            main.step = step
+            try:
+                main.run(hw)
+            finally:
+                main.step = real_step
+            self.assertEqual(order[0], "sleep")
+            self.assertEqual(hw.sleeps[0], 3000)
+            self.assertEqual(order[1], "step")
             self.assertNotIn("setup_ap", sys.modules)
             main.step(hw)
             self.assertEqual(state.load(tmp)["page"], 0)

@@ -57,7 +57,7 @@ app imports must pass test_device_imports; no CPython-only modules (hmac, typing
 
 ## Boot
 
-boot.py must never block the offline reader; setup only by button chord.
+boot.py is safe-mode only (USB is off while it runs). Hold Back at boot for a safe mode REPL. Never lightsleep while USB is present. Setup still waits for the menu and back chord, and that chord is handled in main.py after USB is up.
 
 ## Scope
 

@@ -10,7 +10,6 @@ import book
 import gauge
 import input
 import library
-import boot
 import panel
 import state
 import sync
@@ -231,11 +230,63 @@ def dispatch(st, reason, library_count):
     return 0
 
 
+def trial_limit(sd_root):
+    path = _join(sd_root, "config.json")
+    try:
+        with open(path, "rb") as handle:
+            data = json.loads(handle.read().decode("utf-8"))
+    except (OSError, ValueError, UnicodeError):
+        return 3
+    if isinstance(data, dict) and "trial_limit" in data:
+        return int(data["trial_limit"])
+    return 3
+
+
+def _in_trial(st):
+    return st.get("trial") == "trial" or int(st.get("pending_confirm") or 0) == 1
+
+
+def good_sleep(sd_root):
+    """First sleep that the new app actually reaches. Drops the backup."""
+    st = state.load(sd_root)
+    if not _in_trial(st):
+        return False
+    st["trial"] = ""
+    st["trial_boots"] = 0
+    st["pending_confirm"] = 0
+    state.save(sd_root, st)
+    update.clear_prev(sd_root)
+    return True
+
+
+def prepare(sd_root, app_dir, hw):
+    """Trial and setup check. A missing reader.json stays offline."""
+    menu = hw.pin_value("menu") == 0
+    back = hw.pin_value("back") == 0
+    if menu and back:
+        return "setup"
+    st = state.load(sd_root)
+    if not _in_trial(st):
+        return "ok"
+    limit = trial_limit(sd_root)
+    if int(st.get("trial_boots") or 0) >= limit:
+        update.restore(sd_root, app_dir)
+        st["trial"] = ""
+        st["pending_confirm"] = 0
+        st["trial_boots"] = 0
+        state.save(sd_root, st)
+        update.report(sd_root, hw, "rolled_back")
+        return "rollback"
+    st["trial_boots"] = int(st.get("trial_boots") or 0) + 1
+    state.save(sd_root, st)
+    return "trial"
+
+
 def _persist(root, st):
     if st.get("trial") == "attempt":
         st["trial"] = ""
     state.save(root, st)
-    boot.good_sleep(root)
+    good_sleep(root)
 
 
 def wake_after_poll(hw):
@@ -439,8 +490,15 @@ def step(hw):
     _cpu_sleep(hw, cfg)
 
 
+def _glass(hw, text):
+    view = panel.Panel(hw, 10)
+    view.show(panel.message_image(text), 10)
+    hw.last_image = view.last_image
+    hw.last_kind = view.last_kind
+
+
 def _crash(hw, exc):
-    """Draw the error, print the traceback, then sleep. The glass stays readable."""
+    """Draw the error, print the traceback, then sleep through arm_and_sleep."""
     import sys
     if hasattr(sys, "print_exception"):
         sys.print_exception(exc)
@@ -455,10 +513,7 @@ def _crash(hw, exc):
         return
     text = "%s %s" % (type(exc).__name__, exc)
     try:
-        view = panel.Panel(hw, 10)
-        view.show(panel.message_image(text), 10)
-        hw.last_image = view.last_image
-        hw.last_kind = view.last_kind
+        _glass(hw, text)
     except Exception:
         pass
     try:
@@ -472,7 +527,14 @@ def run(hw=None):
     try:
         if hw is None:
             hw = board.PicoHardware()
-            hw.mount_sd()
+        hw.sleep_ms(3000)
+        if hw.mount_sd() is False:
+            _glass(hw, "no sd card")
+            return
+        action = prepare(hw.sd_root, hw.app_dir, hw)
+        if action == "setup":
+            import setup_ap
+            setup_ap.serve(hw, hw.app_dir)
         while True:
             step(hw)
             if hw.once or hw.reset_requested:
