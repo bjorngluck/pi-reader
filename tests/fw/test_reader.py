@@ -26,7 +26,7 @@ def _run_latched(root, panel, pins):
     import time
     previous = getattr(time, "sleep_ms", None)
     time.sleep_ms = lambda _ms: None
-    saved = (main.mount_sd, main.make_pins, main.poll)
+    saved = (main.mount_sd, main.make_pins, main.poll, main.make_cover)
     main.pressed["name"] = None
 
     def make_pins():
@@ -43,6 +43,7 @@ def _run_latched(root, panel, pins):
     limited.n = 0
     main.mount_sd = lambda: True
     main.make_pins = make_pins
+    main.make_cover = lambda: (FakePin(), FakePin())
     main.poll = limited
     screens = []
     try:
@@ -50,7 +51,7 @@ def _run_latched(root, panel, pins):
     except _Stop:
         pass
     finally:
-        main.mount_sd, main.make_pins, main.poll = saved
+        main.mount_sd, main.make_pins, main.poll, main.make_cover = saved
         main.pressed["name"] = None
         if previous is None:
             del time.sleep_ms
@@ -125,6 +126,182 @@ class Panel:
 
     def display_partial(self, image, x, y, w, h):
         self.calls.append(("display_partial", bytes(image[:1])))
+
+    def sleep(self):
+        self.calls.append("sleep")
+
+
+class LevelPin:
+    def __init__(self, level=1):
+        self.level = level
+        self.trigger = None
+        self.handler = None
+
+    def value(self):
+        return self.level
+
+    def init(self, mode=None, pull=None):
+        return None
+
+    def irq(self, handler, trigger=None):
+        self.handler = handler
+        self.trigger = trigger
+
+
+class _Clock:
+    def __init__(self):
+        self.now = 0
+
+    def ticks_ms(self):
+        return self.now
+
+    def ticks_diff(self, a, b):
+        return a - b
+
+
+def _install_pin_machine():
+    import types
+    machine = types.ModuleType("machine")
+
+    class _Pin:
+        IN = 0
+        PULL_UP = 1
+        IRQ_FALLING = 4
+        IRQ_RISING = 8
+
+    machine.Pin = _Pin
+    sys.modules["machine"] = machine
+    return machine
+
+
+def _cover_pins(reed, usb):
+    names = ("next", "prev", "menu", "back")
+    pins = [(name, LevelPin()) for name in names]
+    last = {}
+    for name in names:
+        last[name] = 1
+    return LevelPin(reed), LevelPin(usb), pins, last
+
+
+def _wait(pins, reed, usb, last, lightsleep, clock, sleep_ms):
+    _install_pin_machine()
+    main.pressed["name"] = None
+    try:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            reason, key = main.wait_closed(
+                pins, reed, usb, last,
+                lightsleep=lightsleep,
+                sleep_ms=sleep_ms,
+                ticks_ms=clock.ticks_ms,
+                ticks_diff=clock.ticks_diff,
+            )
+        return reason, key, buf.getvalue()
+    finally:
+        sys.modules.pop("machine", None)
+        main.pressed["name"] = None
+
+
+def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None):
+    """Device loop with a scripted cover. waits None means the cover stays open."""
+    import time
+    previous = getattr(time, "sleep_ms", None)
+    time.sleep_ms = lambda _ms: None
+    saved = (
+        main.mount_sd, main.make_pins, main.make_cover,
+        main.poll, main.wait_closed, main.save_state,
+    )
+    cover = LevelPin(reed)
+    usb_pin = LevelPin(usb)
+    names = ("next", "prev", "menu", "back")
+    pins = [(name, LevelPin()) for name in names]
+    real_save = main.save_state
+    main.pressed["name"] = None
+    main.mount_sd = lambda: True
+    main.make_pins = lambda: pins
+    main.make_cover = lambda: (cover, usb_pin)
+
+    def save_state(path, book, page):
+        if saves is not None:
+            saves.append((book, page))
+        return real_save(path, book, page)
+
+    def poll(_pins, _last):
+        if not polls:
+            raise _Stop
+        return polls.pop(0)
+
+    def wait_closed(_pins, _reed, _usb, last, *_extra, **_kwargs):
+        if not waits:
+            raise _Stop
+        reason, key = waits.pop(0)
+        if reason == "cover":
+            cover.level = 1
+            if snap is not None:
+                with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
+                    snap.append(json.load(handle))
+        if reason == "button" and key:
+            last[key] = 0
+        return reason, key
+
+    def refused(*_args, **_kwargs):
+        raise AssertionError("slept with the cover open")
+
+    main.save_state = save_state
+    main.poll = poll
+    main.wait_closed = refused if waits is None else wait_closed
+    screens = []
+    try:
+        main.run(root=root, screens=screens, panel=panel)
+    except _Stop:
+        pass
+    finally:
+        (
+            main.mount_sd, main.make_pins, main.make_cover,
+            main.poll, main.wait_closed, main.save_state,
+        ) = saved
+        main.pressed["name"] = None
+        if previous is None:
+            del time.sleep_ms
+        else:
+            time.sleep_ms = previous
+    return screens
+
+
+def _drive_real_sleep(root, panel, lightsleep, clock):
+    import time
+    previous = {}
+    for name in ("sleep_ms", "ticks_ms", "ticks_diff"):
+        previous[name] = getattr(time, name, None)
+    time.sleep_ms = lambda ms: clock.__setitem__("now", clock["now"] + ms)
+    time.ticks_ms = lambda: clock["now"]
+    time.ticks_diff = lambda a, b: a - b
+    machine = _install_pin_machine()
+    machine.lightsleep = lightsleep
+    saved = (main.mount_sd, main.make_pins, main.make_cover)
+    cover = LevelPin(0)
+    names = ("next", "prev", "menu", "back")
+    pins = [(name, LevelPin()) for name in names]
+    main.pressed["name"] = None
+    main.mount_sd = lambda: True
+    main.make_pins = lambda: pins
+    main.make_cover = lambda: (cover, LevelPin(0))
+    screens = []
+    try:
+        with redirect_stdout(io.StringIO()):
+            main.run(root=root, screens=screens, panel=panel)
+    except _Stop:
+        pass
+    finally:
+        main.mount_sd, main.make_pins, main.make_cover = saved
+        main.pressed["name"] = None
+        sys.modules.pop("machine", None)
+        for name, old in previous.items():
+            if old is None:
+                delattr(time, name)
+            else:
+                setattr(time, name, old)
+    return screens
 
 
 class ReaderTests(unittest.TestCase):
@@ -363,15 +540,253 @@ class ReaderTests(unittest.TestCase):
         # Held with no edge. The idle 1-to-0 sample still moves once.
         drive(lambda pin: setattr(pin, "level", 0))
 
-    def test_main_has_no_radio_or_sleep(self):
+    def test_main_has_no_radio(self):
         path = os.path.join(ROOT, "firmware", "main.py")
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
         for word in (
-            "lightsleep", "deepsleep", "network", "wifi", "update",
+            "deepsleep", "network", "wifi", "update",
             "sync", "tls", "setup_ap", "boot",
         ):
             self.assertNotIn(word, text)
+        self.assertIn("lightsleep(remain)", text)
+        self.assertNotIn("lightsleep()", text)
+
+    def test_make_cover_pins(self):
+        import sys
+        import types
+        machine = types.ModuleType("machine")
+        made = []
+
+        class _Pin:
+            IN = 0
+            PULL_UP = 1
+
+            def __init__(self, gp, mode, pull=None):
+                made.append((gp, mode, pull))
+
+        machine.Pin = _Pin
+        sys.modules["machine"] = machine
+        try:
+            main.make_cover()
+        finally:
+            sys.modules.pop("machine", None)
+        self.assertEqual(made, [(7, 0, 1), (6, 0, None)])
+
+    def test_open_cover_keeps_partial_turns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
+            panel = Panel()
+            screens = _drive(tmp, panel, reed=1, usb=1, waits=None, polls=["menu", "next"])
+        self.assertEqual(screens, [
+            ("a.epbk", None),
+            ("a.epbk", 0),
+            ("a.epbk", 1),
+        ])
+        kinds = [call if call == "init" or call == "sleep" else call[0] for call in panel.calls]
+        self.assertEqual(kinds, [
+            "init", "display",
+            "init", "display_epbk",
+            "display_partial",
+        ])
+        self.assertNotIn("sleep", kinds)
+
+    def test_cover_closed_sleeps_the_panel_once_per_wake(self):
+        calls = []
+
+        def lightsleep(ms):
+            self.assertGreater(ms, 0)
+            calls.append(ms)
+            clock["now"] += ms
+            if len(calls) >= 2:
+                raise _Stop
+
+        clock = {"now": 0}
+        with tempfile.TemporaryDirectory() as tmp:
+            _book(os.path.join(tmp, "a.epbk"), (0xA0,))
+            panel = Panel()
+            screens = _drive_real_sleep(tmp, panel, lightsleep, clock)
+        self.assertEqual(screens, [("a.epbk", None)])
+        self.assertEqual(panel.calls.count("sleep"), 1)
+        self.assertGreaterEqual(len(calls), 1)
+        self.assertTrue(all(ms > 0 for ms in calls))
+        self.assertFalse(os.path.exists(os.path.join(tmp, "state.json")))
+
+    def test_usb_present_polls_without_lightsleep(self):
+        slept = []
+        reed, usb, pins, last = _cover_pins(reed=0, usb=1)
+        clock = _Clock()
+
+        def sleep_ms(ms):
+            clock.now += ms
+            if clock.now > 500:
+                pins[0][1].level = 0
+
+        def lightsleep(ms):
+            slept.append(ms)
+
+        reason, key, text = _wait(pins, reed, usb, last, lightsleep, clock, sleep_ms)
+        self.assertEqual(slept, [])
+        self.assertEqual((reason, key), ("button", "next"))
+        self.assertIn("cover closed", text)
+        self.assertEqual(text.count("polling"), 1)
+
+    def test_early_lightsleep_polls_until_the_cover_opens(self):
+        reed, usb, pins, last = _cover_pins(reed=0, usb=0)
+        clock = _Clock()
+        calls = []
+
+        def sleep_ms(ms):
+            clock.now += ms
+            if clock.now > 400:
+                reed.level = 1
+
+        def lightsleep(ms):
+            calls.append(ms)
+            clock.now += 1
+
+        reason, key, text = _wait(pins, reed, usb, last, lightsleep, clock, sleep_ms)
+        self.assertEqual(calls, [main.SLEEP_MS])
+        self.assertEqual((reason, key), ("cover", None))
+        self.assertEqual(text.count("polling"), 1)
+        self.assertEqual(reed.trigger, 8)
+
+    def test_irq_name_alone_does_not_press(self):
+        reed, usb, pins, last = _cover_pins(reed=0, usb=0)
+        clock = _Clock()
+        calls = []
+
+        def lightsleep(ms):
+            calls.append(ms)
+            if len(calls) == 1:
+                main.pressed["name"] = "next"
+                clock.now += 1000
+            else:
+                clock.now += ms
+
+        reason, key, text = _wait(pins, reed, usb, last, lightsleep, clock, lambda ms: setattr(clock, "now", clock.now + ms) or None)
+        self.assertEqual((reason, key), ("timeout", None))
+        self.assertGreaterEqual(len(calls), 2)
+        self.assertNotIn("polling", text)
+        self.assertTrue(all(pin.level == 1 for _name, pin in pins))
+
+    def test_held_button_presses_once_after_release(self):
+        reed, usb, pins, last = _cover_pins(reed=0, usb=1)
+        last["next"] = 0
+        pins[0][1].level = 0
+        clock = _Clock()
+        seen_high = []
+
+        def sleep_ms(ms):
+            clock.now += ms
+            if 800 <= clock.now < 1100:
+                pins[0][1].level = 1
+            elif clock.now >= 1100:
+                pins[0][1].level = 0
+
+        real_value = pins[0][1].value
+
+        def value():
+            level = real_value()
+            if level == 1:
+                seen_high.append(level)
+            return level
+
+        pins[0][1].value = value
+        reason, key, _text = _wait(pins, reed, usb, last, lambda ms: None, clock, sleep_ms)
+        self.assertEqual((reason, key), ("button", "next"))
+        self.assertTrue(seen_high)
+        self.assertGreaterEqual(clock.now, 1100)
+
+    def test_opening_the_cover_redraws_without_writing_state(self):
+        raw = b'{"full_every": 10, "extra": 1}\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
+            cfg = os.path.join(tmp, "config.json")
+            with open(cfg, "wb") as handle:
+                handle.write(raw)
+            panel = Panel()
+            saves = []
+            screens = _drive(
+                tmp, panel, reed=0, usb=0,
+                waits=[("timeout", None), ("cover", None)],
+                polls=[],
+                saves=saves,
+            )
+            with open(cfg, "rb") as handle:
+                after = handle.read()
+            self.assertFalse(os.path.exists(os.path.join(tmp, "state.json")))
+        self.assertEqual(after, raw)
+        self.assertEqual(saves, [])
+        self.assertEqual(screens, [("a.epbk", None), ("a.epbk", None)])
+        self.assertEqual(panel.calls.count("sleep"), 1)
+        kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
+        self.assertEqual(kinds, [
+            "init", "display",
+            "sleep",
+            "init", "display",
+        ])
+
+    def test_button_under_the_cover_is_a_full_then_partials_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1, 0xA2))
+            panel = Panel()
+            saves = []
+            snap = []
+            screens = _drive(
+                tmp, panel, reed=0, usb=1,
+                waits=[("button", "menu"), ("button", "next"), ("timeout", None), ("cover", None)],
+                polls=["next"],
+                saves=saves,
+                snap=snap,
+            )
+            with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                saved = json.load(handle)
+        self.assertEqual(snap, [{"book": "a.epbk", "page": 1}])
+        self.assertEqual(saved, {"book": "a.epbk", "page": 2})
+        self.assertEqual(saves, [("a.epbk", 0), ("a.epbk", 1), ("a.epbk", 2)])
+        self.assertEqual(screens, [
+            ("a.epbk", None),
+            ("a.epbk", 0),
+            ("a.epbk", 1),
+            ("a.epbk", 1),
+            ("a.epbk", 2),
+        ])
+        kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
+        self.assertEqual(kinds, [
+            "init", "display",
+            "sleep", "init", "display_epbk",
+            "sleep", "init", "display_epbk",
+            "sleep",
+            "init", "display_epbk",
+            "display_partial",
+        ])
+        self.assertEqual(panel.calls[-1][1], b"\x5d")
+
+    def test_prev_on_the_first_page_resends_without_saving(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
+            panel = Panel()
+            saves = []
+            screens = _drive(
+                tmp, panel, reed=0, usb=0,
+                waits=[("button", "menu"), ("button", "prev")],
+                polls=[],
+                saves=saves,
+            )
+            with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                saved = json.load(handle)
+        self.assertEqual(saved, {"book": "a.epbk", "page": 0})
+        self.assertEqual(saves, [("a.epbk", 0)])
+        self.assertEqual(screens, [
+            ("a.epbk", None),
+            ("a.epbk", 0),
+            ("a.epbk", 0),
+        ])
+        epbk = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_epbk"]
+        self.assertEqual(len(epbk), 2)
+        self.assertEqual(epbk[0][1], b"\xa0")
+        self.assertEqual(epbk[1][1], b"\xa0")
 
 
 if __name__ == "__main__":

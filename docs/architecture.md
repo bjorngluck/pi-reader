@@ -12,7 +12,7 @@ The reader is a Pico 2 W on a 1S LiPo through the LiPo Amigo Pro. The MAX17048 i
 
 Waveshare 7.5in V2, 800x480, 1-bit. Partial refresh needs a panel sold after 2023-10-24. The bench confirmed that.
 
-Measured on the Pico 2 W ([bench.md](bench.md)): a full BUSY is about 2.6 s, a partial BUSY is about 0.4 s. The controller stays awake between turns. A full refresh that follows partials calls `init()` first, or the next full is not a full refresh.
+Measured on the Pico 2 W ([bench.md](bench.md)): a full BUSY is about 2.6 s, a partial BUSY is about 0.4 s. The controller stays awake between turns while the cover is open. Closing the cover calls `epd.sleep()`. A full refresh that follows partials calls `init()` first, and so does the wake paint. Without that `init()` the next full is not a full refresh.
 
 List screens are drawn portrait 480x800 and turned into the panel in one pass (renderer default: `ROTATE_90` then 180, which is `ROTATE_270`) with a viper loop. Stored pages are not rotated.
 
@@ -30,13 +30,11 @@ Every `.epbk` in the SD root is a book. `/sd/config.json` may set `full_every` (
 
 Prev GP14, next GP26, menu GP20, back GP21. Internal pull-ups, the other lead to ground. Level 0 is pressed.
 
-Reed GP7, the gauge, and USB-present GP6 are wired and covered by the bench. The reader loop does not use them. There is no Wi-Fi and no sleep. The only wait is `time.sleep_ms(20)`.
+Reed GP7 is the cover. Level 0 is closed. While it is closed, the panel is put to sleep and the Pico calls `machine.lightsleep` with a timeout of up to one hour, from `bench/pico/03_buttons_sleep.py` and `05_reed.py`. A button or an open cover wakes it. The IRQ name alone is not a press. The wake paint is one full refresh of the frame that should be showing. Opening the cover redraws the current screen and does not write `state.json`. A button wake draws that press, also as a full refresh. A timeout draws nothing and waits again.
+
+USB-present GP6 is an input with no pull. High means USB is present, and the reader polls instead of calling lightsleep. A timed sleep returns at once while USB is attached, so that current is not the sleep current. The gauge is still unused. There is no Wi-Fi. While the cover is open the only wait is `time.sleep_ms(20)`.
 
 ## Later
-
-### 4. Cover and sleep
-
-Reed GP7 and timed `lightsleep` while the cover is closed, from `bench/pico/03_buttons_sleep.py` and `05_reed.py`. A button or an open cover wakes the chip. On wake, resend the frame, then draw. USB-present GP6 is part of measuring sleep with USB unplugged.
 
 ### 5. Battery on the page
 

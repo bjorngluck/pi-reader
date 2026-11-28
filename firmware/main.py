@@ -1,4 +1,4 @@
-# Book list, then pages. No sleep except a 20 ms poll.
+# Book list, then pages. Timed lightsleep only while the cover is closed.
 
 import json
 import os
@@ -14,6 +14,15 @@ FULL_EVERY = 10
 HEADER = "<4sHHHHBBBBB3xIIIIIIII16s"
 ENTRY = "<IIIIIBBH"
 BUTTONS = (("next", 26), ("prev", 14), ("menu", 20), ("back", 21))
+REED_GP = 7
+USB_GP = 6
+# Same one-hour timeout as bench/pico/03_buttons_sleep.py. No argument would
+# enter dormant mode and would not wake on these pins.
+SLEEP_MS = 3600000
+EARLY_MS = 50
+SETTLE_MS = 200
+COVER_POLL_MS = 50
+DEBOUNCE_MS = 20
 pressed = {"name": None}
 
 
@@ -434,6 +443,14 @@ def make_pins():
     return pins
 
 
+def make_cover():
+    """Reed GP7 with pull-up. USB-present GP6 has no pull. High means USB is in."""
+    from machine import Pin
+    reed = Pin(REED_GP, Pin.IN, Pin.PULL_UP)
+    usb = Pin(USB_GP, Pin.IN)
+    return reed, usb
+
+
 def poll(pins, last):
     """20 ms wait. A latched falling edge wins, even if the pin is high again.
 
@@ -462,6 +479,111 @@ def poll(pins, last):
         if found is None:
             found = extra
     return found
+
+
+def _remember(pins, reed, last):
+    for name, pin in pins:
+        last[name] = pin.value()
+    last["reed"] = reed.value()
+
+
+def _fresh_low(pins, last):
+    """A button that is low now and was not already held."""
+    for name, pin in pins:
+        if pin.value() == 0 and last.get(name, 1) != 0:
+            return name
+    return None
+
+
+def _wake_button(pins, last):
+    """A new low. A release is stored so the same hold is not a second press."""
+    found = None
+    for name, pin in pins:
+        level = pin.value()
+        if level == 0 and last.get(name, 1) != 0 and found is None:
+            found = name
+        elif level != 0:
+            last[name] = level
+    return found
+
+
+def _arm_reed(reed, handler):
+    """Arm the edge that leaves the level just read. A held level is not a wake."""
+    from machine import Pin
+    reed.init(mode=Pin.IN, pull=Pin.PULL_UP)
+    if reed.value() == 0:
+        trigger = Pin.IRQ_RISING
+    else:
+        trigger = Pin.IRQ_FALLING
+    reed.irq(handler, trigger=trigger)
+
+
+def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=None, ticks_diff=None):
+    """Wait until the cover opens, a button is low, or one hour passes.
+
+    lightsleep is always called with one positive timeout. The latched IRQ
+    name is not a press: the pin has to be low after 20 ms. A low reed is
+    not a button. A return in under EARLY_MS with no edge polls for the rest
+    of this hour. USB present does the same poll and does not call lightsleep.
+    """
+    import time
+    from machine import Pin
+    if lightsleep is None:
+        import machine
+        lightsleep = machine.lightsleep
+    if sleep_ms is None:
+        sleep_ms = time.sleep_ms
+    if ticks_ms is None:
+        ticks_ms = time.ticks_ms
+    if ticks_diff is None:
+        ticks_diff = time.ticks_diff
+
+    hit = {"edge": False}
+
+    def on_reed(_pin):
+        hit["edge"] = True
+
+    for name, pin in pins:
+        arm(pin, name, Pin.IRQ_FALLING)
+    _arm_reed(reed, on_reed)
+    sleep_ms(SETTLE_MS)
+    pressed["name"] = None
+    hit["edge"] = False
+    print("cover closed")
+    t0 = ticks_ms()
+    polling = False
+    while ticks_diff(ticks_ms(), t0) < SLEEP_MS:
+        remain = SLEEP_MS - ticks_diff(ticks_ms(), t0)
+        if remain <= 1:
+            break
+        slept = None
+        if polling or usb.value() == 1:
+            if not polling:
+                print("polling")
+                polling = True
+            step = COVER_POLL_MS if remain > COVER_POLL_MS else remain
+            sleep_ms(step)
+        else:
+            before = ticks_ms()
+            lightsleep(remain)
+            slept = ticks_diff(ticks_ms(), before)
+            sleep_ms(DEBOUNCE_MS)
+        edge = pressed["name"] is not None or hit["edge"]
+        pressed["name"] = None
+        hit["edge"] = False
+        if reed.value() == 1:
+            _remember(pins, reed, last)
+            return "cover", None
+        button = _wake_button(pins, last)
+        if button is not None:
+            _remember(pins, reed, last)
+            return "button", button
+        if slept is not None and slept < EARLY_MS and not edge:
+            if not polling:
+                print("polling")
+            polling = True
+    _remember(pins, reed, last)
+    return "timeout", None
 
 
 def _paint(panel, root, names, cursor, view, book, page, screens, kind):
@@ -515,6 +637,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             return
         pressed["name"] = None
         pins = make_pins()
+        reed, usb = make_cover()
         last = {}
         for name, pin in pins:
             last[name] = pin.value()
@@ -526,12 +649,29 @@ def run(root="/sd", presses=None, screens=None, panel=None):
     page = 0
     count = 0
     partials = 0
+    panel_asleep = False
     _paint(panel, root, names, cursor, view, book, page, screens, "full")
     while True:
+        from_sleep = False
         if presses is not None:
             if not presses:
                 return
             key = presses.pop(0)
+        elif reed.value() == 0 and pressed["name"] is None and _fresh_low(pins, last) is None:
+            # The controller is already off across a timeout. Sleeping it
+            # again waits on BUSY and does not return.
+            if not panel_asleep:
+                panel.sleep()
+                panel_asleep = True
+            reason, key = wait_closed(pins, reed, usb, last)
+            if reason == "timeout":
+                continue
+            if reason == "cover":
+                partials = 0
+                _paint(panel, root, names, cursor, view, book, page, screens, "full")
+                panel_asleep = False
+                continue
+            from_sleep = True
         else:
             key = poll(pins, last)
             if key is None:
@@ -541,6 +681,10 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             names, cursor, view, book, page, count, key,
             (saved_book, saved_page))
         if not changed:
+            if from_sleep:
+                partials = 0
+                _paint(panel, root, names, cursor, view, book, page, screens, "full")
+                panel_asleep = False
             continue
         if view == "page" and prev_view != "page":
             count = page_count(_join(root, book))
@@ -553,12 +697,18 @@ def run(root="/sd", presses=None, screens=None, panel=None):
         elif view == "list" and prev_view == "page":
             _paint(panel, root, names, cursor, view, book, page, screens, "full")
         elif view == "page":
-            kind, partials = plan(partials, every)
+            if from_sleep:
+                partials = 0
+                kind = "full"
+            else:
+                kind, partials = plan(partials, every)
             _paint(panel, root, names, cursor, view, book, page, screens, kind)
             save_state(root, book, page)
             saved_book, saved_page = book, page
         else:
-            _paint(panel, root, names, cursor, view, book, page, screens, "partial")
+            kind = "full" if from_sleep else "partial"
+            _paint(panel, root, names, cursor, view, book, page, screens, kind)
+        panel_asleep = False
 
 
 def main():
