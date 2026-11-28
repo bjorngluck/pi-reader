@@ -21,7 +21,7 @@ Coding agents: read [docs/CONVENTIONS.md](docs/CONVENTIONS.md) before any change
 
 ## What the reader does now
 
-`./flash.sh` copies the three firmware files. The reader lists titles in `/books/`, picks a body size with menu, turns pages, and returns with back. A size change stays on the same sentence. Partial turns follow `full_every` in `/sd/config.json`. Each profile in `/profiles/` remembers a book's place. `/sd/state.json` names the active profile. Closing the cover sleeps the Pico until a button or an open cover. Each screen shows the charge. An open page also shows the title. There is no Wi-Fi. The rules are in [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
+`./flash.sh` copies the three firmware files. The reader lists titles in `/books/`, picks a body size with menu, turns pages, and returns with back. A power cycle opens the last book. A size change stays on the same sentence. Partial turns follow `full_every` in `/sd/config.json`. Each profile in `/profiles/` remembers a book's place. `/sd/state.json` names the active profile. Closing the cover sleeps the Pico until a button or an open cover. Each screen shows the charge. An open page also shows the title. There is no Wi-Fi. The rules are in [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
 
 ## Stages
 

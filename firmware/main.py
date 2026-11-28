@@ -321,8 +321,14 @@ def save_profile(root, name, profile):
     _replace_json(_profile_path(root, name), profile)
 
 
-def save_active(root, name):
-    _replace_json(_join(root, "state.json"), {"profile": name})
+def save_active(root, name, book="", page=None):
+    """Active profile, the open file, and the page index in that file."""
+    obj = {"profile": name}
+    if book:
+        obj["book"] = book
+    if page is not None:
+        obj["page"] = page
+    _replace_json(_join(root, "state.json"), obj)
 
 
 def save_place(root, profile_name, filename, page, size, book_key, offset, profile):
@@ -332,6 +338,7 @@ def save_place(root, profile_name, filename, page, size, book_key, offset, profi
         entry = {}
     entry["offset"] = offset
     entry["size_px"] = size
+    entry["page"] = page
     entry["last_read"] = 0
     profile[book_key] = entry
     save_profile(root, profile_name, profile)
@@ -345,40 +352,57 @@ def _known_names(files):
     return known
 
 
+def _saved_book(files, raw):
+    book = raw.get("book") if isinstance(raw, dict) else None
+    if isinstance(book, str) and book in _known_names(files):
+        return book
+    return ""
+
+
+def _page_index(raw):
+    if not isinstance(raw, dict):
+        return None
+    page = raw.get("page")
+    if isinstance(page, bool) or not isinstance(page, int) or page < 0:
+        return None
+    return page
+
+
 def load_reader_state(root, profiles, files):
-    """(active name, profile dict). Migrates an old book and page once."""
+    """(active name, profile dict, file, page index or None).
+
+    Migrates an old file that has only book and page, and no profile name.
+    """
     raw = _read_json(_join(root, "state.json"))
     fallback = "default" if "default" in profiles else profiles[0]
     if raw is None:
         save_active(root, fallback)
-        return fallback, load_profile(root, fallback)
+        return fallback, load_profile(root, fallback), "", None
     if raw == "bad" or not isinstance(raw, dict):
         print("state ignored")
-        return profiles[0], load_profile(root, profiles[0])
+        return profiles[0], load_profile(root, profiles[0]), "", None
     chosen = raw.get("profile")
-    if isinstance(chosen, str) and chosen in profiles and "book" not in raw:
-        return chosen, load_profile(root, chosen)
-    book = raw.get("book")
-    page = raw.get("page")
-    if (
-        isinstance(book, str)
-        and not isinstance(page, bool)
-        and isinstance(page, int)
-        and page >= 0
-    ):
+    page = _page_index(raw)
+    old_page = "profile" not in raw and isinstance(raw.get("book"), str) and page is not None
+    if isinstance(chosen, str) and chosen in profiles and not old_page:
+        return chosen, load_profile(root, chosen), _saved_book(files, raw), page
+    if old_page:
         dest = "default"
+        book = raw.get("book")
         if dest not in profiles:
             profiles.append(dest)
             profiles.sort()
         data = load_profile(root, dest)
         known = _known_names(files)
+        used = None
         if book in known and _hex_key_ok_to_add(data):
-            _migrate_book(root, data, book, page, known[book])
+            used = _migrate_book(root, data, book, page, known[book])
             save_profile(root, dest, data)
-        save_active(root, dest)
-        return dest, data
+        kept = book if used is not None else ""
+        save_active(root, dest, kept, used)
+        return dest, data, kept, used
     print("state ignored")
-    return profiles[0], load_profile(root, profiles[0])
+    return profiles[0], load_profile(root, profiles[0]), "", None
 
 
 def _hex_key_ok_to_add(data):
@@ -396,12 +420,14 @@ def _migrate_book(root, data, book, page, size):
     except Exception:
         return
     if key in data:
-        return
+        return use
     data[key] = {
         "offset": start_char(path, use),
         "size_px": size,
+        "page": use,
         "last_read": 0,
     }
+    return use
 
 
 def _places(profile, ids):
@@ -414,7 +440,7 @@ def _places(profile, ids):
         title = reverse.get(key)
         if title is None or not _good_entry(entry):
             continue
-        found[title] = (entry["size_px"], entry["offset"])
+        found[title] = (entry["size_px"], entry["offset"], entry.get("page"))
     return found
 
 
@@ -895,29 +921,39 @@ def make_cover():
 def poll(pins, last):
     """20 ms wait. A latched falling edge wins, even if the pin is high again.
 
-    The latch is cleared before returning. With no latch, a 1-to-0 sample
-    is one press, including a long hold. A later sample of the same low
-    pin is not a second press.
+    The latch is cleared before returning. An edge for a button that was
+    still held is the bounce as it releases, not a second press. With no
+    latch, a 1-to-0 sample is one press, including a long hold.
     """
     import time
     time.sleep_ms(20)
     latched = pressed["name"]
     if latched is not None:
+        was = last.get(latched, 1)
         pressed["name"] = None
+        level = 1
         for name, pin in pins:
-            last[name] = pin.value()
+            value = pin.value()
+            if name == latched:
+                level = value
+            last[name] = value
+        if was == 0:
+            return None
         return latched
     found = None
+    was = {}
     for name, pin in pins:
+        was[name] = last.get(name, 1)
         level = pin.value()
-        if last[name] != 0 and level == 0 and found is None:
+        if was[name] != 0 and level == 0 and found is None:
             found = name
         last[name] = level
     # An edge during this sample is the same press, so clear it here.
+    # An edge for a button that was still held is release bounce.
     extra = pressed["name"]
     if extra is not None:
         pressed["name"] = None
-        if found is None:
+        if found is None and was.get(extra, 1) != 0:
             found = extra
     return found
 
@@ -1112,6 +1148,62 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
     return profile_i, title_i, size_i, view, book, page, count, False
 
 
+def _file_for_place(files, ids, book_key, size):
+    """Filename for this book id at size, or the first size of that title."""
+    for title, key in ids.items():
+        if key != book_key:
+            continue
+        pairs = files.get(title) or []
+        for have, name in pairs:
+            if have == size:
+                return name
+        if pairs:
+            return pairs[0][1]
+    return ""
+
+
+def _open_saved(root, titles, files, places, filename, saved_page=None):
+    """(title index, size index, page, count) for a file saved last time.
+
+    The page index wins. The character offset is only the fallback, because
+    two early pages can share the same start_char.
+    """
+    parsed = parse_book_name(filename)
+    if parsed is None or parsed[0] not in files:
+        return None
+    title = parsed[0]
+    pairs = files[title]
+    size_i = None
+    for i, (_size, name) in enumerate(pairs):
+        if name == filename:
+            size_i = i
+            break
+    if size_i is None:
+        return None
+    path = _book_path(root, filename)
+    place = places.get(title)
+    page = None
+    if saved_page is not None:
+        page = saved_page
+    elif place is not None and len(place) > 2 and isinstance(place[2], int) and not isinstance(place[2], bool):
+        page = place[2]
+    try:
+        if page is None and place is not None:
+            page = page_for_char(path, place[1])
+        if page is None:
+            page = 0
+        count = page_count(path)
+    except KeyboardInterrupt:
+        raise
+    except Exception:
+        return None
+    if count < 1:
+        return None
+    if page < 0 or page >= count:
+        page = 0
+    return titles.index(title), size_i, page, count
+
+
 def run(root="/sd", presses=None, screens=None, panel=None):
     if panel is None:
         import epd
@@ -1131,10 +1223,12 @@ def run(root="/sd", presses=None, screens=None, panel=None):
     every = load_full_every(root)
     titles, files = list_library(root)
     profiles = list_profiles(root)
-    active, profile = load_reader_state(root, profiles, files)
+    active, profile, resume, saved_page = load_reader_state(root, profiles, files)
     if active not in profiles:
         active = profiles[0]
         profile = load_profile(root, active)
+        resume = ""
+        saved_page = None
     profile_i = profiles.index(active)
     ids = _title_ids(root, files)
     places = _places(profile, ids)
@@ -1145,6 +1239,17 @@ def run(root="/sd", presses=None, screens=None, panel=None):
     book = ""
     page = 0
     count = 0
+    if not many and not resume and len(profile) == 1:
+        only = next(iter(profile))
+        entry = profile[only]
+        if _good_entry(entry):
+            resume = _file_for_place(files, ids, only, entry["size_px"])
+    if not many and resume:
+        opened = _open_saved(root, titles, files, places, resume, saved_page)
+        if opened is not None:
+            title_i, size_i, page, count = opened
+            book = resume
+            view = "page"
     partials = 0
     panel_asleep = False
 
@@ -1167,7 +1272,8 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             return
         size = files[titles[title_i]][size_i][0]
         save_place(root, profiles[profile_i], book, page, size, key, offset, profile)
-        places[titles[title_i]] = (size, offset)
+        save_active(root, profiles[profile_i], book, page)
+        places[titles[title_i]] = (size, offset, page)
 
     paint("full")
     while True:
@@ -1213,7 +1319,17 @@ def run(root="/sd", presses=None, screens=None, panel=None):
         if view == "page" and prev_view != "page":
             path = _book_path(root, book)
             place = places.get(titles[title_i]) if titles else None
-            if place is not None:
+            opening_size = files[titles[title_i]][size_i][0]
+            page = 0
+            if (
+                place is not None
+                and place[0] == opening_size
+                and len(place) > 2
+                and isinstance(place[2], int)
+                and not isinstance(place[2], bool)
+            ):
+                page = place[2]
+            elif place is not None:
                 try:
                     page = page_for_char(path, place[1])
                 except KeyboardInterrupt:

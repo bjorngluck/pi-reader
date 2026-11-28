@@ -26,7 +26,7 @@ EPBK pages are 1 = black. A full refresh writes the inverse to command 0x10 and 
 
 ## Loop
 
-Boot lists titles in `/books/` when there is one profile, and profile names when there are more. A file is `<title>.s<px>.epbk`. Menu picks the profile when there is a choice, then the title, then the size. `/profiles/<name>.json` stores the character offset and size. `/sd/state.json` stores the active profile name. `last_read` stays 0. Next and prev turn pages. Back returns to the size list. `full_every` in `/sd/config.json` sets how many partials run before a full refresh. Closing the cover puts the panel to sleep and calls timed `machine.lightsleep`. Opening the cover or a button wakes the Pico, and that paint is a full refresh. Each paint shows the charge at the top right. An open page also shows the title at the top left. There is no Wi-Fi.
+With one profile, power cycle opens the last book. With more than one, boot lists the profile names. A file is `<title>.s<px>.epbk`. Menu picks the profile when there is a choice, then the title, then the size. `/profiles/<name>.json` stores the character offset and size. `/sd/state.json` stores the active profile name. `last_read` stays 0. Next and prev turn pages. Back returns to the size list. `full_every` in `/sd/config.json` sets how many partials run before a full refresh. Closing the cover puts the panel to sleep and calls timed `machine.lightsleep`. Opening the cover or a button wakes the Pico, and that paint is a full refresh. Each paint shows the charge at the top right. An open page also shows the title at the top left. There is no Wi-Fi.
 
 ## Stage 8 and 9, not in this image
 
