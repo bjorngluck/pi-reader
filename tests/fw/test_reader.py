@@ -14,6 +14,48 @@ import main
 PAGE = 48000
 
 
+class _Stop(Exception):
+    pass
+
+
+def _run_latched(root, panel, pins):
+    """Button loop for two polls. A third poll stops the reader."""
+    import time
+    previous = getattr(time, "sleep_ms", None)
+    time.sleep_ms = lambda _ms: None
+    saved = (main.mount_sd, main.make_pins, main.poll)
+    main.pressed["name"] = None
+
+    def make_pins():
+        for name, pin in pins:
+            pin.irq(main.on_edge(name))
+        return list(pins)
+
+    def limited(pins_arg, last):
+        limited.n += 1
+        if limited.n > 2:
+            raise _Stop
+        return saved[2](pins_arg, last)
+
+    limited.n = 0
+    main.mount_sd = lambda: True
+    main.make_pins = make_pins
+    main.poll = limited
+    screens = []
+    try:
+        main.run(root=root, screens=screens, panel=panel)
+    except _Stop:
+        pass
+    finally:
+        main.mount_sd, main.make_pins, main.poll = saved
+        main.pressed["name"] = None
+        if previous is None:
+            del time.sleep_ms
+        else:
+            time.sleep_ms = previous
+    return screens
+
+
 def _book(path, markers):
     count = len(markers)
     table = 72
@@ -39,6 +81,28 @@ def _book(path, markers):
             handle.write(entry)
         for raw in pages:
             handle.write(raw)
+
+
+class FakePin:
+    """Level 1 is up. irq() stores the falling-edge handler."""
+
+    def __init__(self):
+        self.level = 1
+        self.handler = None
+
+    def value(self):
+        return self.level
+
+    def irq(self, handler, trigger=None):
+        self.handler = handler
+
+    def fall(self, release):
+        if self.handler is None:
+            raise AssertionError("irq handler was not armed")
+        self.level = 0
+        self.handler(self)
+        if release:
+            self.level = 1
 
 
 class Panel:
@@ -94,6 +158,82 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(panel.calls[6][1], b"\x5e")
         self.assertEqual(panel.calls[7][1], b"\x5f")
         self.assertEqual(panel.calls[12][1], b"\xb0")
+
+    def test_press_during_display_moves_cursor_once(self):
+        import sys
+        import time
+        import types
+        machine = types.ModuleType("machine")
+
+        class _Pin:
+            IN = 0
+            PULL_UP = 1
+            IRQ_FALLING = 4
+
+            def __init__(self, gp, mode, pull=None):
+                self.handler = None
+                self.trigger = None
+
+            def init(self, mode, pull=None):
+                pass
+
+            def irq(self, handler, trigger=None):
+                self.handler = handler
+                self.trigger = trigger
+
+            def value(self):
+                return 1
+
+        machine.Pin = _Pin
+        sys.modules["machine"] = machine
+        try:
+            armed = main.make_pins()
+            self.assertEqual([name for name, _pin in armed], ["next", "prev", "menu", "back"])
+            for _name, pin in armed:
+                self.assertEqual(pin.trigger, machine.Pin.IRQ_FALLING)
+            main.pressed["name"] = None
+            armed[0][1].handler(armed[0][1])
+            self.assertEqual(main.pressed["name"], "next")
+        finally:
+            sys.modules.pop("machine", None)
+            main.pressed["name"] = None
+
+        def drive(during_paint):
+            pins = [(name, FakePin()) for name in ("next", "prev", "menu", "back")]
+            nxt = pins[0][1]
+
+            class _Panel:
+                def __init__(self):
+                    self.paints = 0
+                    self.width = 800
+                    self.height = 480
+
+                def init(self):
+                    pass
+
+                def display(self, image):
+                    self.paints += 1
+                    if self.paints == 1:
+                        during_paint(nxt)
+
+                def display_partial(self, image, x, y, w, h):
+                    self.paints += 1
+
+                def display_epbk(self, image):
+                    self.paints += 1
+
+            with tempfile.TemporaryDirectory() as tmp:
+                for name in ("a.epbk", "b.epbk", "c.epbk"):
+                    _book(os.path.join(tmp, name), (0x11,))
+                screens = _run_latched(tmp, _Panel(), pins)
+            self.assertEqual(screens, [("a.epbk", None), ("b.epbk", None)])
+
+        # Down and up during the paint. The pin is high again before poll.
+        drive(lambda pin: pin.fall(release=True))
+        # Still held after the falling edge. The latch and the low level are one press.
+        drive(lambda pin: pin.fall(release=False))
+        # Held with no edge. The idle 1-to-0 sample still moves once.
+        drive(lambda pin: setattr(pin, "level", 0))
 
     def test_main_has_no_radio_or_sleep(self):
         path = os.path.join(ROOT, "firmware", "main.py")
