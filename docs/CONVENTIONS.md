@@ -38,6 +38,16 @@ The device image is three files, copied by `./flash.sh`:
 
 Nothing ever writes `boot.py`. Do not add it to the repo or to the flash list.
 
+## Config
+
+Config never in code, defaults only; config lives in `/sd/config.json`, later editable from the reader menu.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `full_every` | 10 | Full refresh after this many partial page turns |
+
+A missing file, a missing key, bad JSON, or a value under 1 uses the default and prints one line to USB. Unknown keys are ignored. The reader never writes this file.
+
 ## Scope
 
-Boot shows every `.epbk` in the SD root. Next and prev move the cursor and stop at the first and last name. They do not wrap. Menu opens that book at page 0. Next and prev turn pages with a full refresh. Back returns to the list. There is no `state.json`, no wifi, and no sleep. The only wait is `time.sleep_ms(20)`. If the SD card does not mount, the panel shows `no sd card` and the error is printed to USB.
+Boot shows every `.epbk` in the SD root. The list is drawn portrait and rotated into the panel buffer. Next and prev move the cursor and stop at the first and last name. They do not wrap. A cursor move is a partial refresh. Menu opens that book at page 0 with a full refresh. Next and prev turn pages: the next `full_every` turns are partial, then one full refresh, and `init()` runs before every full. Back returns to the list with a full refresh. There is no `state.json`, no wifi, and no sleep. The only wait is `time.sleep_ms(20)`. If the SD card does not mount, the panel shows `no sd card` and the error is printed to USB.
