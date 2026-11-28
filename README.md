@@ -2,6 +2,8 @@
 
 DIY e-ink book reader. Pages are pre-rendered on a PC, the device only decodes and shows them.
 
+Coding agents: read [docs/CONVENTIONS.md](docs/CONVENTIONS.md) before any change.
+
 ## Hardware
 
 - Waveshare 7.5in e-Paper HAT (V2), 800x480, black and white, SPI
