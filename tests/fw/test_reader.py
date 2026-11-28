@@ -1,9 +1,12 @@
 """Two books: list, open, turn, back, open the other. Nine screens."""
+import io
+import json
 import os
 import struct
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -158,6 +161,99 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(panel.calls[6][1], b"\x5e")
         self.assertEqual(panel.calls[7][1], b"\x5f")
         self.assertEqual(panel.calls[12][1], b"\xb0")
+
+    def _two_books(self, tmp):
+        _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
+        _book(os.path.join(tmp, "b.epbk"), (0xB0, 0xB1))
+
+    def _run(self, tmp, presses):
+        panel = Panel()
+        screens = []
+        main.run(root=tmp, presses=presses, screens=screens, panel=panel)
+        return screens
+
+    def test_saved_page_survives_reopen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._two_books(tmp)
+            first = self._run(tmp, ["menu", "next", "back", "menu"])
+            self.assertEqual(first, [
+                ("a.epbk", None),
+                ("a.epbk", 0),
+                ("a.epbk", 1),
+                ("a.epbk", None),
+                ("a.epbk", 1),
+            ])
+            second = self._run(tmp, ["menu"])
+            with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                saved = json.load(handle)
+        self.assertEqual(second, [
+            ("a.epbk", None),
+            ("a.epbk", 1),
+        ])
+        self.assertEqual(saved, {"book": "a.epbk", "page": 1})
+
+    def test_other_book_opens_at_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._two_books(tmp)
+            with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
+                json.dump({"book": "a.epbk", "page": 1, "extra": 9}, handle)
+            screens = self._run(tmp, ["next", "menu"])
+            with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                saved = json.load(handle)
+        self.assertEqual(screens, [
+            ("a.epbk", None),
+            ("b.epbk", None),
+            ("b.epbk", 0),
+        ])
+        self.assertEqual(saved, {"book": "b.epbk", "page": 0})
+
+    def test_bad_state_is_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._two_books(tmp)
+            config = os.path.join(tmp, "config.json")
+            raw = b'{"full_every": 3}\n'
+            with open(config, "wb") as handle:
+                handle.write(raw)
+            with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
+                handle.write("{")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                screens = self._run(tmp, ["menu"])
+            with open(config, "rb") as handle:
+                self.assertEqual(handle.read(), raw)
+        self.assertEqual(screens, [("a.epbk", None), ("a.epbk", 0)])
+        self.assertIn("state ignored", out.getvalue())
+
+    def test_list_move_and_stuck_page_do_not_save(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._two_books(tmp)
+            writes = []
+            real = main.save_state
+
+            def wrapped(root, book, page):
+                writes.append((book, page))
+                return real(root, book, page)
+
+            main.save_state = wrapped
+            try:
+                self._run(tmp, ["next"])
+                self.assertEqual(writes, [])
+                self.assertFalse(os.path.exists(os.path.join(tmp, "state.json")))
+                self._run(tmp, ["menu", "prev"])
+            finally:
+                main.save_state = real
+        self.assertEqual(writes, [("a.epbk", 0)])
+
+    def test_page_past_the_end_opens_at_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._two_books(tmp)
+            with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
+                json.dump({"book": "a.epbk", "page": 9}, handle)
+            screens = self._run(tmp, ["menu"])
+            with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                saved = json.load(handle)
+        self.assertEqual(screens, [("a.epbk", None), ("a.epbk", 0)])
+        self.assertEqual(saved, {"book": "a.epbk", "page": 0})
 
     def test_packbits_page_is_the_stored_bytes(self):
         run = 128

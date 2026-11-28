@@ -22,7 +22,9 @@ A PC renders EPUB or text to EPBK v0. See [FORMAT.md](FORMAT.md). The Pico does 
 
 ### Storage
 
-Every `.epbk` in the SD root is a book. `/sd/config.json` may set `full_every` (default 10). The reader never writes that file. Open always starts at page 0. There is no `state.json`.
+Every `.epbk` in the SD root is a book. `/sd/config.json` may set `full_every` (default 10). The reader never writes that file.
+
+`/sd/state.json` is one slot, `book` and `page`. The reader writes it after a page is shown. Boot still shows the list, with the cursor on that book. Menu on that book opens the saved page. Menu on any other book opens page 0 and replaces the slot. A missing file is page 0. A bad file or an unknown book prints `state ignored` and is page 0. A page past the end of the file opens page 0.
 
 ### Input
 
@@ -31,10 +33,6 @@ Prev GP14, next GP26, menu GP20, back GP21. Internal pull-ups, the other lead to
 Reed GP7, the gauge, and USB-present GP6 are wired and covered by the bench. The reader loop does not use them. There is no Wi-Fi and no sleep. The only wait is `time.sleep_ms(20)`.
 
 ## Later
-
-### 3. Remember the page
-
-Save one page index and open that page again, including after a power cycle. This is the first stage that may write `state.json`. That file stays separate from `config.json`, which the reader still does not write.
 
 ### 4. Cover and sleep
 

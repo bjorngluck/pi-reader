@@ -21,7 +21,7 @@ Coding agents: read [docs/CONVENTIONS.md](docs/CONVENTIONS.md) before any change
 
 ## What the reader does now
 
-`./flash.sh` copies the three firmware files. The reader lists every `.epbk` in the SD root, opens a book with menu, turns pages, and returns with back. Partial turns follow `full_every` in `/sd/config.json`. There is no saved page, no Wi-Fi, and no sleep. The rules are in [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
+`./flash.sh` copies the three firmware files. The reader lists every `.epbk` in the SD root, opens a book with menu, turns pages, and returns with back. Partial turns follow `full_every` in `/sd/config.json`. The last opened book is remembered in `/sd/state.json`. There is no Wi-Fi and no sleep. The rules are in [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
 
 ## Stages
 
@@ -30,7 +30,7 @@ Each stage is proven on the reader before the next one starts.
 0. Bench. Done. Panel, SD, buttons, reed, and gauge.
 1. Offline reader. Done. List, open, turn, back.
 2. Docs match that reader. This checkout.
-3. Remember the page.
+3. Remember the page. Done.
 4. Cover reed and timed sleep.
 5. Battery on the page.
 6. Library and body size.
