@@ -159,6 +159,38 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(panel.calls[7][1], b"\x5f")
         self.assertEqual(panel.calls[12][1], b"\xb0")
 
+    def test_packbits_page_is_the_stored_bytes(self):
+        run = 128
+        payload = bytes([257 - run, 0xA0]) * (PAGE // run)
+        dst = bytearray(PAGE)
+        main.packbits_into(payload, dst)
+        self.assertEqual(dst[0], 0xA0)
+        self.assertEqual(dst[-1], 0xA0)
+        self.assertEqual(bytes(main.partial_image(dst, 1)[:1]), b"\x5f")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "a.epbk")
+            table = 72
+            data = table + 24
+            entry = struct.pack("<IIIIIBBH", data, len(payload), 0, 0, 0, 1, 0, 0)
+            hdr = struct.pack(
+                "<4sHHHHBBBBB3xIIIIIIII16s",
+                b"EPBK", 0, 72, 800, 480, 1, 1, 0, 8, 4,
+                1, table, 0, 0, 0, 0, data, data + len(payload), b"\x00" * 16,
+            )
+            hdr += struct.pack("<I", 0)
+            with open(path, "wb") as handle:
+                handle.write(hdr)
+                handle.write(entry)
+                handle.write(payload)
+            panel = Panel()
+            main.run(root=tmp, presses=["menu"], screens=[], panel=panel)
+        self.assertEqual(panel.calls[3][1], b"\xa0")
+        with open(os.path.join(ROOT, "firmware", "main.py"), encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("def _packbits_viper", text)
+        self.assertIn("readinto", text)
+        self.assertIn("def _invert_into", text)
+
     def test_press_during_display_moves_cursor_once(self):
         import sys
         import time

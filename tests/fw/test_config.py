@@ -150,6 +150,14 @@ class ConfigTests(unittest.TestCase):
             )
             self.assertEqual(turned.tobytes(), rot90.tobytes())
 
+    def test_device_rotate_is_viper(self):
+        path = os.path.join(ROOT, "firmware", "main.py")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("@micropython.viper", text)
+        self.assertIn("def _rotate270_into", text)
+        self.assertIn("def _rotate270_py", text)
+
 
 if __name__ == "__main__":
     unittest.main()

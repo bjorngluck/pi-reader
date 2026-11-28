@@ -17,7 +17,8 @@ BUTTONS = (("next", 26), ("prev", 14), ("menu", 20), ("back", 21))
 pressed = {"name": None}
 
 
-def packbits_into(src, dst):
+def _packbits_py(src, dst):
+    """Host PackBits. The device uses the viper loop from bench 02_sd_stream.py."""
     i = 0
     o = 0
     n = len(src)
@@ -45,6 +46,72 @@ def packbits_into(src, dst):
             o = end
     if o != out_len:
         raise ValueError("decoded %d, expected %d" % (o, out_len))
+
+
+try:
+    import micropython
+
+    @micropython.viper
+    def _packbits_viper(src, dst) -> int:
+        # Same decoder as bench/pico/02_sd_stream.py. A Python walk of a
+        # text page is about a second and a half on the Pico.
+        sp = ptr8(src)
+        dp = ptr8(dst)
+        n = int(len(src))
+        out_len = int(len(dst))
+        i = 0
+        o = 0
+        while o < out_len:
+            if i >= n:
+                break
+            c = int(sp[i]) & 0xff
+            i = i + 1
+            if c < 128:
+                take = c + 1
+                end_i = i + take
+                end_o = o + take
+                if end_i > n:
+                    return -1
+                if end_o > out_len:
+                    return -1
+                while i < end_i:
+                    dp[o] = int(sp[i]) & 0xff
+                    i = i + 1
+                    o = o + 1
+            else:
+                if c > 128:
+                    if i >= n:
+                        return -1
+                    run = 257 - c
+                    end_o = o + run
+                    if end_o > out_len:
+                        return -1
+                    b = int(sp[i]) & 0xff
+                    i = i + 1
+                    while o < end_o:
+                        dp[o] = b
+                        o = o + 1
+        if o != out_len:
+            return -1
+        return o
+
+    @micropython.viper
+    def _invert_into(src: ptr8, dst: ptr8):
+        i: int = 0
+        while i < 48000:
+            dst[i] = (src[i] ^ 0xFF) & 0xFF
+            i += 1
+except ImportError:
+    _packbits_viper = None
+    _invert_into = None
+
+
+def packbits_into(src, dst):
+    if _packbits_viper is not None:
+        if _packbits_viper(src, dst) != len(dst):
+            raise ValueError("decoded %d, expected %d" % (0, len(dst)))
+        return
+    _packbits_py(src, dst)
 
 
 def _sector_ok(card):
@@ -116,10 +183,17 @@ def plan(partials, every):
 
 
 def partial_image(page, polarity):
-    """Same bytes 02 sends to display_partial. Polarity 1 is inverted once."""
-    if polarity == 1:
-        return bytes(b ^ 0xFF for b in page)
-    return page
+    """Same bytes 02 sends to display_partial. Polarity 1 is inverted once.
+
+    A Python walk of the 48000 bytes is about half a second on the Pico.
+    """
+    if polarity != 1:
+        return page
+    if _invert_into is not None and len(page) == PAGE:
+        dst = bytearray(PAGE)
+        _invert_into(page, dst)
+        return dst
+    return bytes(b ^ 0xFF for b in page)
 
 
 def draw(epd, page, polarity, kind):
@@ -172,10 +246,11 @@ def read_page(path, n):
         handle.seek(fields[11] + n * 24)
         offset, comp_len, _crc, _anchor, _start, codec, _flags, _res = struct.unpack(ENTRY, handle.read(24))
         handle.seek(offset)
-        payload = handle.read(comp_len)
+        payload = bytearray(comp_len)
+        got = handle.readinto(payload)
     finally:
         handle.close()
-    if len(payload) != comp_len:
+    if got != comp_len:
         raise OSError("short read")
     if codec == 1:
         page = bytearray(PAGE)
@@ -205,6 +280,45 @@ def portrait_text(lines):
     return buf
 
 
+def _rotate270_py(src, dst):
+    """Same mapping as the viper loop. Host tests run this one."""
+    row_bytes = WIDTH // 8
+    for y in range(HEIGHT):
+        sbi = y >> 3
+        sshift = 7 - (y & 7)
+        row = y * row_bytes
+        for x in range(WIDTH):
+            sy = WIDTH - 1 - x
+            if (src[sy * PORTRAIT_ROW + sbi] >> sshift) & 1:
+                dst[row + (x >> 3)] |= 1 << (7 - (x & 7))
+
+
+try:
+    import micropython
+
+    @micropython.viper
+    def _rotate270_into(src: ptr8, dst: ptr8):
+        # Literals only. 480x800 portrait, 60 bytes a row, into 800x480.
+        # dest (x, y) is source (y, 799 - x). A Python loop here takes a
+        # few seconds on the Pico, so a press looks ignored until it ends.
+        y: int = 0
+        while y < 480:
+            sbi: int = y >> 3
+            sshift: int = 7 - (y & 7)
+            row: int = y * 100
+            x: int = 0
+            while x < 800:
+                sy: int = 799 - x
+                if (src[sy * 60 + sbi] >> sshift) & 1:
+                    dx: int = row + (x >> 3)
+                    dst[dx] = dst[dx] | (1 << (7 - (x & 7)))
+                x += 1
+            y += 1
+except ImportError:
+    def _rotate270_into(src, dst):
+        _rotate270_py(src, dst)
+
+
 def rotate270(src):
     """Portrait 480x800 to 800x480 in one pass.
 
@@ -212,16 +326,7 @@ def rotate270(src):
     dest (x, y) is source (y, 799 - x). Stored pages are not passed through here.
     """
     dst = bytearray(PAGE)
-    row_bytes = WIDTH // 8
-    for y in range(HEIGHT):
-        sx = y
-        sbi = sx >> 3
-        sshift = 7 - (sx & 7)
-        row = y * row_bytes
-        for x in range(WIDTH):
-            sy = WIDTH - 1 - x
-            if (src[sy * PORTRAIT_ROW + sbi] >> sshift) & 1:
-                dst[row + (x >> 3)] |= 1 << (7 - (x & 7))
+    _rotate270_into(src, dst)
     return dst
 
 
