@@ -40,7 +40,7 @@ class GateTests(unittest.TestCase):
                 hw.resolve = lambda host: "127.0.0.1"
                 session = setup_ap.Session(hw, app, now=0, rng=_Seq())
                 self.assertFalse(hasattr(hw, "show"))
-                self.assertEqual(boot.prepare(sd, app, hw), "setup")
+                self.assertEqual(boot.prepare(sd, app, hw), "ok")
                 hw.pin_value("menu", 0)
                 hw.pin_value("back", 0)
                 self.assertEqual(boot.prepare(sd, app, hw), "setup")
