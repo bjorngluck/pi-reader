@@ -8,7 +8,7 @@ Pico 2 W, MicroPython. The flashed image is three files. Pins match `bench/pico/
 | `firmware/sdcard.py` | `:sdcard.py` | SD SPI driver |
 | `firmware/main.py` | `:main.py` | Book list and page loop |
 
-`./flash.sh` copies those three, removes `:boot.py` if it is present, and resets. Host checks are `tests/fw/`. There is no on-PC simulator.
+`./flash.sh` copies those three, plus `boot.py`, `setup_ap.py`, `tlsclient.py`, and the two public ISRG roots, then resets. It does not copy `wifi.json` or `reader.json`. Host checks are `tests/fw/`. There is no on-PC simulator.
 
 ## Pins
 
@@ -26,7 +26,7 @@ EPBK pages are 1 = black. A full refresh writes the inverse to command 0x10 and 
 
 ## Loop
 
-With one profile, power cycle opens the last book. With more than one, boot lists the profile names. A file is `<title>.s<px>.epbk`. Menu picks the profile when there is a choice, then the title, then the size. `/profiles/<name>.json` stores the character offset and size. `/sd/state.json` stores the active profile name. `last_read` stays 0. Next and prev turn pages. Back returns to the size list. `full_every` in `/sd/config.json` sets how many partials run before a full refresh. Closing the cover puts the panel to sleep and calls timed `machine.lightsleep`. Opening the cover or a button wakes the Pico, and that paint is a full refresh. Each paint shows the charge at the top right. An open page also shows the title at the top left. There is no Wi-Fi.
+With one profile, power cycle opens the last book. With more than one, boot lists the profile names. A file is `<title>.s<px>.epbk`. Menu picks the profile when there is a choice, then the title, then the size. `/profiles/<name>.json` stores the character offset and size. `/sd/state.json` stores the active profile name. `last_read` stays 0. Next and prev turn pages. Back returns to the size list. `full_every` in `/sd/config.json` sets how many partials run before a full refresh. Closing the cover puts the panel to sleep and calls timed `machine.lightsleep`. Opening the cover or a button wakes the Pico, and that paint is a full refresh. Each paint shows the charge at the top right. An open page also shows the title at the top left. The book loop has no radio. A missing Wi-Fi file opens the setup network from `boot.py`.
 
 ## Stage 8 and 9, not in this image
 

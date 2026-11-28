@@ -31,7 +31,7 @@ python3 tools/publish.py pair
 python3 tools/publish.py --src DIR --dest /srv/pi-reader/releases --version 1 --key /srv/pi-reader/reader.key --channel dev
 ```
 
-`DIR` is the tree to ship. The reader that talks to this service is stage 8 and is not in the flashed image. Do not pass `app`. The three files under `firmware/` are the open-case image copied by `./flash.sh`, not a gateway release.
+`DIR` is the tree to ship. The reader posts a pairing code to `/pair` during phone setup, then stores the returned key on the card. Do not pass `app`. `./flash.sh` copies the setup code and the public roots. It does not copy `wifi.json` or `reader.json`.
 
 In Compose, the same entrypoint:
 

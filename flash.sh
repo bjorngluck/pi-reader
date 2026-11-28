@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copy the three device files, remove boot.py, then reset.
+# Copy the reader and the setup code, then reset. No Wi-Fi password and no reader key.
 # Usage: ./flash.sh [--dry-run] [--port DEVICE]
 set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
@@ -27,9 +27,18 @@ done
 cd "$ROOT"
 
 if [ "$DRY" -eq 1 ]; then
-    echo "firmware/epd.py -> epd.py"
-    echo "firmware/sdcard.py -> sdcard.py"
-    echo "firmware/main.py -> main.py"
+    while read -r src dest; do
+        echo "$src -> $dest"
+    done <<'EOF'
+firmware/boot.py boot.py
+firmware/setup_ap.py setup_ap.py
+firmware/tlsclient.py tlsclient.py
+firmware/certs/isrgrootx1.pem isrgrootx1.pem
+firmware/certs/isrgrootx2.pem isrgrootx2.pem
+firmware/epd.py epd.py
+firmware/sdcard.py sdcard.py
+firmware/main.py main.py
+EOF
     exit 0
 fi
 
@@ -46,12 +55,18 @@ mp() {
     fi
 }
 
-mp rm :boot.py || true
-mp cp "$ROOT/firmware/epd.py" :epd.py
-echo "copied firmware/epd.py -> :epd.py"
-mp cp "$ROOT/firmware/sdcard.py" :sdcard.py
-echo "copied firmware/sdcard.py -> :sdcard.py"
-mp cp "$ROOT/firmware/main.py" :main.py
-echo "copied firmware/main.py -> :main.py"
+while read -r src dest; do
+    mp cp "$ROOT/$src" ":$dest"
+    echo "copied $src -> :$dest"
+done <<'EOF'
+firmware/boot.py boot.py
+firmware/setup_ap.py setup_ap.py
+firmware/tlsclient.py tlsclient.py
+firmware/certs/isrgrootx1.pem isrgrootx1.pem
+firmware/certs/isrgrootx2.pem isrgrootx2.pem
+firmware/epd.py epd.py
+firmware/sdcard.py sdcard.py
+firmware/main.py main.py
+EOF
 mp reset
 echo "reset"

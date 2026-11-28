@@ -21,7 +21,7 @@ Coding agents: read [docs/CONVENTIONS.md](docs/CONVENTIONS.md) before any change
 
 ## What the reader does now
 
-`./flash.sh` copies the three firmware files. The reader lists titles in `/books/`, picks a body size with menu, turns pages, and returns with back. A power cycle opens the last book. A size change stays on the same sentence. Partial turns follow `full_every` in `/sd/config.json`. Each profile in `/profiles/` remembers a book's place. `/sd/state.json` names the active profile. Closing the cover sleeps the Pico until a button or an open cover. Each screen shows the charge. An open page also shows the title. There is no Wi-Fi. The rules are in [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
+`./flash.sh` copies the three firmware files. The reader lists titles in `/books/`, picks a body size with menu, turns pages, and returns with back. A power cycle opens the last book. A size change stays on the same sentence. Partial turns follow `full_every` in `/sd/config.json`. Each profile in `/profiles/` remembers a book's place. `/sd/state.json` names the active profile. Closing the cover sleeps the Pico until a button or an open cover. Each screen shows the charge. An open page also shows the title. With no Wi-Fi file, boot opens a `pi-reader` setup network. The rules are in [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
 
 ## Stages
 
@@ -35,12 +35,12 @@ Each stage is proven on the reader before the next one starts.
 5. Battery on the page. Done.
 6. Library and body size. Done.
 7. Profiles. Done.
-8. Field update over Wi-Fi.
+8. Field update over Wi-Fi. Phone setup is in this checkout. The signed download is next.
 9. Book sync.
 
 ## Flash the Pico
 
-`./flash.sh` copies three files, removes `boot.py` if it is present, and resets. It does not copy bench scripts. This image has no credentials to copy.
+`./flash.sh` copies the reader, the setup code, and the two public ISRG roots, then resets. It does not copy a Wi-Fi password or a reader key. A reader without those files opens a `pi-reader` network and shows the join details on the panel.
 
 ```
 ./flash.sh
