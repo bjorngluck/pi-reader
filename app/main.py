@@ -445,8 +445,12 @@ def _crash(hw, exc):
     if hasattr(sys, "print_exception"):
         sys.print_exception(exc)
     else:
-        import traceback
-        traceback.print_exc()
+        sys.stderr.write("%s: %s\n" % (type(exc).__name__, exc))
+        tb = getattr(exc, "__traceback__", None)
+        while tb is not None:
+            frame = tb.tb_frame
+            sys.stderr.write("%s %s\n" % (frame.f_code.co_name, tb.tb_lineno))
+            tb = tb.tb_next
     if hw is None:
         return
     text = "%s %s" % (type(exc).__name__, exc)

@@ -167,6 +167,21 @@ class FakeHardware:
         return
 
 
+def _sd_mounted():
+    """True when /sd is already a filesystem. stat or listdir is enough."""
+    import os
+    try:
+        os.stat("/sd")
+        return True
+    except OSError:
+        pass
+    try:
+        os.listdir("/sd")
+        return True
+    except OSError:
+        return False
+
+
 class PicoHardware:
     """Real Pico 2 W pins. machine is imported on first use."""
 
@@ -384,6 +399,8 @@ class PicoHardware:
 
     def mount_sd(self):
         import os
+        if _sd_mounted():
+            return
         from machine import Pin, SPI
         import sdcard
         spi = SPI(

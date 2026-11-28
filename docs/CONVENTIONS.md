@@ -51,6 +51,10 @@ Partial refresh stores the inverse of a full refresh's 0x13 image. `epd75.displa
 
 `mpremote run` does not forward stdin. Scripts that read input are copied to an importable name, then started from the REPL with Ctrl-D and `import`. Do not use `mpremote run` for those. `bench/pico/README.md` does this for `03_buttons_sleep.py` (`btn03`), `05_reed.py` (`reed05`), and `06_refresh.py` (`refresh06`). The same rule applies to `02_sd_stream.py`.
 
+## Imports
+
+app imports must pass test_device_imports; no CPython-only modules (hmac, typing, dataclasses, pathlib, os.path).
+
 ## Boot
 
 boot.py must never block the offline reader; setup only by button chord.
