@@ -34,11 +34,15 @@ Prev GP14, next GP26, menu GP20, back GP21. Internal pull-ups, the other lead to
 
 Reed GP7 is the cover. Level 0 is closed. While it is closed, the panel is put to sleep and the Pico calls `machine.lightsleep` with a timeout of up to one hour, from `bench/pico/03_buttons_sleep.py` and `05_reed.py`. A button or an open cover wakes it. The IRQ name alone is not a press. The wake paint is one full refresh of the frame that should be showing. Opening the cover redraws the current screen and does not write `state.json`. A button wake draws that press, also as a full refresh. A timeout draws nothing and waits again.
 
-USB-present GP6 is an input with no pull. High means USB is present, and the reader polls instead of calling lightsleep. A timed sleep returns at once while USB is attached, so that current is not the sleep current. There is no Wi-Fi. While the cover is open the only wait is `time.sleep_ms(20)`.
+USB-present GP6 is an input with no pull. High means USB is present, and the reader polls instead of calling lightsleep. A timed sleep returns at once while USB is attached, so that current is not the sleep current. The book loop has no radio. While the cover is open the only wait is `time.sleep_ms(20)`.
 
 ### Battery
 
 Every paint stamps the MAX17048 charge at the portrait top right. The number is the integer percent from the SOC register, on the same scale as [bench/pico/04_gauge.py](../bench/pico/04_gauge.py). If the gauge is missing, that corner shows VSYS from ADC3, in volts. GP25 is driven high only for that read, then restored. An open page also stamps the title, without the size suffix, at the top left. The labels are part of the same refresh. Nothing stores or uploads the reading.
+
+### Onboard
+
+A reader with no `/sd/wifi.json` or no `/sd/reader.json` opens an access point named `pi-reader`. The panel shows that name, a password made for this session, and `http://192.168.4.1`. The phone submits the home network, the gateway URL, and a pairing code. The reader joins that network, sets the clock, and posts the code to `/pair` with TLS verification left on. The key is written only after a 200. `wifi.json` and `reader.json` stay on the card. USB flash does not copy them.
 
 ## Later
 
@@ -46,7 +50,7 @@ Every paint stamps the MAX17048 charge at the portrait top right. The number is 
 
 Wi-Fi is the field update path once the case is closed. USB flash stays the open-case path and still copies no credentials. The gateway in this repo is that update service. It does not serve books.
 
-The reader side is not in the flashed image. When it is built, these rules stay:
+The phone setup above is in the image. The signed download is not, yet. When it is built, these rules stay:
 
 - TLS, two roots (ISRG Root X1, then ISRG Root X2). Verification is never turned off. NTP runs before the handshake. If NTP fails, that update is skipped.
 - HMAC on manifest fetches and reports. The gateway rejects unsigned calls.
