@@ -22,9 +22,9 @@ A PC renders EPUB or text to EPBK v0. See [FORMAT.md](FORMAT.md). The Pico does 
 
 ### Storage
 
-Every `.epbk` in the SD root is a book. `/sd/config.json` may set `full_every` (default 10). The reader never writes that file.
+Books live in `/books/`, one file per body size: `<title>.s<px>.epbk`. The title list is one row per title. Menu opens the sizes, and menu on a size opens that file. A file that does not start with `EPBK`, and a name without the size suffix, is skipped. `/sd/config.json` may set `full_every` (default 10). The reader never writes that file.
 
-`/sd/state.json` is one slot, `book` and `page`. The reader writes it after a page is shown. Boot still shows the list, with the cursor on that book. Menu on that book opens the saved page. Menu on any other book opens page 0 and replaces the slot. A missing file is page 0. A bad file or an unknown book prints `state ignored` and is page 0. A page past the end of the file opens page 0.
+`/sd/state.json` is one slot, `book` and `page`. `book` is the file name, such as `pride.s17.epbk`. The reader writes it after a page is shown. Boot still shows the title list, with the cursor on that title. Menu then shows the sizes, with the cursor on the saved size. Menu on that size opens the saved page. Menu on another size of the same title opens the last page whose `start_char` is less than or equal to the saved page's `start_char`. Menu on any other title opens page 0 and replaces the slot. A missing file is page 0. A bad file or an unknown book prints `state ignored` and is page 0. A page past the end of the file opens page 0.
 
 ### Input
 
@@ -36,13 +36,9 @@ USB-present GP6 is an input with no pull. High means USB is present, and the rea
 
 ### Battery
 
-Every paint stamps the MAX17048 charge at the portrait top right. The number is the integer percent from the SOC register, on the same scale as [bench/pico/04_gauge.py](../bench/pico/04_gauge.py). If the gauge is missing, that corner shows VSYS from ADC3, in volts. GP25 is driven high only for that read, then restored. An open page also stamps the file name, without `.epbk`, at the top left. The labels are part of the same refresh. Nothing stores or uploads the reading.
+Every paint stamps the MAX17048 charge at the portrait top right. The number is the integer percent from the SOC register, on the same scale as [bench/pico/04_gauge.py](../bench/pico/04_gauge.py). If the gauge is missing, that corner shows VSYS from ADC3, in volts. GP25 is driven high only for that read, then restored. An open page also stamps the title, without the size suffix, at the top left. The labels are part of the same refresh. Nothing stores or uploads the reading.
 
 ## Later
-
-### 6. Library and size
-
-Books live in `/books/`, one file per body size (`title.s17.epbk`). The menu picks the book and the size. A file that does not start with `EPBK` is skipped. A size change uses `start_char` in the page table so the sentence stays put.
 
 ### 7. Profiles
 

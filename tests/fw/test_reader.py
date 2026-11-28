@@ -60,18 +60,19 @@ def _run_latched(root, panel, pins):
     return screens
 
 
-def _book(path, markers):
+def _book(path, markers, starts=None):
     count = len(markers)
     table = 72
     data = table + count * 24
     pages = []
     entries = []
     cursor = data
-    for marker in markers:
+    for i, marker in enumerate(markers):
         raw = bytearray(PAGE)
         raw[0] = marker
         pages.append(raw)
-        entries.append(struct.pack("<IIIIIBBH", cursor, PAGE, 0, 0, 0, 0, 0, 0))
+        start = 0 if starts is None else starts[i]
+        entries.append(struct.pack("<IIIIIBBH", cursor, PAGE, 0, start, start, 0, 0, 0))
         cursor += PAGE
     hdr = struct.pack(
         "<4sHHHHBBBBB3xIIIIIIII16s",
@@ -85,6 +86,15 @@ def _book(path, markers):
             handle.write(entry)
         for raw in pages:
             handle.write(raw)
+
+
+def _lib(tmp, title, markers, size=17, starts=None):
+    folder = os.path.join(tmp, "books")
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+    name = "%s.s%d.epbk" % (title, size)
+    _book(os.path.join(folder, name), markers, starts)
+    return name
 
 
 class FakePin:
@@ -307,41 +317,46 @@ def _drive_real_sleep(root, panel, lightsleep, clock):
 class ReaderTests(unittest.TestCase):
     def test_nine_screens(self):
         with tempfile.TemporaryDirectory() as tmp:
-            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
-            _book(os.path.join(tmp, "b.epbk"), (0xB0, 0xB1))
+            _lib(tmp, "a", (0xA0, 0xA1))
+            _lib(tmp, "b", (0xB0, 0xB1))
             panel = Panel()
             screens = []
-            presses = ["next", "prev", "menu", "next", "prev", "back", "next", "menu"]
+            presses = [
+                "next", "prev", "menu", "menu", "next", "prev",
+                "back", "back", "next", "menu", "menu",
+            ]
             main.run(root=tmp, presses=presses, screens=screens, panel=panel)
         self.assertEqual(screens, [
-            ("a.epbk", None),
-            ("b.epbk", None),
-            ("a.epbk", None),
-            ("a.epbk", 0),
-            ("a.epbk", 1),
-            ("a.epbk", 0),
-            ("a.epbk", None),
-            ("b.epbk", None),
-            ("b.epbk", 0),
+            ("a", None),
+            ("b", None),
+            ("a", None),
+            ("a", 17),
+            ("a.s17.epbk", 0),
+            ("a.s17.epbk", 1),
+            ("a.s17.epbk", 0),
+            ("a", 17),
+            ("a", None),
+            ("b", None),
+            ("b", 17),
+            ("b.s17.epbk", 0),
         ])
         kinds = [call if call == "init" else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
             "init", "display",
-            "display_partial", "display_partial",
+            "display_partial", "display_partial", "display_partial",
             "init", "display_epbk",
             "display_partial", "display_partial",
             "init", "display",
-            "display_partial",
+            "display_partial", "display_partial", "display_partial",
             "init", "display_epbk",
         ])
-        self.assertEqual(panel.calls[5][1], b"\xa0")
-        self.assertEqual(panel.calls[6][1], b"\x5e")
-        self.assertEqual(panel.calls[7][1], b"\x5f")
-        self.assertEqual(panel.calls[12][1], b"\xb0")
+        opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_epbk"]
+        self.assertEqual(opened[0][1], b"\xa0")
+        self.assertEqual(opened[1][1], b"\xb0")
 
     def _two_books(self, tmp):
-        _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
-        _book(os.path.join(tmp, "b.epbk"), (0xB0, 0xB1))
+        _lib(tmp, "a", (0xA0, 0xA1))
+        _lib(tmp, "b", (0xB0, 0xB1))
 
     def _run(self, tmp, presses):
         panel = Panel()
@@ -352,37 +367,42 @@ class ReaderTests(unittest.TestCase):
     def test_saved_page_survives_reopen(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._two_books(tmp)
-            first = self._run(tmp, ["menu", "next", "back", "menu"])
+            first = self._run(tmp, ["menu", "menu", "next", "back", "back", "menu", "menu"])
             self.assertEqual(first, [
-                ("a.epbk", None),
-                ("a.epbk", 0),
-                ("a.epbk", 1),
-                ("a.epbk", None),
-                ("a.epbk", 1),
+                ("a", None),
+                ("a", 17),
+                ("a.s17.epbk", 0),
+                ("a.s17.epbk", 1),
+                ("a", 17),
+                ("a", None),
+                ("a", 17),
+                ("a.s17.epbk", 1),
             ])
-            second = self._run(tmp, ["menu"])
+            second = self._run(tmp, ["menu", "menu"])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
         self.assertEqual(second, [
-            ("a.epbk", None),
-            ("a.epbk", 1),
+            ("a", None),
+            ("a", 17),
+            ("a.s17.epbk", 1),
         ])
-        self.assertEqual(saved, {"book": "a.epbk", "page": 1})
+        self.assertEqual(saved, {"book": "a.s17.epbk", "page": 1})
 
     def test_other_book_opens_at_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._two_books(tmp)
             with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
-                json.dump({"book": "a.epbk", "page": 1, "extra": 9}, handle)
-            screens = self._run(tmp, ["next", "menu"])
+                json.dump({"book": "a.s17.epbk", "page": 1, "extra": 9}, handle)
+            screens = self._run(tmp, ["next", "menu", "menu"])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
         self.assertEqual(screens, [
-            ("a.epbk", None),
-            ("b.epbk", None),
-            ("b.epbk", 0),
+            ("a", None),
+            ("b", None),
+            ("b", 17),
+            ("b.s17.epbk", 0),
         ])
-        self.assertEqual(saved, {"book": "b.epbk", "page": 0})
+        self.assertEqual(saved, {"book": "b.s17.epbk", "page": 0})
 
     def test_bad_state_is_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -395,10 +415,10 @@ class ReaderTests(unittest.TestCase):
                 handle.write("{")
             out = io.StringIO()
             with redirect_stdout(out):
-                screens = self._run(tmp, ["menu"])
+                screens = self._run(tmp, ["menu", "menu"])
             with open(config, "rb") as handle:
                 self.assertEqual(handle.read(), raw)
-        self.assertEqual(screens, [("a.epbk", None), ("a.epbk", 0)])
+        self.assertEqual(screens, [("a", None), ("a", 17), ("a.s17.epbk", 0)])
         self.assertIn("state ignored", out.getvalue())
 
     def test_list_move_and_stuck_page_do_not_save(self):
@@ -416,21 +436,21 @@ class ReaderTests(unittest.TestCase):
                 self._run(tmp, ["next"])
                 self.assertEqual(writes, [])
                 self.assertFalse(os.path.exists(os.path.join(tmp, "state.json")))
-                self._run(tmp, ["menu", "prev"])
+                self._run(tmp, ["menu", "menu", "prev"])
             finally:
                 main.save_state = real
-        self.assertEqual(writes, [("a.epbk", 0)])
+        self.assertEqual(writes, [("a.s17.epbk", 0)])
 
     def test_page_past_the_end_opens_at_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._two_books(tmp)
             with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
-                json.dump({"book": "a.epbk", "page": 9}, handle)
-            screens = self._run(tmp, ["menu"])
+                json.dump({"book": "a.s17.epbk", "page": 9}, handle)
+            screens = self._run(tmp, ["menu", "menu"])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
-        self.assertEqual(screens, [("a.epbk", None), ("a.epbk", 0)])
-        self.assertEqual(saved, {"book": "a.epbk", "page": 0})
+        self.assertEqual(screens, [("a", None), ("a", 17), ("a.s17.epbk", 0)])
+        self.assertEqual(saved, {"book": "a.s17.epbk", "page": 0})
 
     def test_packbits_page_is_the_stored_bytes(self):
         run = 128
@@ -441,7 +461,9 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(dst[-1], 0xA0)
         self.assertEqual(bytes(main.partial_image(dst, 1)[:1]), b"\x5f")
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "a.epbk")
+            folder = os.path.join(tmp, "books")
+            os.makedirs(folder)
+            path = os.path.join(folder, "a.s17.epbk")
             table = 72
             data = table + 24
             entry = struct.pack("<IIIIIBBH", data, len(payload), 0, 0, 0, 1, 0, 0)
@@ -456,8 +478,9 @@ class ReaderTests(unittest.TestCase):
                 handle.write(entry)
                 handle.write(payload)
             panel = Panel()
-            main.run(root=tmp, presses=["menu"], screens=[], panel=panel)
-        self.assertEqual(panel.calls[3][1], b"\xa0")
+            main.run(root=tmp, presses=["menu", "menu"], screens=[], panel=panel)
+        opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_epbk"]
+        self.assertEqual(opened[0][1], b"\xa0")
         with open(os.path.join(ROOT, "firmware", "main.py"), encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("def _packbits_viper", text)
@@ -528,10 +551,10 @@ class ReaderTests(unittest.TestCase):
                     self.paints += 1
 
             with tempfile.TemporaryDirectory() as tmp:
-                for name in ("a.epbk", "b.epbk", "c.epbk"):
-                    _book(os.path.join(tmp, name), (0x11,))
+                for name in ("a", "b", "c"):
+                    _lib(tmp, name, (0x11,))
                 screens = _run_latched(tmp, _Panel(), pins)
-            self.assertEqual(screens, [("a.epbk", None), ("b.epbk", None)])
+            self.assertEqual(screens, [("a", None), ("b", None)])
 
         # Down and up during the paint. The pin is high again before poll.
         drive(lambda pin: pin.fall(release=True))
@@ -575,17 +598,19 @@ class ReaderTests(unittest.TestCase):
 
     def test_open_cover_keeps_partial_turns(self):
         with tempfile.TemporaryDirectory() as tmp:
-            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
+            _lib(tmp, "a", (0xA0, 0xA1))
             panel = Panel()
-            screens = _drive(tmp, panel, reed=1, usb=1, waits=None, polls=["menu", "next"])
+            screens = _drive(tmp, panel, reed=1, usb=1, waits=None, polls=["menu", "menu", "next"])
         self.assertEqual(screens, [
-            ("a.epbk", None),
-            ("a.epbk", 0),
-            ("a.epbk", 1),
+            ("a", None),
+            ("a", 17),
+            ("a.s17.epbk", 0),
+            ("a.s17.epbk", 1),
         ])
         kinds = [call if call == "init" or call == "sleep" else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
             "init", "display",
+            "display_partial",
             "init", "display_epbk",
             "display_partial",
         ])
@@ -603,10 +628,10 @@ class ReaderTests(unittest.TestCase):
 
         clock = {"now": 0}
         with tempfile.TemporaryDirectory() as tmp:
-            _book(os.path.join(tmp, "a.epbk"), (0xA0,))
+            _lib(tmp, "a", (0xA0,))
             panel = Panel()
             screens = _drive_real_sleep(tmp, panel, lightsleep, clock)
-        self.assertEqual(screens, [("a.epbk", None)])
+        self.assertEqual(screens, [("a", None)])
         self.assertEqual(panel.calls.count("sleep"), 1)
         self.assertGreaterEqual(len(calls), 1)
         self.assertTrue(all(ms > 0 for ms in calls))
@@ -701,7 +726,7 @@ class ReaderTests(unittest.TestCase):
     def test_opening_the_cover_redraws_without_writing_state(self):
         raw = b'{"full_every": 10, "extra": 1}\n'
         with tempfile.TemporaryDirectory() as tmp:
-            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
+            _lib(tmp, "a", (0xA0, 0xA1))
             cfg = os.path.join(tmp, "config.json")
             with open(cfg, "wb") as handle:
                 handle.write(raw)
@@ -718,7 +743,7 @@ class ReaderTests(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(tmp, "state.json")))
         self.assertEqual(after, raw)
         self.assertEqual(saves, [])
-        self.assertEqual(screens, [("a.epbk", None), ("a.epbk", None)])
+        self.assertEqual(screens, [("a", None), ("a", None)])
         self.assertEqual(panel.calls.count("sleep"), 1)
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
@@ -729,32 +754,37 @@ class ReaderTests(unittest.TestCase):
 
     def test_button_under_the_cover_is_a_full_then_partials_resume(self):
         with tempfile.TemporaryDirectory() as tmp:
-            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1, 0xA2))
+            _lib(tmp, "a", (0xA0, 0xA1, 0xA2))
             panel = Panel()
             saves = []
             snap = []
             screens = _drive(
                 tmp, panel, reed=0, usb=1,
-                waits=[("button", "menu"), ("button", "next"), ("timeout", None), ("cover", None)],
+                waits=[
+                    ("button", "menu"), ("button", "menu"), ("button", "next"),
+                    ("timeout", None), ("cover", None),
+                ],
                 polls=["next"],
                 saves=saves,
                 snap=snap,
             )
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
-        self.assertEqual(snap, [{"book": "a.epbk", "page": 1}])
-        self.assertEqual(saved, {"book": "a.epbk", "page": 2})
-        self.assertEqual(saves, [("a.epbk", 0), ("a.epbk", 1), ("a.epbk", 2)])
+        self.assertEqual(snap, [{"book": "a.s17.epbk", "page": 1}])
+        self.assertEqual(saved, {"book": "a.s17.epbk", "page": 2})
+        self.assertEqual(saves, [("a.s17.epbk", 0), ("a.s17.epbk", 1), ("a.s17.epbk", 2)])
         self.assertEqual(screens, [
-            ("a.epbk", None),
-            ("a.epbk", 0),
-            ("a.epbk", 1),
-            ("a.epbk", 1),
-            ("a.epbk", 2),
+            ("a", None),
+            ("a", 17),
+            ("a.s17.epbk", 0),
+            ("a.s17.epbk", 1),
+            ("a.s17.epbk", 1),
+            ("a.s17.epbk", 2),
         ])
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
             "init", "display",
+            "sleep", "init", "display",
             "sleep", "init", "display_epbk",
             "sleep", "init", "display_epbk",
             "sleep",
@@ -765,23 +795,24 @@ class ReaderTests(unittest.TestCase):
 
     def test_prev_on_the_first_page_resends_without_saving(self):
         with tempfile.TemporaryDirectory() as tmp:
-            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
+            _lib(tmp, "a", (0xA0, 0xA1))
             panel = Panel()
             saves = []
             screens = _drive(
                 tmp, panel, reed=0, usb=0,
-                waits=[("button", "menu"), ("button", "prev")],
+                waits=[("button", "menu"), ("button", "menu"), ("button", "prev")],
                 polls=[],
                 saves=saves,
             )
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
-        self.assertEqual(saved, {"book": "a.epbk", "page": 0})
-        self.assertEqual(saves, [("a.epbk", 0)])
+        self.assertEqual(saved, {"book": "a.s17.epbk", "page": 0})
+        self.assertEqual(saves, [("a.s17.epbk", 0)])
         self.assertEqual(screens, [
-            ("a.epbk", None),
-            ("a.epbk", 0),
-            ("a.epbk", 0),
+            ("a", None),
+            ("a", 17),
+            ("a.s17.epbk", 0),
+            ("a.s17.epbk", 0),
         ])
         epbk = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_epbk"]
         self.assertEqual(len(epbk), 2)
@@ -877,11 +908,11 @@ class LabelTests(unittest.TestCase):
                 cfg = os.path.join(tmp, "config.json")
                 with open(cfg, "wb") as handle:
                     handle.write(raw)
-                _book(os.path.join(tmp, "Title.epbk"), (0xA0, 0xA1))
+                _lib(tmp, "Title", (0xA0, 0xA1))
                 panel = Panel()
                 screens = []
                 main.run(
-                    root=tmp, presses=["menu", "next"], screens=screens, panel=panel,
+                    root=tmp, presses=["menu", "menu", "next"], screens=screens, panel=panel,
                 )
                 with open(cfg, "rb") as handle:
                     after = handle.read()
@@ -890,23 +921,90 @@ class LabelTests(unittest.TestCase):
         finally:
             main.stamp = real
         self.assertEqual(after, raw)
-        self.assertEqual(saved, {"book": "Title.epbk", "page": 1})
+        self.assertEqual(saved, {"book": "Title.s17.epbk", "page": 1})
         self.assertEqual(screens, [
-            ("Title.epbk", None),
-            ("Title.epbk", 0),
-            ("Title.epbk", 1),
+            ("Title", None),
+            ("Title", 17),
+            ("Title.s17.epbk", 0),
+            ("Title.s17.epbk", 1),
         ])
         self.assertEqual(seen[0][0], "")
-        self.assertEqual(seen[1][0], "Title")
+        self.assertEqual(seen[1][0], "")
         self.assertEqual(seen[2][0], "Title")
-        self.assertEqual(seen[1][3], 0xA0)
+        self.assertEqual(seen[3][0], "Title")
+        self.assertEqual(seen[2][3], 0xA0)
         self.assertEqual(seen[2][2], 1)
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
             "init", "display",
+            "display_partial",
             "init", "display_epbk",
             "display_partial",
         ])
+
+
+class LibraryTests(unittest.TestCase):
+    def test_one_title_two_sizes_and_skips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "pride", (0x11,), size=20)
+            _lib(tmp, "pride", (0x11,), size=17)
+            _lib(tmp, "pride", (0x11,), size=7)
+            folder = os.path.join(tmp, "books")
+            _book(os.path.join(folder, "pride.s07.epbk"), (0x22,))
+            with open(os.path.join(folder, "notes.epbk"), "wb") as handle:
+                handle.write(b"EPBK")
+            with open(os.path.join(folder, "pride.s18.epbk"), "wb") as handle:
+                handle.write(b"PK\x03\x04")
+            with open(os.path.join(tmp, "root.s17.epbk"), "wb") as handle:
+                handle.write(b"EPBK")
+            titles, files = main.list_library(tmp)
+        self.assertEqual(titles, ["pride"])
+        self.assertEqual([size for size, _name in files["pride"]], [7, 17, 20])
+        self.assertEqual(files["pride"][0][1], "pride.s07.epbk")
+
+    def test_size_change_uses_start_char(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "pride", (0x11, 0x12, 0x13), size=17, starts=(0, 100, 250))
+            _lib(tmp, "pride", (0x21, 0x22, 0x23, 0x24), size=20, starts=(0, 80, 200, 400))
+            _lib(tmp, "other", (0x31,))
+            screens = []
+            panel = Panel()
+            main.run(
+                root=tmp,
+                presses=["next", "menu", "menu", "next", "back", "next", "menu"],
+                screens=screens,
+                panel=panel,
+            )
+            with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                saved = json.load(handle)
+        self.assertEqual(screens[0], ("other", None))
+        self.assertEqual(screens[3], ("pride.s17.epbk", 0))
+        self.assertEqual(screens[4], ("pride.s17.epbk", 1))
+        self.assertEqual(screens[-1], ("pride.s20.epbk", 1))
+        self.assertEqual(saved, {"book": "pride.s20.epbk", "page": 1})
+        kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
+        self.assertIn("display_partial", kinds)
+
+    def test_same_size_keeps_the_page_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0, 0xA1, 0xA2))
+            with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
+                json.dump({"book": "a.s17.epbk", "page": 1}, handle)
+            screens = []
+            main.run(root=tmp, presses=["menu", "menu"], screens=screens, panel=Panel())
+        self.assertEqual(screens[-1], ("a.s17.epbk", 1))
+
+    def test_other_title_opens_at_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0, 0xA1), starts=(0, 50))
+            _lib(tmp, "b", (0xB0, 0xB1), starts=(0, 10))
+            with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
+                json.dump({"book": "a.s17.epbk", "page": 1}, handle)
+            screens = []
+            main.run(
+                root=tmp, presses=["next", "menu", "menu"], screens=screens, panel=Panel(),
+            )
+        self.assertEqual(screens[-1], ("b.s17.epbk", 0))
 
 
 if __name__ == "__main__":
