@@ -44,12 +44,20 @@ def _book(path, markers):
 class Panel:
     def __init__(self):
         self.calls = []
+        self.width = 800
+        self.height = 480
+
+    def init(self):
+        self.calls.append("init")
 
     def display(self, image):
         self.calls.append(("display", bytes(image[:1])))
 
     def display_epbk(self, image):
         self.calls.append(("display_epbk", bytes(image[:1])))
+
+    def display_partial(self, image, x, y, w, h):
+        self.calls.append(("display_partial", bytes(image[:1])))
 
 
 class ReaderTests(unittest.TestCase):
@@ -72,15 +80,20 @@ class ReaderTests(unittest.TestCase):
             ("b.epbk", None),
             ("b.epbk", 0),
         ])
-        kinds = [kind for kind, _blob in panel.calls]
+        kinds = [call if call == "init" else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "display", "display", "display",
-            "display_epbk", "display_epbk", "display_epbk",
-            "display", "display",
-            "display_epbk",
+            "init", "display",
+            "display_partial", "display_partial",
+            "init", "display_epbk",
+            "display_partial", "display_partial",
+            "init", "display",
+            "display_partial",
+            "init", "display_epbk",
         ])
-        pages = [blob for kind, blob in panel.calls if kind == "display_epbk"]
-        self.assertEqual(pages, [b"\xa0", b"\xa1", b"\xa0", b"\xb0"])
+        self.assertEqual(panel.calls[5][1], b"\xa0")
+        self.assertEqual(panel.calls[6][1], b"\x5e")
+        self.assertEqual(panel.calls[7][1], b"\x5f")
+        self.assertEqual(panel.calls[12][1], b"\xb0")
 
     def test_main_has_no_radio_or_sleep(self):
         path = os.path.join(ROOT, "firmware", "main.py")

@@ -1,11 +1,16 @@
-# Book list, then pages. Full refresh only. No sleep except a 20 ms poll.
+# Book list, then pages. No sleep except a 20 ms poll.
 
+import json
 import os
 import struct
 
 PAGE = 48000
 WIDTH = 800
 HEIGHT = 480
+PORTRAIT_W = 480
+PORTRAIT_H = 800
+PORTRAIT_ROW = PORTRAIT_W // 8
+FULL_EVERY = 10
 HEADER = "<4sHHHHBBBBB3xIIIIIIII16s"
 ENTRY = "<IIIIIBBH"
 BUTTONS = (("next", 26), ("prev", 14), ("menu", 20), ("back", 21))
@@ -76,6 +81,62 @@ def mount_sd():
     return True
 
 
+def _join(root, name):
+    if root.endswith("/"):
+        return root + name
+    return root + "/" + name
+
+
+def load_full_every(root):
+    """full_every from /sd/config.json. Never writes the file."""
+    try:
+        handle = open(_join(root, "config.json"), "rb")
+        try:
+            data = json.loads(handle.read().decode("utf-8"))
+        finally:
+            handle.close()
+        if isinstance(data, dict) and "full_every" in data:
+            value = data["full_every"]
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
+                return value
+    except KeyboardInterrupt:
+        raise
+    except Exception:
+        pass
+    print("full_every %d" % FULL_EVERY)
+    return FULL_EVERY
+
+
+def plan(partials, every):
+    """After a full, partials is 0. The next `every` draws are partials."""
+    if partials >= every:
+        return "full", 0
+    return "partial", partials + 1
+
+
+def partial_image(page, polarity):
+    """Same bytes 02 sends to display_partial. Polarity 1 is inverted once."""
+    if polarity == 1:
+        return bytes(b ^ 0xFF for b in page)
+    return page
+
+
+def draw(epd, page, polarity, kind):
+    """Same calls as 02_sd_stream.show_page. The returned ms is refresh() only.
+
+    display_epbk and display do not call init(). display_partial leaves the
+    controller in partial mode (partial LUT, CDI 0xA9, partial_on set). A
+    later full has to call init() first, or 0x12 is a partial refresh and
+    0x13 is read as 1 = white.
+    """
+    if kind == "full":
+        epd.init()
+        if polarity == 1:
+            return epd.display_epbk(page)
+        return epd.display(page)
+    return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
+
+
 def list_books(root):
     names = []
     try:
@@ -127,13 +188,14 @@ def read_page(path, n):
     return page, polarity, count
 
 
-def _canvas(lines):
-    buf = bytearray(PAGE)
+def portrait_text(lines):
+    """480x800, MSB first, 1 = white. Same layout the renderer rotates."""
+    buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
     try:
         import framebuf
     except ImportError:
         return buf
-    fb = framebuf.FrameBuffer(buf, WIDTH, HEIGHT, framebuf.MONO_HLSB)
+    fb = framebuf.FrameBuffer(buf, PORTRAIT_W, PORTRAIT_H, framebuf.MONO_HLSB)
     fb.fill(0xFF)
     y = 16
     for line in lines:
@@ -142,23 +204,35 @@ def _canvas(lines):
     return buf
 
 
-def show_text(panel, text):
-    panel.display(_canvas([text]))
+def rotate90(src):
+    """PIL Image.Transpose.ROTATE_90. 480x800 becomes 800x480."""
+    dst = bytearray(PAGE)
+    row_bytes = WIDTH // 8
+    for y in range(HEIGHT):
+        sx = PORTRAIT_W - 1 - y
+        sbi = sx >> 3
+        sshift = 7 - (sx & 7)
+        row = y * row_bytes
+        for x in range(WIDTH):
+            if (src[x * PORTRAIT_ROW + sbi] >> sshift) & 1:
+                dst[row + (x >> 3)] |= 1 << (7 - (x & 7))
+    return dst
 
 
-def show_list(panel, names, cursor):
+def text_image(lines):
+    return rotate90(portrait_text(lines))
+
+
+def list_image(names, cursor):
     lines = []
     for i, name in enumerate(names):
         mark = ">" if i == cursor else " "
         lines.append("%s %s" % (mark, name))
-    panel.display(_canvas(lines))
+    return text_image(lines)
 
 
-def show_page(panel, image, polarity):
-    if polarity == 1:
-        panel.display_epbk(image)
-    else:
-        panel.display(image)
+def show_text(panel, text):
+    draw(panel, text_image([text]), 0, "full")
 
 
 def make_pins():
@@ -181,18 +255,19 @@ def poll(pins, last):
     return found
 
 
-def _draw(panel, root, names, cursor, view, book, page, screens):
+def _paint(panel, root, names, cursor, view, book, page, screens, kind):
     if view == "list":
         if names:
-            show_list(panel, names, cursor)
+            image = list_image(names, cursor)
             shown = (names[cursor], None)
         else:
-            show_text(panel, "no books")
+            image = text_image(["no books"])
             shown = ("", None)
+        polarity = 0
     else:
-        image, polarity, _count = read_page(root + "/" + book, page)
-        show_page(panel, image, polarity)
+        image, polarity, _count = read_page(_join(root, book), page)
         shown = (book, page)
+    draw(panel, image, polarity, kind)
     if screens is not None:
         screens.append(shown)
 
@@ -229,13 +304,15 @@ def run(root="/sd", presses=None, screens=None, panel=None):
         last = {}
         for name, pin in pins:
             last[name] = pin.value()
+    every = load_full_every(root)
     names = list_books(root)
     cursor = 0
     view = "list"
     book = ""
     page = 0
     count = 0
-    _draw(panel, root, names, cursor, view, book, page, screens)
+    partials = 0
+    _paint(panel, root, names, cursor, view, book, page, screens, "full")
     while True:
         if presses is not None:
             if not presses:
@@ -245,12 +322,22 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             key = poll(pins, last)
             if key is None:
                 continue
+        prev_view = view
         cursor, view, book, page, count, changed = _press(
             names, cursor, view, book, page, count, key)
-        if view == "page" and changed and page == 0 and count == 0:
-            _image, _polarity, count = read_page(root + "/" + book, 0)
-        if changed:
-            _draw(panel, root, names, cursor, view, book, page, screens)
+        if not changed:
+            continue
+        if view == "page" and prev_view != "page":
+            _image, _polarity, count = read_page(_join(root, book), 0)
+            partials = 0
+            _paint(panel, root, names, cursor, view, book, page, screens, "full")
+        elif view == "list" and prev_view == "page":
+            _paint(panel, root, names, cursor, view, book, page, screens, "full")
+        elif view == "page":
+            kind, partials = plan(partials, every)
+            _paint(panel, root, names, cursor, view, book, page, screens, kind)
+        else:
+            _paint(panel, root, names, cursor, view, book, page, screens, "partial")
 
 
 def main():
