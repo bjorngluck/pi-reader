@@ -16,6 +16,14 @@ ENTRY = "<IIIIIBBH"
 BUTTONS = (("next", 26), ("prev", 14), ("menu", 20), ("back", 21))
 REED_GP = 7
 USB_GP = 6
+GAUGE_ADDR = 0x36
+REG_SOC = 0x04
+SDA_GP = 4
+SCL_GP = 5
+LABEL_Y = 8
+LABEL_MARGIN = 8
+LABEL_GAP = 8
+GLYPH = 8
 # Same one-hour timeout as bench/pico/03_buttons_sleep.py. No argument would
 # enter dormant mode and would not wake on these pins.
 SLEEP_MS = 3600000
@@ -255,7 +263,158 @@ def partial_image(page, polarity):
     return bytes(b ^ 0xFF for b in page)
 
 
-def draw(epd, page, polarity, kind):
+def charge_label(soc):
+    """Nearest integer percent, clamped. Same SOC scale as bench 04_gauge.py."""
+    n = int(soc + 0.5)
+    if n < 0:
+        n = 0
+    elif n > 100:
+        n = 100
+    return "%d%%" % n
+
+
+def vsys_label(raw):
+    """Volts from an ADC3 sample. Same scale as bench 04_gauge.py."""
+    volts = raw * 3 * 3.3 / 65535
+    return "%.2fV" % volts
+
+
+def book_caption(name):
+    """File name with one trailing .epbk removed."""
+    if name.lower().endswith(".epbk"):
+        return name[:-5]
+    return name
+
+
+def clip_caption(caption, battery):
+    """Keep the name clear of the battery label, with an 8 px gap."""
+    if not caption:
+        return ""
+    batt_w = GLYPH * len(battery) if battery else 0
+    right = PORTRAIT_W - LABEL_MARGIN
+    if battery:
+        right -= batt_w + LABEL_GAP
+    room = (right - LABEL_MARGIN) // GLYPH
+    if room <= 0:
+        return ""
+    if len(caption) <= room:
+        return caption
+    if room <= 3:
+        return caption[:room]
+    return caption[:room - 3] + "..."
+
+
+def battery_from(read_soc, read_vsys):
+    """SOC label, or the VSYS label when the gauge read fails."""
+    try:
+        return read_soc()
+    except KeyboardInterrupt:
+        raise
+    except Exception:
+        pass
+    try:
+        return read_vsys()
+    except KeyboardInterrupt:
+        raise
+    except Exception:
+        return ""
+
+
+def sample_vsys(pin, read_u16, high, mode):
+    """Drive the pin so ADC3 can be read, then restore its level."""
+    level = pin.value()
+    pin.init(mode=mode, value=high)
+    try:
+        return read_u16()
+    finally:
+        pin.init(mode=mode, value=level)
+
+
+def battery_text():
+    """Charge from the gauge, or VSYS volts. Empty when both reads fail."""
+    def read_soc():
+        from machine import I2C, Pin
+        i2c = I2C(0, sda=Pin(SDA_GP), scl=Pin(SCL_GP), freq=100000)
+        raw = i2c.readfrom_mem(GAUGE_ADDR, REG_SOC, 2)
+        value = (raw[0] << 8) | raw[1]
+        return charge_label(value / 256.0)
+
+    def read_vsys():
+        from machine import ADC, Pin
+        pin = Pin(25)
+        raw = sample_vsys(pin, lambda: ADC(29).read_u16(), 1, Pin.OUT)
+        return vsys_label(raw)
+
+    return battery_from(read_soc, read_vsys)
+
+
+def _native_bit(buf, px, py, ones):
+    """Write one portrait pixel into the panel buffer. Same map as rotate270."""
+    nx = (PORTRAIT_H - 1) - py
+    ny = px
+    index = ny * (WIDTH // 8) + (nx >> 3)
+    mask = 1 << (7 - (nx & 7))
+    if ones:
+        buf[index] |= mask
+    else:
+        buf[index] &= (mask ^ 0xFF)
+
+
+def _glyph_ink(text):
+    """Ink pixels of an 8 px string. None when there is no framebuf."""
+    try:
+        import framebuf
+    except ImportError:
+        return None
+    width = GLYPH * len(text)
+    row = width // 8
+    buf = bytearray(row * GLYPH)
+    fb = framebuf.FrameBuffer(buf, width, GLYPH, framebuf.MONO_HLSB)
+    fb.fill(0xFF)
+    fb.text(text, 0, 0, 0)
+    pixels = []
+    y = 0
+    while y < GLYPH:
+        x = 0
+        while x < width:
+            bit = (buf[y * row + (x >> 3)] >> (7 - (x & 7))) & 1
+            if bit == 0:
+                pixels.append((x, y))
+            x += 1
+        y += 1
+    return pixels
+
+
+def _paint_label(image, text, x, y, polarity):
+    pixels = _glyph_ink(text)
+    if not pixels:
+        return
+    paper = polarity != 1
+    width = GLYPH * len(text)
+    py = y
+    while py < y + GLYPH:
+        px = x
+        while px < x + width:
+            _native_bit(image, px, py, paper)
+            px += 1
+        py += 1
+    ink = polarity == 1
+    for dx, dy in pixels:
+        _native_bit(image, x + dx, y + dy, ink)
+
+
+def stamp(image, caption, battery, polarity):
+    """Top margin in portrait space. The battery sits at the right."""
+    battery = battery or ""
+    caption = clip_caption(caption or "", battery)
+    if caption:
+        _paint_label(image, caption, LABEL_MARGIN, LABEL_Y, polarity)
+    if battery:
+        x = PORTRAIT_W - LABEL_MARGIN - GLYPH * len(battery)
+        _paint_label(image, battery, x, LABEL_Y, polarity)
+
+
+def draw(epd, page, polarity, kind, caption=""):
     """Same calls as 02_sd_stream.show_page. The returned ms is refresh() only.
 
     display_epbk and display do not call init(). display_partial leaves the
@@ -263,6 +422,7 @@ def draw(epd, page, polarity, kind):
     later full has to call init() first, or 0x12 is a partial refresh and
     0x13 is read as 1 = white.
     """
+    stamp(page, caption, battery_text(), polarity)
     if kind == "full":
         epd.init()
         if polarity == 1:
@@ -598,7 +758,8 @@ def _paint(panel, root, names, cursor, view, book, page, screens, kind):
     else:
         image, polarity, _count = read_page(_join(root, book), page)
         shown = (book, page)
-    draw(panel, image, polarity, kind)
+    caption = book_caption(book) if view == "page" else ""
+    draw(panel, image, polarity, kind, caption)
     if screens is not None:
         screens.append(shown)
 

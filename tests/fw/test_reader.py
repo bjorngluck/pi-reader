@@ -789,5 +789,125 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(epbk[1][1], b"\xa0")
 
 
+class LabelTests(unittest.TestCase):
+    def test_charge_matches_the_bench_scale(self):
+        raw = 21256
+        soc = raw / 256.0
+        self.assertGreater(soc, 83.0)
+        self.assertLess(soc, 83.1)
+        self.assertEqual(main.charge_label(soc), "83%")
+        self.assertEqual(main.charge_label(150), "100%")
+        self.assertEqual(main.charge_label(-2), "0%")
+
+    def test_vsys_matches_the_bench_scale(self):
+        raw = 30772
+        volts = raw * 3 * 3.3 / 65535
+        self.assertEqual(main.vsys_label(raw), "%.2fV" % volts)
+        self.assertEqual(main.vsys_label(raw), "4.65V")
+
+    def test_missing_gauge_uses_vsys_and_restores_the_pin(self):
+        class _Pin:
+            def __init__(self, level):
+                self.level = level
+                self.inits = []
+
+            def value(self):
+                return self.level
+
+            def init(self, mode=None, value=None):
+                self.inits.append((mode, value))
+                self.level = value
+
+        pin = _Pin(0)
+        self.assertEqual(main.sample_vsys(pin, lambda: 30772, 1, 7), 30772)
+        self.assertEqual(pin.level, 0)
+        self.assertEqual(pin.inits, [(7, 1), (7, 0)])
+        held = _Pin(1)
+        main.sample_vsys(held, lambda: 1, 1, 7)
+        self.assertEqual(held.level, 1)
+
+        def missing():
+            raise OSError("absent")
+
+        used = []
+
+        def vsys():
+            used.append("vsys")
+            return main.vsys_label(30772)
+
+        self.assertEqual(main.battery_from(lambda: "83%", vsys), "83%")
+        self.assertEqual(used, [])
+        self.assertEqual(main.battery_from(missing, vsys), "4.65V")
+        self.assertEqual(main.battery_from(missing, missing), "")
+
+    def test_book_caption_and_clip(self):
+        self.assertEqual(main.book_caption("Title.epbk"), "Title")
+        self.assertEqual(main.book_caption("Title.EPBK"), "Title")
+        self.assertEqual(main.book_caption("notes.txt"), "notes.txt")
+        battery = "83%"
+        clipped = main.clip_caption("N" * 80, battery)
+        self.assertTrue(clipped.endswith("..."))
+        name_end = main.LABEL_MARGIN + main.GLYPH * len(clipped)
+        batt_x = main.PORTRAIT_W - main.LABEL_MARGIN - main.GLYPH * len(battery)
+        self.assertLessEqual(name_end + main.LABEL_GAP, batt_x)
+
+    def test_portrait_corners_match_rotate270(self):
+        portrait = bytearray(main.PAGE)
+        for px, py in ((20, 12), (470, 10)):
+            portrait[py * main.PORTRAIT_ROW + (px >> 3)] |= 1 << (7 - (px & 7))
+        native = main.rotate270(portrait)
+        other = bytearray(main.PAGE)
+        for px, py in ((20, 12), (470, 10)):
+            main._native_bit(other, px, py, True)
+        self.assertEqual(bytes(other), bytes(native))
+        self.assertEqual(other[0], 0)
+
+    def test_open_page_shows_the_name_and_stays_partial(self):
+        seen = []
+        real = main.stamp
+
+        def wrap(image, caption, battery, polarity):
+            real(image, caption, battery, polarity)
+            seen.append((caption, battery, polarity, image[0]))
+
+        main.stamp = wrap
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                raw = b'{"full_every": 10, "extra": 1}\n'
+                cfg = os.path.join(tmp, "config.json")
+                with open(cfg, "wb") as handle:
+                    handle.write(raw)
+                _book(os.path.join(tmp, "Title.epbk"), (0xA0, 0xA1))
+                panel = Panel()
+                screens = []
+                main.run(
+                    root=tmp, presses=["menu", "next"], screens=screens, panel=panel,
+                )
+                with open(cfg, "rb") as handle:
+                    after = handle.read()
+                with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                    saved = json.load(handle)
+        finally:
+            main.stamp = real
+        self.assertEqual(after, raw)
+        self.assertEqual(saved, {"book": "Title.epbk", "page": 1})
+        self.assertEqual(screens, [
+            ("Title.epbk", None),
+            ("Title.epbk", 0),
+            ("Title.epbk", 1),
+        ])
+        self.assertEqual(seen[0][0], "")
+        self.assertEqual(seen[1][0], "Title")
+        self.assertEqual(seen[2][0], "Title")
+        self.assertEqual(seen[1][3], 0xA0)
+        self.assertEqual(seen[2][2], 1)
+        kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
+        self.assertEqual(kinds, [
+            "init", "display",
+            "init", "display_epbk",
+            "display_partial",
+        ])
+
+
 if __name__ == "__main__":
     unittest.main()

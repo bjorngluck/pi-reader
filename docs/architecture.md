@@ -6,7 +6,7 @@ The stage order is below. [CONVENTIONS.md](CONVENTIONS.md) is the contract for t
 
 The device image is three MicroPython files, copied by `./flash.sh`: `firmware/epd.py`, `firmware/sdcard.py`, `firmware/main.py`. Nothing writes `boot.py`. Host checks are `tests/fw/`.
 
-The reader is a Pico 2 W on a 1S LiPo through the LiPo Amigo Pro. The MAX17048 is on the bench (I2C0, GP4 SDA, GP5 SCL, address 0x36). `main.py` does not read it.
+The reader is a Pico 2 W on a 1S LiPo through the LiPo Amigo Pro. The MAX17048 is on I2C0, GP4 SDA, GP5 SCL, address 0x36.
 
 ### Display
 
@@ -32,13 +32,13 @@ Prev GP14, next GP26, menu GP20, back GP21. Internal pull-ups, the other lead to
 
 Reed GP7 is the cover. Level 0 is closed. While it is closed, the panel is put to sleep and the Pico calls `machine.lightsleep` with a timeout of up to one hour, from `bench/pico/03_buttons_sleep.py` and `05_reed.py`. A button or an open cover wakes it. The IRQ name alone is not a press. The wake paint is one full refresh of the frame that should be showing. Opening the cover redraws the current screen and does not write `state.json`. A button wake draws that press, also as a full refresh. A timeout draws nothing and waits again.
 
-USB-present GP6 is an input with no pull. High means USB is present, and the reader polls instead of calling lightsleep. A timed sleep returns at once while USB is attached, so that current is not the sleep current. The gauge is still unused. There is no Wi-Fi. While the cover is open the only wait is `time.sleep_ms(20)`.
+USB-present GP6 is an input with no pull. High means USB is present, and the reader polls instead of calling lightsleep. A timed sleep returns at once while USB is attached, so that current is not the sleep current. There is no Wi-Fi. While the cover is open the only wait is `time.sleep_ms(20)`.
+
+### Battery
+
+Every paint stamps the MAX17048 charge at the portrait top right. The number is the integer percent from the SOC register, on the same scale as [bench/pico/04_gauge.py](../bench/pico/04_gauge.py). If the gauge is missing, that corner shows VSYS from ADC3, in volts. GP25 is driven high only for that read, then restored. An open page also stamps the file name, without `.epbk`, at the top left. The labels are part of the same refresh. Nothing stores or uploads the reading.
 
 ## Later
-
-### 5. Battery on the page
-
-Show the MAX17048 charge. If the gauge is missing, use VSYS on ADC3. The number matches `bench/pico/04_gauge.py` on the same cell. No upload.
 
 ### 6. Library and size
 

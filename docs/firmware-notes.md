@@ -19,14 +19,14 @@ Pico 2 W, MicroPython. The flashed image is three files. Pins match `bench/pico/
 | Buttons, to GND, internal pull-ups | prev GP14, next GP26, menu GP20, back GP21 | yes |
 | Reed (cover), to GND, internal pull-up | GP7 | yes. Level 0 sleeps |
 | USB present | GP6 input, no pull. High means USB is present | yes. High skips lightsleep |
-| MAX17048 I2C0, address 0x36 | SDA GP4, SCL GP5 | no, stage 5 |
-| VSYS fallback | ADC3 is VSYS/3 | no, stage 5 |
+| MAX17048 I2C0, address 0x36 | SDA GP4, SCL GP5 | yes. Charge on each paint |
+| VSYS fallback | ADC3 is VSYS/3 | yes. Volts when the gauge is missing |
 
 EPBK pages are 1 = black. A full refresh writes the inverse to command 0x10 and the stored bytes to command 0x13. A partial refresh writes command 0x13 only, each byte inverted.
 
 ## Loop
 
-Boot lists every `.epbk` in the SD root. Menu opens the selected book. The book in `/sd/state.json` opens at the saved page. Any other book opens at page 0. Next and prev turn pages. Back returns to the list. `full_every` in `/sd/config.json` sets how many partials run before a full refresh. Closing the cover puts the panel to sleep and calls timed `machine.lightsleep`. Opening the cover or a button wakes the Pico, and that paint is a full refresh. There is no Wi-Fi.
+Boot lists every `.epbk` in the SD root. Menu opens the selected book. The book in `/sd/state.json` opens at the saved page. Any other book opens at page 0. Next and prev turn pages. Back returns to the list. `full_every` in `/sd/config.json` sets how many partials run before a full refresh. Closing the cover puts the panel to sleep and calls timed `machine.lightsleep`. Opening the cover or a button wakes the Pico, and that paint is a full refresh. Each paint shows the charge at the top right. An open page also shows the file name without `.epbk` at the top left. There is no Wi-Fi.
 
 ## Stage 8 and 9, not in this image
 
