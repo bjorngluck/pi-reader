@@ -56,24 +56,25 @@ fi
 
 mp() {
     if [ -n "$PORT" ]; then
-        mpremote connect "$PORT" "$@"
+        mpremote connect "$PORT" "$@" </dev/null
     else
-        mpremote "$@"
+        mpremote "$@" </dev/null
     fi
 }
 
+list_path=$(mktemp)
+list_files > "$list_path"
+trap 'rm -f "$list_path"' EXIT
 mp mkdir :ca || true
 count=0
 while IFS= read -r row; do
     [ -n "$row" ] || continue
     rel=${row%% *}
     dev=${row#* }
-    echo "copied $rel -> :$dev"
     mp cp "$ROOT/$rel" ":$dev"
+    echo "copied $rel -> :$dev"
     count=$((count + 1))
-done <<EOF
-$(list_files)
-EOF
+done < "$list_path"
 echo "copied $count"
 mp reset
 echo "reset"
