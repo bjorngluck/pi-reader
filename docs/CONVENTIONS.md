@@ -1,5 +1,7 @@
 Coding agents read this file before any change.
 
+The stage order lives in `docs/architecture.md`. This file is the contract for the image that is flashed now.
+
 ## Pin map
 
 Buttons are inputs with pull-ups, the other lead to ground. Level 0 is pressed. Reed level 0 is closed. Level 1 is open.

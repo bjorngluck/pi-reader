@@ -2,41 +2,45 @@
 
 DIY e-ink book reader. Pages are pre-rendered on a PC, the device only decodes and shows them.
 
-Coding agents: read [docs/CONVENTIONS.md](docs/CONVENTIONS.md) before any change.
+Coding agents: read [docs/CONVENTIONS.md](docs/CONVENTIONS.md) before any change. The stage order is in [docs/architecture.md](docs/architecture.md).
 
 ## Hardware
 
 - Waveshare 7.5in e-Paper HAT (V2), 800x480, black and white, SPI
 - Raspberry Pi Pico 2 W. The official bench is this board
 - SD card on its own SPI bus for book files
-- 1S LiPo, TP4056 charger, MAX17048 fuel gauge
+- 1S LiPo through the LiPo Amigo Pro, MAX17048 fuel gauge
 
 ## Layout
 
 - `renderer/` PC renderer and book file tools (EPUB or text to EPBK pages)
-- `bench/` legacy refresh script (`bench_refresh.py`) and the Pico bench
-- `bench/pico/` official Pico 2 W panel, SD, sleep, and gauge scripts (`bench/pico/README.md`)
-- `app/` Pico 2 W reader (milestone 1: one book, next and previous, sleep)
-- `tools/fake_sd/` desktop SD image and simulator for `app/`
-- `firmware/pico/` points at `app/` (bench scripts stay in `bench/pico/`)
-- `hardware/`, `case/`, `docs/` (v0.3 case and hardware writeup: [`docs/hardware-design.md`](docs/hardware-design.md), [`docs/decisions.md`](docs/decisions.md), [`docs/print-guide.md`](docs/print-guide.md), [`docs/bom.md`](docs/bom.md))
+- `bench/pico/` official Pico 2 W panel, SD, button, reed, and gauge scripts
+- `firmware/` the device image: `epd.py`, `sdcard.py`, and `main.py`
+- `gateway/` HTTPS update service. Books are a later stage
+- `case/`, `hardware/`, `docs/`
 
-## Build order
+## What the reader does now
 
-Each step is proven before the next.
+`./flash.sh` copies the three firmware files. The reader lists every `.epbk` in the SD root, opens a book with menu, turns pages, and returns with back. Partial turns follow `full_every` in `/sd/config.json`. There is no saved page, no Wi-Fi, and no sleep. The rules are in [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
 
-1. Pico 2 W bench: `mpremote run bench/pico/01_panel.py` through `04_gauge.py` on the reader
-2. Pico 2 W with the panel on spi1, one hardcoded page
-3. SD on spi0, stream a page from a book file, time decode plus SPI
-4. Buttons, timed lightsleep and wake
-5. TP4056 and MAX17048 battery gauge
-6. Wifi sync last
+## Stages
 
-`bench/bench_refresh.py` is the legacy panel script. The first boot reads the book offline when `reader.json` is missing or incomplete. Hold menu and back to open setup. The gateway listen port stays 8443. Set `GATEWAY_PORT` in `gateway/deploy/.env`.
+Each stage is proven on the reader before the next one starts.
+
+0. Bench. Done. Panel, SD, buttons, reed, and gauge.
+1. Offline reader. Done. List, open, turn, back.
+2. Docs match that reader. This checkout.
+3. Remember the page.
+4. Cover reed and timed sleep.
+5. Battery on the page.
+6. Library and body size.
+7. Profiles.
+8. Field update over Wi-Fi.
+9. Book sync.
 
 ## Flash the Pico
 
-`./flash.sh` copies `app/` and the SD library (`bench/pico/sdcard.py` as `sdcard.py`) onto the board with `mpremote`. It skips the tests directory and the bench scripts. It does not copy `reader.json`, `wifi.json`, or key files.
+`./flash.sh` copies three files, removes `boot.py` if it is present, and resets. It does not copy bench scripts. This image has no credentials to copy.
 
 ```
 ./flash.sh
