@@ -97,6 +97,44 @@ class FlashTests(unittest.TestCase):
         self.assertNotIn("01_panel.py", out)
         self.assertNotIn("02_sd_stream.py", out)
 
+    def test_mpremote_does_not_eat_the_file_list(self):
+        listed = subprocess.check_output(
+            [sys.executable, os.path.join(ROOT, "tools", "flash.py"), "list", ROOT],
+            text=True,
+        )
+        rows = [line.split() for line in listed.splitlines() if line.strip()]
+        self.assertGreater(len(rows), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "log")
+            fake = os.path.join(tmp, "mpremote")
+            with open(fake, "w", encoding="utf-8") as handle:
+                handle.write(
+                    "#!/bin/sh\n"
+                    "printf '%s\\n' \"$*\" >> \"$MP_LOG\"\n"
+                    "cat >/dev/null\n"
+                )
+            os.chmod(fake, 0o755)
+            env = os.environ.copy()
+            env["PATH"] = tmp + os.pathsep + env.get("PATH", "")
+            env["MP_LOG"] = log
+            out = subprocess.check_output(
+                [os.path.join(ROOT, "flash.sh")],
+                cwd=ROOT,
+                env=env,
+                text=True,
+            )
+            with open(log, encoding="utf-8") as handle:
+                commands = [line.strip() for line in handle if line.strip()]
+        self.assertEqual(commands[0], "mkdir :ca")
+        cps = [line for line in commands if line.startswith("cp ")]
+        self.assertEqual(len(cps), len(rows))
+        for rel, dev in rows:
+            src = os.path.join(ROOT, rel)
+            self.assertIn("cp %s :%s" % (src, dev), cps)
+            self.assertIn("copied %s -> :%s" % (rel, dev), out)
+        self.assertEqual(commands[-1], "reset")
+        self.assertIn("copied %d" % len(rows), out)
+
 
 if __name__ == "__main__":
     unittest.main()
