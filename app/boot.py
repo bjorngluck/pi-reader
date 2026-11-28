@@ -1,6 +1,6 @@
 # Protected boot path. A normal OTA does not replace this file.
-# A missing reader.json, or one with no network or gateway, opens setup
-# with no button chord. Menu and back still re-open setup and recovery.
+# A missing or incomplete reader.json stays offline and returns "ok".
+# Setup runs only when menu and back are held at boot.
 # A trial that never reaches a good sleep is rolled back after N boots.
 
 import json
@@ -50,8 +50,6 @@ def prepare(sd_root, app_dir, hw):
     menu = hw.pin_value("menu") == 0
     back = hw.pin_value("back") == 0
     if menu and back:
-        return "setup"
-    if not update.configured(app_dir):
         return "setup"
     st = state.load(sd_root)
     if not _in_trial(st):

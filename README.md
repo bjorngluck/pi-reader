@@ -32,7 +32,7 @@ Each step is proven before the next.
 5. TP4056 and MAX17048 battery gauge
 6. Wifi sync last
 
-`bench/bench_refresh.py` is the legacy panel script. The first boot of the reader opens setup by itself when `reader.json` has no network or gateway. The gateway listen port stays 8443. Set `GATEWAY_PORT` in `gateway/deploy/.env`.
+`bench/bench_refresh.py` is the legacy panel script. The first boot reads the book offline when `reader.json` is missing or incomplete. Hold menu and back to open setup. The gateway listen port stays 8443. Set `GATEWAY_PORT` in `gateway/deploy/.env`.
 
 ## Flash the Pico
 

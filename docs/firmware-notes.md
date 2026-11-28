@@ -71,7 +71,7 @@ The reader keeps its networks, gateway URL, and HMAC key in `reader.json` on fla
 
 ### Setup
 
-The first boot opens the portal with no button chord when `reader.json` is missing or has no network or gateway. Hold menu and back to re-open setup and recovery, or choose Setup in the menu. One session starts the access point and draws the panel. The AP is named `pireader-` plus the last four hex digits of the MAC, with a new WPA2 password each time, at `192.168.4.1`. The e-ink shows the SSID, the password, `http://192.168.4.1/`, and a WIFI QR (`WIFI:T:WPA;S:...;P:...;;`). The HTML form links to that same URL. One client. The portal closes on save. After 5 minutes idle, or at 10 minutes, a configured reader closes. If it times out while still unconfigured, it redraws the QR and does not sleep blank.
+The first boot reads the book offline when `reader.json` is missing or has no network or gateway. Hold menu and back to open setup and recovery, or choose Setup in the menu. One session starts the access point and draws the panel. The AP is named `pireader-` plus the last four hex digits of the MAC, with a new WPA2 password each time, at `192.168.4.1`. The e-ink shows the SSID, the password, `http://192.168.4.1/`, and a WIFI QR (`WIFI:T:WPA;S:...;P:...;;`). The HTML form links to that same URL. One client. The portal closes on save. After 5 minutes idle, or at 10 minutes, a configured reader closes. If it times out while still unconfigured, it redraws the QR and does not sleep blank.
 
 A successful save leaves setup and runs one sync with no chord. The screen shows `READY`, or the cert, NTP, or gateway error. An empty library shows `ready, no books` instead of a blank sleep.
 

@@ -363,6 +363,7 @@ def step(hw):
     delta = dispatch(st, reason, len(files))
     if was_sleeping and st["mode"] == "reading" and reason in ("idle", "timeout"):
         st["partials"] = int(cfg["full_every"])
+    # Setup is only the menu choice. A missing reader.json keeps the book.
     if st.pop("open_setup", False):
         import setup_ap
         session = setup_ap.serve(hw, hw.app_dir)
@@ -438,14 +439,42 @@ def step(hw):
     _cpu_sleep(hw, cfg)
 
 
-def run(hw=None):
+def _crash(hw, exc):
+    """Draw the error, print the traceback, then sleep. The glass stays readable."""
+    import sys
+    if hasattr(sys, "print_exception"):
+        sys.print_exception(exc)
+    else:
+        import traceback
+        traceback.print_exc()
     if hw is None:
-        hw = board.PicoHardware()
-        hw.mount_sd()
-    while True:
-        step(hw)
-        if hw.once or hw.reset_requested:
-            return
+        return
+    text = "%s %s" % (type(exc).__name__, exc)
+    try:
+        view = panel.Panel(hw, 10)
+        view.show(panel.message_image(text), 10)
+        hw.last_image = view.last_image
+        hw.last_kind = view.last_kind
+    except Exception:
+        pass
+    try:
+        hw.arm_and_sleep(3600000)
+    except Exception:
+        pass
+
+
+def run(hw=None):
+    print("reader start")
+    try:
+        if hw is None:
+            hw = board.PicoHardware()
+            hw.mount_sd()
+        while True:
+            step(hw)
+            if hw.once or hw.reset_requested:
+                return
+    except Exception as exc:
+        _crash(hw, exc)
 
 
 def main():
