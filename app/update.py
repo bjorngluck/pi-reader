@@ -4,7 +4,6 @@
 # Gateway calls are HTTPS, and HMAC stays on top of TLS.
 
 import hashlib
-import hmac
 import json
 import os
 
@@ -73,10 +72,37 @@ def canonical(manifest):
     return text.encode("utf-8")
 
 
+def hmac_sha256(key, msg):
+    """HMAC-SHA256 with hashlib only. Block size is 64. No hmac module."""
+    if len(key) > 64:
+        key = hashlib.sha256(key).digest()
+    padded = bytearray(64)
+    padded[:len(key)] = key
+    ipad = bytearray(64)
+    opad = bytearray(64)
+    for i in range(64):
+        ipad[i] = padded[i] ^ 0x36
+        opad[i] = padded[i] ^ 0x5c
+    inner = hashlib.sha256(bytes(ipad) + msg).digest()
+    return hashlib.sha256(bytes(opad) + inner).hexdigest()
+
+
+def _mac_equal(left, right):
+    left = str(left)
+    right = str(right)
+    diff = len(left) ^ len(right)
+    width = len(left) if len(left) > len(right) else len(right)
+    for i in range(width):
+        a = ord(left[i]) if i < len(left) else 0
+        b = ord(right[i]) if i < len(right) else 0
+        diff |= a ^ b
+    return diff == 0
+
+
 def sign(manifest, key):
     signed = dict(manifest)
     signed.pop("hmac", None)
-    mac = hmac.new(_key_bytes(key), canonical(signed), hashlib.sha256).hexdigest()
+    mac = hmac_sha256(_key_bytes(key), canonical(signed))
     signed["hmac"] = mac
     return signed
 
@@ -85,7 +111,7 @@ def sign_request(key, method, path, body):
     """HMAC over method, path, and body. The gateway rejects a missing one."""
     payload = body if isinstance(body, bytes) else (body or "").encode("utf-8")
     msg = method.encode("utf-8") + b"\n" + path.encode("utf-8") + b"\n" + payload
-    return hmac.new(_key_bytes(key), msg, hashlib.sha256).hexdigest()
+    return hmac_sha256(_key_bytes(key), msg)
 
 
 def _key_bytes(key):
@@ -102,8 +128,8 @@ def _key_bytes(key):
 
 def verify_manifest(manifest, key):
     mac = manifest.get("hmac") or ""
-    expect = hmac.new(_key_bytes(key), canonical(manifest), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expect, str(mac)):
+    expect = hmac_sha256(_key_bytes(key), canonical(manifest))
+    if not _mac_equal(expect, str(mac)):
         raise UpdateError("bad hmac")
     core = bool(manifest.get("core"))
     for item in manifest.get("files") or []:
