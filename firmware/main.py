@@ -192,51 +192,19 @@ def load_full_every(root):
     return FULL_EVERY
 
 
-def load_state(root, titles, files):
-    """(title cursor, book, page) from state.json. A missing file is page 0.
-
-    A bad file or a book that is not in the library prints one line and is ignored.
-    """
-    known = {}
-    for title, pairs in files.items():
-        for _size, name in pairs:
-            known[name] = title
-    path = _join(root, "state.json")
+def _mkdir(path):
     try:
-        handle = open(path, "rb")
+        os.mkdir(path)
     except OSError:
-        return 0, "", 0
-    try:
-        try:
-            data = json.loads(handle.read().decode("utf-8"))
-        except KeyboardInterrupt:
-            raise
-        except Exception:
-            print("state ignored")
-            return 0, "", 0
-    finally:
-        handle.close()
-    book = data.get("book") if isinstance(data, dict) else None
-    page = data.get("page") if isinstance(data, dict) else None
-    if (
-        not isinstance(book, str)
-        or book not in known
-        or isinstance(page, bool)
-        or not isinstance(page, int)
-        or page < 0
-    ):
-        print("state ignored")
-        return 0, "", 0
-    return titles.index(known[book]), book, page
+        pass
 
 
-def save_state(root, book, page):
-    """Replace state.json. A crash leaves the previous file or no file."""
-    path = _join(root, "state.json")
+def _replace_json(path, obj):
+    """Write path via a temp file. A crash leaves the previous file or no file."""
     tmp = path + ".tmp"
     handle = open(tmp, "w")
     try:
-        handle.write(json.dumps({"book": book, "page": page}))
+        handle.write(json.dumps(obj))
     finally:
         handle.close()
     try:
@@ -244,6 +212,224 @@ def save_state(root, book, page):
     except OSError:
         pass
     os.rename(tmp, path)
+
+
+def _read_json(path):
+    """Parsed JSON, None when missing, or 'bad' when the file is not JSON."""
+    try:
+        handle = open(path, "rb")
+    except OSError:
+        return None
+    try:
+        try:
+            return json.loads(handle.read().decode("utf-8"))
+        except KeyboardInterrupt:
+            raise
+        except Exception:
+            return "bad"
+    finally:
+        handle.close()
+
+
+def hex_id(raw):
+    digits = "0123456789abcdef"
+    out = ""
+    for byte in raw:
+        out += digits[byte >> 4] + digits[byte & 15]
+    return out
+
+
+def book_id(path):
+    """32 lowercase hex digits. Header bytes 52..67."""
+    handle = open(path, "rb")
+    try:
+        handle.seek(52)
+        raw = handle.read(16)
+    finally:
+        handle.close()
+    if len(raw) != 16:
+        raise ValueError("book id")
+    return hex_id(raw)
+
+
+def _profile_path(root, name):
+    return _join(_join(root, "profiles"), name + ".json")
+
+
+def list_profiles(root):
+    """Sorted profile names. An empty directory gains default.json."""
+    folder = _join(root, "profiles")
+    names = []
+    try:
+        found = os.listdir(folder)
+    except OSError:
+        found = []
+    for name in found:
+        if not name.lower().endswith(".json"):
+            continue
+        stem = name[:-5]
+        if not stem or "/" in stem or "\\" in stem:
+            continue
+        names.append(stem)
+    names = sorted(set(names))
+    if not names:
+        _mkdir(folder)
+        _replace_json(_profile_path(root, "default"), {})
+        names = ["default"]
+    return names
+
+
+def _good_entry(entry):
+    if not isinstance(entry, dict):
+        return False
+    offset = entry.get("offset")
+    size = entry.get("size_px")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        return False
+    if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+        return False
+    return True
+
+
+def load_profile(root, name):
+    """Book id to position. A missing file is empty and prints nothing."""
+    data = _read_json(_profile_path(root, name))
+    if data is None:
+        return {}
+    if data == "bad" or not isinstance(data, dict):
+        print("profile ignored")
+        return {}
+    kept = {}
+    for key, entry in data.items():
+        if not _hex_key(key) or not _good_entry(entry):
+            continue
+        kept[key] = entry
+    return kept
+
+
+def _hex_key(key):
+    if not isinstance(key, str) or len(key) != 32:
+        return False
+    for ch in key:
+        if ch not in "0123456789abcdef":
+            return False
+    return True
+
+
+def save_profile(root, name, profile):
+    _mkdir(_join(root, "profiles"))
+    _replace_json(_profile_path(root, name), profile)
+
+
+def save_active(root, name):
+    _replace_json(_join(root, "state.json"), {"profile": name})
+
+
+def save_place(root, profile_name, filename, page, size, book_key, offset, profile):
+    """Remember this page under book_key. Other books in the file stay."""
+    entry = profile.get(book_key)
+    if not isinstance(entry, dict):
+        entry = {}
+    entry["offset"] = offset
+    entry["size_px"] = size
+    entry["last_read"] = 0
+    profile[book_key] = entry
+    save_profile(root, profile_name, profile)
+
+
+def _known_names(files):
+    known = {}
+    for _title, pairs in files.items():
+        for _size, name in pairs:
+            known[name] = _size
+    return known
+
+
+def load_reader_state(root, profiles, files):
+    """(active name, profile dict). Migrates an old book and page once."""
+    raw = _read_json(_join(root, "state.json"))
+    fallback = "default" if "default" in profiles else profiles[0]
+    if raw is None:
+        save_active(root, fallback)
+        return fallback, load_profile(root, fallback)
+    if raw == "bad" or not isinstance(raw, dict):
+        print("state ignored")
+        return profiles[0], load_profile(root, profiles[0])
+    chosen = raw.get("profile")
+    if isinstance(chosen, str) and chosen in profiles and "book" not in raw:
+        return chosen, load_profile(root, chosen)
+    book = raw.get("book")
+    page = raw.get("page")
+    if (
+        isinstance(book, str)
+        and not isinstance(page, bool)
+        and isinstance(page, int)
+        and page >= 0
+    ):
+        dest = "default"
+        if dest not in profiles:
+            profiles.append(dest)
+            profiles.sort()
+        data = load_profile(root, dest)
+        known = _known_names(files)
+        if book in known and _hex_key_ok_to_add(data):
+            _migrate_book(root, data, book, page, known[book])
+            save_profile(root, dest, data)
+        save_active(root, dest)
+        return dest, data
+    print("state ignored")
+    return profiles[0], load_profile(root, profiles[0])
+
+
+def _hex_key_ok_to_add(data):
+    return isinstance(data, dict)
+
+
+def _migrate_book(root, data, book, page, size):
+    path = _book_path(root, book)
+    try:
+        count = page_count(path)
+        use = page if page < count else 0
+        key = book_id(path)
+    except KeyboardInterrupt:
+        raise
+    except Exception:
+        return
+    if key in data:
+        return
+    data[key] = {
+        "offset": start_char(path, use),
+        "size_px": size,
+        "last_read": 0,
+    }
+
+
+def _places(profile, ids):
+    """title -> (size_px, offset) for books this profile remembers."""
+    found = {}
+    reverse = {}
+    for title, key in ids.items():
+        reverse[key] = title
+    for key, entry in profile.items():
+        title = reverse.get(key)
+        if title is None or not _good_entry(entry):
+            continue
+        found[title] = (entry["size_px"], entry["offset"])
+    return found
+
+
+def _title_ids(root, files):
+    ids = {}
+    for title, pairs in files.items():
+        if not pairs:
+            continue
+        try:
+            ids[title] = book_id(_book_path(root, pairs[0][1]))
+        except KeyboardInterrupt:
+            raise
+        except Exception:
+            pass
+    return ids
 
 
 def plan(partials, every):
@@ -841,13 +1027,17 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
     return "timeout", None
 
 
-def _paint(panel, root, titles, files, title_i, size_i, view, book, page, screens, kind):
+def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, view, book, page, screens, kind):
     caption = ""
     if view == "page":
         image, polarity, _count = read_page(_book_path(root, book), page)
         shown = (book, page)
         if titles:
             caption = titles[title_i]
+    elif view == "profiles" and profiles:
+        image = list_image(profiles, profile_i)
+        shown = (profiles[profile_i], None)
+        polarity = 0
     elif view == "sizes" and titles:
         pairs = files[titles[title_i]]
         rows = []
@@ -869,59 +1059,57 @@ def _paint(panel, root, titles, files, title_i, size_i, view, book, page, screen
         screens.append(shown)
 
 
-def _size_cursor(pairs, filename):
-    index = 0
-    for i, (_size, name) in enumerate(pairs):
-        if name == filename:
+def _size_cursor(pairs, size):
+    for i, (have, _name) in enumerate(pairs):
+        if have == size:
             return i
-    return index
+    return 0
 
 
-def _press(titles, files, title_i, size_i, view, book, page, count, key, remembered=None):
-    """Return title, size, view, book, page, count, changed, remap.
-
-    remap is true when a different size of the same title should open at
-    start_char instead of the saved page index.
-    """
+def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key, places, many):
+    """Return profile, title, size, view, book, page, count, changed."""
+    if view == "profiles":
+        if key == "next" and profile_i < len(profiles) - 1:
+            return profile_i + 1, title_i, size_i, view, book, page, count, True
+        if key == "prev" and profile_i > 0:
+            return profile_i - 1, title_i, size_i, view, book, page, count, True
+        if key == "menu" and profiles:
+            return profile_i, 0, 0, "titles", book, page, count, True
+        return profile_i, title_i, size_i, view, book, page, count, False
     if view == "titles":
+        if key == "back" and many:
+            return profile_i, title_i, size_i, "profiles", book, page, count, True
         if key == "next" and titles and title_i < len(titles) - 1:
-            return title_i + 1, size_i, view, book, page, count, True, False
+            return profile_i, title_i + 1, size_i, view, book, page, count, True
         if key == "prev" and title_i > 0:
-            return title_i - 1, size_i, view, book, page, count, True, False
+            return profile_i, title_i - 1, size_i, view, book, page, count, True
         if key == "menu" and titles:
             pairs = files[titles[title_i]]
             picked = 0
-            if remembered is not None:
-                picked = _size_cursor(pairs, remembered[0])
-            return title_i, picked, "sizes", book, page, count, True, False
-        return title_i, size_i, view, book, page, count, False, False
+            place = places.get(titles[title_i])
+            if place is not None:
+                picked = _size_cursor(pairs, place[0])
+            return profile_i, title_i, picked, "sizes", book, page, count, True
+        return profile_i, title_i, size_i, view, book, page, count, False
     if view == "sizes":
         pairs = files[titles[title_i]]
         if key == "back":
-            return title_i, size_i, "titles", book, page, count, True, False
+            return profile_i, title_i, size_i, "titles", book, page, count, True
         if key == "next" and size_i < len(pairs) - 1:
-            return title_i, size_i + 1, view, book, page, count, True, False
+            return profile_i, title_i, size_i + 1, view, book, page, count, True
         if key == "prev" and size_i > 0:
-            return title_i, size_i - 1, view, book, page, count, True, False
+            return profile_i, title_i, size_i - 1, view, book, page, count, True
         if key == "menu" and pairs:
             filename = pairs[size_i][1]
-            open_page = 0
-            remap = False
-            if remembered is not None and remembered[0] == filename:
-                open_page = remembered[1]
-            elif remembered is not None and parse_book_name(remembered[0]) is not None:
-                saved = parse_book_name(remembered[0])
-                if saved[0] == titles[title_i]:
-                    remap = True
-            return title_i, size_i, "page", filename, open_page, 0, True, remap
-        return title_i, size_i, view, book, page, count, False, False
+            return profile_i, title_i, size_i, "page", filename, 0, 0, True
+        return profile_i, title_i, size_i, view, book, page, count, False
     if key == "back":
-        return title_i, size_i, "sizes", book, page, count, True, False
+        return profile_i, title_i, size_i, "sizes", book, page, count, True
     if key == "next" and page + 1 < count:
-        return title_i, size_i, view, book, page + 1, count, True, False
+        return profile_i, title_i, size_i, view, book, page + 1, count, True
     if key == "prev" and page > 0:
-        return title_i, size_i, view, book, page - 1, count, True, False
-    return title_i, size_i, view, book, page, count, False, False
+        return profile_i, title_i, size_i, view, book, page - 1, count, True
+    return profile_i, title_i, size_i, view, book, page, count, False
 
 
 def run(root="/sd", presses=None, screens=None, panel=None):
@@ -942,15 +1130,46 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             last[name] = pin.value()
     every = load_full_every(root)
     titles, files = list_library(root)
-    title_i, saved_book, saved_page = load_state(root, titles, files)
+    profiles = list_profiles(root)
+    active, profile = load_reader_state(root, profiles, files)
+    if active not in profiles:
+        active = profiles[0]
+        profile = load_profile(root, active)
+    profile_i = profiles.index(active)
+    ids = _title_ids(root, files)
+    places = _places(profile, ids)
+    many = len(profiles) > 1
+    title_i = 0
     size_i = 0
-    view = "titles"
+    view = "profiles" if many else "titles"
     book = ""
     page = 0
     count = 0
     partials = 0
     panel_asleep = False
-    _paint(panel, root, titles, files, title_i, size_i, view, book, page, screens, "full")
+
+    def paint(kind):
+        _paint(
+            panel, root, profiles, profile_i, titles, files, title_i, size_i,
+            view, book, page, screens, kind)
+
+    def remember():
+        path = _book_path(root, book)
+        try:
+            key = ids.get(titles[title_i])
+            if not key:
+                key = book_id(path)
+                ids[titles[title_i]] = key
+            offset = start_char(path, page)
+        except KeyboardInterrupt:
+            raise
+        except Exception:
+            return
+        size = files[titles[title_i]][size_i][0]
+        save_place(root, profiles[profile_i], book, page, size, key, offset, profile)
+        places[titles[title_i]] = (size, offset)
+
+    paint("full")
     while True:
         from_sleep = False
         if presses is not None:
@@ -968,9 +1187,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
                 continue
             if reason == "cover":
                 partials = 0
-                _paint(
-                    panel, root, titles, files, title_i, size_i,
-                    view, book, page, screens, "full")
+                paint("full")
                 panel_asleep = False
                 continue
             from_sleep = True
@@ -979,56 +1196,49 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             if key is None:
                 continue
         prev_view = view
-        title_i, size_i, view, book, page, count, changed, remap = _press(
-            titles, files, title_i, size_i, view, book, page, count, key,
-            (saved_book, saved_page))
+        profile_i, title_i, size_i, view, book, page, count, changed = _press(
+            profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key,
+            places, many)
         if not changed:
             if from_sleep:
                 partials = 0
-                _paint(
-                    panel, root, titles, files, title_i, size_i,
-                    view, book, page, screens, "full")
+                paint("full")
                 panel_asleep = False
             continue
+        if prev_view == "profiles" and view == "titles":
+            active = profiles[profile_i]
+            save_active(root, active)
+            profile = load_profile(root, active)
+            places = _places(profile, ids)
         if view == "page" and prev_view != "page":
-            if remap and saved_book:
+            path = _book_path(root, book)
+            place = places.get(titles[title_i]) if titles else None
+            if place is not None:
                 try:
-                    page = page_for_char(
-                        _book_path(root, book),
-                        start_char(_book_path(root, saved_book), saved_page))
+                    page = page_for_char(path, place[1])
                 except KeyboardInterrupt:
                     raise
                 except Exception:
                     page = 0
-            count = page_count(_book_path(root, book))
+            count = page_count(path)
             if page < 0 or page >= count:
                 page = 0
             partials = 0
-            _paint(
-                panel, root, titles, files, title_i, size_i,
-                view, book, page, screens, "full")
-            save_state(root, book, page)
-            saved_book, saved_page = book, page
+            paint("full")
+            remember()
         elif prev_view == "page" and view != "page":
-            _paint(
-                panel, root, titles, files, title_i, size_i,
-                view, book, page, screens, "full")
+            paint("full")
         elif view == "page":
             if from_sleep:
                 partials = 0
                 kind = "full"
             else:
                 kind, partials = plan(partials, every)
-            _paint(
-                panel, root, titles, files, title_i, size_i,
-                view, book, page, screens, kind)
-            save_state(root, book, page)
-            saved_book, saved_page = book, page
+            paint(kind)
+            remember()
         else:
             kind = "full" if from_sleep else "partial"
-            _paint(
-                panel, root, titles, files, title_i, size_i,
-                view, book, page, screens, kind)
+            paint(kind)
         panel_asleep = False
 
 

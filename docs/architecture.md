@@ -24,7 +24,9 @@ A PC renders EPUB or text to EPBK v0. See [FORMAT.md](FORMAT.md). The Pico does 
 
 Books live in `/books/`, one file per body size: `<title>.s<px>.epbk`. The title list is one row per title. Menu opens the sizes, and menu on a size opens that file. A file that does not start with `EPBK`, and a name without the size suffix, is skipped. `/sd/config.json` may set `full_every` (default 10). The reader never writes that file.
 
-`/sd/state.json` is one slot, `book` and `page`. `book` is the file name, such as `pride.s17.epbk`. The reader writes it after a page is shown. Boot still shows the title list, with the cursor on that title. Menu then shows the sizes, with the cursor on the saved size. Menu on that size opens the saved page. Menu on another size of the same title opens the last page whose `start_char` is less than or equal to the saved page's `start_char`. Menu on any other title opens page 0 and replaces the slot. A missing file is page 0. A bad file or an unknown book prints `state ignored` and is page 0. A page past the end of the file opens page 0.
+`/profiles/<name>.json` maps `book_id` to `offset`, `size_px`, and `last_read`. `offset` is `start_char` of the page last shown. `last_read` stays 0 until stage 9 has a clock. The reader is the only writer. An empty profile directory becomes `default.json`. With one profile, boot still shows the titles. With two or more, boot shows the profile list and menu enters that profile.
+
+`/sd/state.json` is the active profile name. The reader writes it when that name changes. Opening a size uses `page_for_char` on the saved offset. A book the profile does not mention opens at page 0. An old file that still has `book` and `page` is copied once into `default`. A missing profile is empty. A bad profile prints `profile ignored`. A bad `state.json` prints `state ignored`.
 
 ### Input
 
@@ -39,10 +41,6 @@ USB-present GP6 is an input with no pull. High means USB is present, and the rea
 Every paint stamps the MAX17048 charge at the portrait top right. The number is the integer percent from the SOC register, on the same scale as [bench/pico/04_gauge.py](../bench/pico/04_gauge.py). If the gauge is missing, that corner shows VSYS from ADC3, in volts. GP25 is driven high only for that read, then restored. An open page also stamps the title, without the size suffix, at the top left. The labels are part of the same refresh. Nothing stores or uploads the reading.
 
 ## Later
-
-### 7. Profiles
-
-`/profiles/<name>.json` as in [FORMAT.md](FORMAT.md): book id to offset, size, and last-read time. The menu switches profile. The reader is the only writer. Still no Wi-Fi.
 
 ### 8. Field update
 

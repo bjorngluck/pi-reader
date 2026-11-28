@@ -60,7 +60,21 @@ def _run_latched(root, panel, pins):
     return screens
 
 
-def _book(path, markers, starts=None):
+def _entry(tmp, title, profile="default"):
+    with open(os.path.join(tmp, "profiles", profile + ".json"), encoding="utf-8") as handle:
+        data = json.load(handle)
+    return data[main.hex_id(_ident(title))]
+
+
+def _ident(title):
+    raw = title.encode("utf-8")
+    buf = bytearray(16)
+    for i, value in enumerate(raw[:16]):
+        buf[i] = value
+    return bytes(buf)
+
+
+def _book(path, markers, starts=None, ident=None):
     count = len(markers)
     table = 72
     data = table + count * 24
@@ -71,13 +85,15 @@ def _book(path, markers, starts=None):
         raw = bytearray(PAGE)
         raw[0] = marker
         pages.append(raw)
-        start = 0 if starts is None else starts[i]
+        start = i * 100 if starts is None else starts[i]
         entries.append(struct.pack("<IIIIIBBH", cursor, PAGE, 0, start, start, 0, 0, 0))
         cursor += PAGE
+    if ident is None:
+        ident = b"\x11" + (b"\x00" * 15)
     hdr = struct.pack(
         "<4sHHHHBBBBB3xIIIIIIII16s",
         b"EPBK", 0, 72, 800, 480, 1, 1, 0, 8, 4,
-        count, table, 0, 0, 0, 0, data, cursor, b"\x00" * 16,
+        count, table, 0, 0, 0, 0, data, cursor, ident,
     )
     hdr += struct.pack("<I", 0)
     with open(path, "wb") as handle:
@@ -93,7 +109,7 @@ def _lib(tmp, title, markers, size=17, starts=None):
     if not os.path.isdir(folder):
         os.makedirs(folder)
     name = "%s.s%d.epbk" % (title, size)
-    _book(os.path.join(folder, name), markers, starts)
+    _book(os.path.join(folder, name), markers, starts, _ident(title))
     return name
 
 
@@ -219,22 +235,22 @@ def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None):
     time.sleep_ms = lambda _ms: None
     saved = (
         main.mount_sd, main.make_pins, main.make_cover,
-        main.poll, main.wait_closed, main.save_state,
+        main.poll, main.wait_closed, main.save_place,
     )
     cover = LevelPin(reed)
     usb_pin = LevelPin(usb)
     names = ("next", "prev", "menu", "back")
     pins = [(name, LevelPin()) for name in names]
-    real_save = main.save_state
+    real_save = main.save_place
     main.pressed["name"] = None
     main.mount_sd = lambda: True
     main.make_pins = lambda: pins
     main.make_cover = lambda: (cover, usb_pin)
 
-    def save_state(path, book, page):
+    def save_place(path, profile_name, filename, page, size, book_key, offset, profile):
         if saves is not None:
-            saves.append((book, page))
-        return real_save(path, book, page)
+            saves.append((filename, page))
+        return real_save(path, profile_name, filename, page, size, book_key, offset, profile)
 
     def poll(_pins, _last):
         if not polls:
@@ -248,7 +264,7 @@ def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None):
         if reason == "cover":
             cover.level = 1
             if snap is not None:
-                with open(os.path.join(root, "state.json"), encoding="utf-8") as handle:
+                with open(os.path.join(root, "profiles", "default.json"), encoding="utf-8") as handle:
                     snap.append(json.load(handle))
         if reason == "button" and key:
             last[key] = 0
@@ -257,7 +273,7 @@ def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None):
     def refused(*_args, **_kwargs):
         raise AssertionError("slept with the cover open")
 
-    main.save_state = save_state
+    main.save_place = save_place
     main.poll = poll
     main.wait_closed = refused if waits is None else wait_closed
     screens = []
@@ -268,7 +284,7 @@ def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None):
     finally:
         (
             main.mount_sd, main.make_pins, main.make_cover,
-            main.poll, main.wait_closed, main.save_state,
+            main.poll, main.wait_closed, main.save_place,
         ) = saved
         main.pressed["name"] = None
         if previous is None:
@@ -381,12 +397,16 @@ class ReaderTests(unittest.TestCase):
             second = self._run(tmp, ["menu", "menu"])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
+            entry = _entry(tmp, "a")
         self.assertEqual(second, [
             ("a", None),
             ("a", 17),
             ("a.s17.epbk", 1),
         ])
-        self.assertEqual(saved, {"book": "a.s17.epbk", "page": 1})
+        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(entry["offset"], 100)
+        self.assertEqual(entry["size_px"], 17)
+        self.assertEqual(entry["last_read"], 0)
 
     def test_other_book_opens_at_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -396,13 +416,17 @@ class ReaderTests(unittest.TestCase):
             screens = self._run(tmp, ["next", "menu", "menu"])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
+            got_a = _entry(tmp, "a")["offset"]
+            got_b = _entry(tmp, "b")["offset"]
         self.assertEqual(screens, [
             ("a", None),
             ("b", None),
             ("b", 17),
             ("b.s17.epbk", 0),
         ])
-        self.assertEqual(saved, {"book": "b.s17.epbk", "page": 0})
+        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(got_b, 0)
+        self.assertEqual(got_a, 100)
 
     def test_bad_state_is_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -425,20 +449,19 @@ class ReaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self._two_books(tmp)
             writes = []
-            real = main.save_state
+            real = main.save_place
 
-            def wrapped(root, book, page):
-                writes.append((book, page))
-                return real(root, book, page)
+            def wrapped(root, profile_name, filename, page, size, book_key, offset, profile):
+                writes.append((filename, page))
+                return real(root, profile_name, filename, page, size, book_key, offset, profile)
 
-            main.save_state = wrapped
+            main.save_place = wrapped
             try:
                 self._run(tmp, ["next"])
                 self.assertEqual(writes, [])
-                self.assertFalse(os.path.exists(os.path.join(tmp, "state.json")))
                 self._run(tmp, ["menu", "menu", "prev"])
             finally:
-                main.save_state = real
+                main.save_place = real
         self.assertEqual(writes, [("a.s17.epbk", 0)])
 
     def test_page_past_the_end_opens_at_zero(self):
@@ -449,8 +472,10 @@ class ReaderTests(unittest.TestCase):
             screens = self._run(tmp, ["menu", "menu"])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
+            offset = _entry(tmp, "a")["offset"]
         self.assertEqual(screens, [("a", None), ("a", 17), ("a.s17.epbk", 0)])
-        self.assertEqual(saved, {"book": "a.s17.epbk", "page": 0})
+        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(offset, 0)
 
     def test_packbits_page_is_the_stored_bytes(self):
         run = 128
@@ -631,11 +656,16 @@ class ReaderTests(unittest.TestCase):
             _lib(tmp, "a", (0xA0,))
             panel = Panel()
             screens = _drive_real_sleep(tmp, panel, lightsleep, clock)
+            with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                state = json.load(handle)
+            with open(os.path.join(tmp, "profiles", "default.json"), encoding="utf-8") as handle:
+                profile = json.load(handle)
         self.assertEqual(screens, [("a", None)])
         self.assertEqual(panel.calls.count("sleep"), 1)
         self.assertGreaterEqual(len(calls), 1)
         self.assertTrue(all(ms > 0 for ms in calls))
-        self.assertFalse(os.path.exists(os.path.join(tmp, "state.json")))
+        self.assertEqual(state, {"profile": "default"})
+        self.assertEqual(profile, {})
 
     def test_usb_present_polls_without_lightsleep(self):
         slept = []
@@ -740,7 +770,9 @@ class ReaderTests(unittest.TestCase):
             )
             with open(cfg, "rb") as handle:
                 after = handle.read()
-            self.assertFalse(os.path.exists(os.path.join(tmp, "state.json")))
+            with open(os.path.join(tmp, "profiles", "default.json"), encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle), {})
+            self.assertEqual(saves, [])
         self.assertEqual(after, raw)
         self.assertEqual(saves, [])
         self.assertEqual(screens, [("a", None), ("a", None)])
@@ -770,8 +802,12 @@ class ReaderTests(unittest.TestCase):
             )
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
-        self.assertEqual(snap, [{"book": "a.s17.epbk", "page": 1}])
-        self.assertEqual(saved, {"book": "a.s17.epbk", "page": 2})
+            later = _entry(tmp, "a")["offset"]
+        self.assertEqual(snap, [{
+            main.hex_id(_ident("a")): {"offset": 100, "size_px": 17, "last_read": 0},
+        }])
+        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(later, 200)
         self.assertEqual(saves, [("a.s17.epbk", 0), ("a.s17.epbk", 1), ("a.s17.epbk", 2)])
         self.assertEqual(screens, [
             ("a", None),
@@ -806,7 +842,9 @@ class ReaderTests(unittest.TestCase):
             )
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
-        self.assertEqual(saved, {"book": "a.s17.epbk", "page": 0})
+            offset = _entry(tmp, "a")["offset"]
+        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(offset, 0)
         self.assertEqual(saves, [("a.s17.epbk", 0)])
         self.assertEqual(screens, [
             ("a", None),
@@ -918,10 +956,12 @@ class LabelTests(unittest.TestCase):
                     after = handle.read()
                 with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                     saved = json.load(handle)
+                title_entry = _entry(tmp, "Title")
         finally:
             main.stamp = real
         self.assertEqual(after, raw)
-        self.assertEqual(saved, {"book": "Title.s17.epbk", "page": 1})
+        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(title_entry, {"offset": 100, "size_px": 17, "last_read": 0})
         self.assertEqual(screens, [
             ("Title", None),
             ("Title", 17),
@@ -977,11 +1017,13 @@ class LibraryTests(unittest.TestCase):
             )
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
+            pride = _entry(tmp, "pride")
         self.assertEqual(screens[0], ("other", None))
         self.assertEqual(screens[3], ("pride.s17.epbk", 0))
         self.assertEqual(screens[4], ("pride.s17.epbk", 1))
         self.assertEqual(screens[-1], ("pride.s20.epbk", 1))
-        self.assertEqual(saved, {"book": "pride.s20.epbk", "page": 1})
+        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(pride, {"offset": 80, "size_px": 20, "last_read": 0})
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertIn("display_partial", kinds)
 
@@ -1005,6 +1047,83 @@ class LibraryTests(unittest.TestCase):
                 root=tmp, presses=["next", "menu", "menu"], screens=screens, panel=Panel(),
             )
         self.assertEqual(screens[-1], ("b.s17.epbk", 0))
+
+    def test_missing_profiles_creates_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0,))
+            screens = []
+            main.run(root=tmp, presses=[], screens=screens, panel=Panel())
+            with open(os.path.join(tmp, "profiles", "default.json"), encoding="utf-8") as handle:
+                profile = json.load(handle)
+            with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                state = json.load(handle)
+        self.assertEqual(screens, [("a", None)])
+        self.assertEqual(profile, {})
+        self.assertEqual(state, {"profile": "default"})
+
+    def test_two_profiles_keep_separate_places(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0, 0xA1), starts=(0, 100))
+            folder = os.path.join(tmp, "profiles")
+            os.makedirs(folder)
+            for name in ("ada", "default"):
+                with open(os.path.join(folder, name + ".json"), "w", encoding="utf-8") as handle:
+                    handle.write("{}")
+            screens = []
+            main.run(
+                root=tmp,
+                presses=[
+                    "menu", "menu", "menu", "next",
+                    "back", "back", "back", "prev", "menu", "menu", "menu",
+                ],
+                screens=screens,
+                panel=Panel(),
+            )
+            with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                state = json.load(handle)
+            ada = _entry(tmp, "a", "ada")
+            default = _entry(tmp, "a", "default")
+        self.assertEqual(screens[0], ("default", None))
+        self.assertEqual(screens[4], ("a.s17.epbk", 1))
+        self.assertEqual(screens[-1], ("a.s17.epbk", 0))
+        self.assertEqual(default, {"offset": 100, "size_px": 17, "last_read": 0})
+        self.assertEqual(ada, {"offset": 0, "size_px": 17, "last_read": 0})
+        self.assertEqual(state, {"profile": "ada"})
+
+    def test_bad_profile_is_ignored(self):
+        raw = b'{"full_every": 4}\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0, 0xA1))
+            folder = os.path.join(tmp, "profiles")
+            os.makedirs(folder)
+            with open(os.path.join(folder, "default.json"), "w", encoding="utf-8") as handle:
+                handle.write("{")
+            cfg = os.path.join(tmp, "config.json")
+            with open(cfg, "wb") as handle:
+                handle.write(raw)
+            out = io.StringIO()
+            screens = []
+            with redirect_stdout(out):
+                main.run(root=tmp, presses=["menu", "menu"], screens=screens, panel=Panel())
+            with open(cfg, "rb") as handle:
+                after = handle.read()
+        self.assertIn("profile ignored", out.getvalue())
+        self.assertEqual(after, raw)
+        self.assertEqual(screens[-1], ("a.s17.epbk", 0))
+
+    def test_old_state_migrates_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0, 0xA1), starts=(0, 80))
+            with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
+                json.dump({"book": "a.s17.epbk", "page": 1}, handle)
+            screens = []
+            main.run(root=tmp, presses=["menu", "menu"], screens=screens, panel=Panel())
+            with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
+                state = json.load(handle)
+            entry = _entry(tmp, "a")
+        self.assertEqual(screens[-1], ("a.s17.epbk", 1))
+        self.assertEqual(state, {"profile": "default"})
+        self.assertEqual(entry, {"offset": 80, "size_px": 17, "last_read": 0})
 
 
 if __name__ == "__main__":
