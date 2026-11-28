@@ -14,6 +14,7 @@ FULL_EVERY = 10
 HEADER = "<4sHHHHBBBBB3xIIIIIIII16s"
 ENTRY = "<IIIIIBBH"
 BUTTONS = (("next", 26), ("prev", 14), ("menu", 20), ("back", 21))
+pressed = {"name": None}
 
 
 def packbits_into(src, dst):
@@ -240,23 +241,56 @@ def show_text(panel, text):
     draw(panel, text_image([text]), 0, "full")
 
 
+def on_edge(name):
+    def handler(_pin):
+        if pressed["name"] is None:
+            pressed["name"] = name
+    return handler
+
+
+def arm(pin, name, trigger):
+    # Input and pull-up after any SPI claim, then the falling-edge latch.
+    from machine import Pin
+    pin.init(mode=Pin.IN, pull=Pin.PULL_UP)
+    pin.irq(on_edge(name), trigger=trigger)
+    return pin
+
+
 def make_pins():
     from machine import Pin
     pins = []
     for name, gp in BUTTONS:
-        pins.append((name, Pin(gp, Pin.IN, Pin.PULL_UP)))
+        pins.append((name, arm(Pin(gp, Pin.IN, Pin.PULL_UP), name, Pin.IRQ_FALLING)))
     return pins
 
 
 def poll(pins, last):
+    """20 ms wait. A latched falling edge wins, even if the pin is high again.
+
+    The latch is cleared before returning. With no latch, a 1-to-0 sample
+    is one press, including a long hold. A later sample of the same low
+    pin is not a second press.
+    """
     import time
     time.sleep_ms(20)
+    latched = pressed["name"]
+    if latched is not None:
+        pressed["name"] = None
+        for name, pin in pins:
+            last[name] = pin.value()
+        return latched
     found = None
     for name, pin in pins:
         level = pin.value()
         if last[name] != 0 and level == 0 and found is None:
             found = name
         last[name] = level
+    # An edge during this sample is the same press, so clear it here.
+    extra = pressed["name"]
+    if extra is not None:
+        pressed["name"] = None
+        if found is None:
+            found = extra
     return found
 
 
@@ -305,6 +339,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             print(mounted)
             show_text(panel, "no sd card")
             return
+        pressed["name"] = None
         pins = make_pins()
         last = {}
         for name, pin in pins:
