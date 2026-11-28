@@ -14,12 +14,33 @@ import flash
 
 
 class FlashTests(unittest.TestCase):
-    def test_diff_copies_missing_and_resized(self):
-        changed = flash.files_to_copy(
-            {"main.py": 10, "book.py": 4, "same.py": 3},
-            {"book.py": 9, "same.py": 3, "remote_only.py": 8},
-        )
-        self.assertEqual(changed, ["book.py", "main.py"])
+    def test_every_listed_file_is_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = os.path.join(tmp, "app")
+            os.makedirs(os.path.join(app, "ca"))
+            with open(os.path.join(app, "main.py"), "wb") as handle:
+                handle.write(b"aaaa")
+            with open(os.path.join(app, "book.py"), "wb") as handle:
+                handle.write(b"bbbb")
+            with open(os.path.join(app, "ca", "isrg-root-x1.pem"), "wb") as handle:
+                handle.write(b"pem")
+            pico = os.path.join(tmp, "bench", "pico")
+            os.makedirs(pico)
+            with open(os.path.join(pico, "sdcard.py"), "wb") as handle:
+                handle.write(b"driver")
+            listed = flash.local_flash_files(tmp)
+            plan = flash.copy_targets(tmp)
+            self.assertEqual([rel for rel, _dev in plan], listed)
+            self.assertEqual(
+                [dev for _rel, dev in plan],
+                ["book.py", "main.py", "ca/isrg-root-x1.pem", "sdcard.py"],
+            )
+        with open(os.path.join(ROOT, "flash.sh"), encoding="utf-8") as handle:
+            script = handle.read()
+        self.assertNotIn("files_to_copy", script)
+        self.assertNotIn("ls :", script)
+        self.assertEqual(script.count("mkdir :ca"), 1)
+        self.assertIn("copied $count", script)
 
     def test_parse_ls(self):
         text = "12 main.py\nnot-a-size note\n4 boot.py\n"
