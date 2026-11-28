@@ -394,17 +394,14 @@ class ReaderTests(unittest.TestCase):
                 ("a", 17),
                 ("a.s17.epbk", 1),
             ])
-            second = self._run(tmp, ["menu", "menu"])
+            second = self._run(tmp, [])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
             entry = _entry(tmp, "a")
-        self.assertEqual(second, [
-            ("a", None),
-            ("a", 17),
-            ("a.s17.epbk", 1),
-        ])
-        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(second, [("a.s17.epbk", 1)])
+        self.assertEqual(saved, {"profile": "default", "book": "a.s17.epbk", "page": 1})
         self.assertEqual(entry["offset"], 100)
+        self.assertEqual(entry["page"], 1)
         self.assertEqual(entry["size_px"], 17)
         self.assertEqual(entry["last_read"], 0)
 
@@ -413,18 +410,20 @@ class ReaderTests(unittest.TestCase):
             self._two_books(tmp)
             with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
                 json.dump({"book": "a.s17.epbk", "page": 1, "extra": 9}, handle)
-            screens = self._run(tmp, ["next", "menu", "menu"])
+            screens = self._run(tmp, ["back", "back", "next", "menu", "menu"])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
             got_a = _entry(tmp, "a")["offset"]
             got_b = _entry(tmp, "b")["offset"]
         self.assertEqual(screens, [
+            ("a.s17.epbk", 1),
+            ("a", 17),
             ("a", None),
             ("b", None),
             ("b", 17),
             ("b.s17.epbk", 0),
         ])
-        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(saved, {"profile": "default", "book": "b.s17.epbk", "page": 0})
         self.assertEqual(got_b, 0)
         self.assertEqual(got_a, 100)
 
@@ -469,12 +468,12 @@ class ReaderTests(unittest.TestCase):
             self._two_books(tmp)
             with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
                 json.dump({"book": "a.s17.epbk", "page": 9}, handle)
-            screens = self._run(tmp, ["menu", "menu"])
+            screens = self._run(tmp, [])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
             offset = _entry(tmp, "a")["offset"]
-        self.assertEqual(screens, [("a", None), ("a", 17), ("a.s17.epbk", 0)])
-        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(screens, [("a.s17.epbk", 0)])
+        self.assertEqual(saved, {"profile": "default", "book": "a.s17.epbk", "page": 0})
         self.assertEqual(offset, 0)
 
     def test_packbits_page_is_the_stored_bytes(self):
@@ -587,6 +586,37 @@ class ReaderTests(unittest.TestCase):
         drive(lambda pin: pin.fall(release=False))
         # Held with no edge. The idle 1-to-0 sample still moves once.
         drive(lambda pin: setattr(pin, "level", 0))
+
+    def test_release_bounce_does_not_turn_again(self):
+        import time
+        previous = getattr(time, "sleep_ms", None)
+        time.sleep_ms = lambda _ms: None
+        pin = LevelPin()
+        pins = [("next", pin)]
+        try:
+            # Still considered held, then a falling edge as it releases.
+            pin.level = 1
+            last = {"next": 0}
+            main.pressed["name"] = "next"
+            self.assertIsNone(main.poll(pins, last))
+            self.assertEqual(last["next"], 1)
+            # A later tap, released before poll, still counts.
+            main.pressed["name"] = "next"
+            pin.level = 1
+            self.assertEqual(main.poll(pins, last), "next")
+            # Held with a fresh edge counts once. A repeat edge while low does not.
+            pin.level = 0
+            last["next"] = 1
+            main.pressed["name"] = "next"
+            self.assertEqual(main.poll(pins, last), "next")
+            main.pressed["name"] = "next"
+            self.assertIsNone(main.poll(pins, last))
+        finally:
+            main.pressed["name"] = None
+            if previous is None:
+                del time.sleep_ms
+            else:
+                time.sleep_ms = previous
 
     def test_main_has_no_radio(self):
         path = os.path.join(ROOT, "firmware", "main.py")
@@ -804,9 +834,9 @@ class ReaderTests(unittest.TestCase):
                 saved = json.load(handle)
             later = _entry(tmp, "a")["offset"]
         self.assertEqual(snap, [{
-            main.hex_id(_ident("a")): {"offset": 100, "size_px": 17, "last_read": 0},
+            main.hex_id(_ident("a")): {"offset": 100, "size_px": 17, "page": 1, "last_read": 0},
         }])
-        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(saved, {"profile": "default", "book": "a.s17.epbk", "page": 2})
         self.assertEqual(later, 200)
         self.assertEqual(saves, [("a.s17.epbk", 0), ("a.s17.epbk", 1), ("a.s17.epbk", 2)])
         self.assertEqual(screens, [
@@ -843,7 +873,7 @@ class ReaderTests(unittest.TestCase):
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
             offset = _entry(tmp, "a")["offset"]
-        self.assertEqual(saved, {"profile": "default"})
+        self.assertEqual(saved, {"profile": "default", "book": "a.s17.epbk", "page": 0})
         self.assertEqual(offset, 0)
         self.assertEqual(saves, [("a.s17.epbk", 0)])
         self.assertEqual(screens, [
@@ -960,8 +990,8 @@ class LabelTests(unittest.TestCase):
         finally:
             main.stamp = real
         self.assertEqual(after, raw)
-        self.assertEqual(saved, {"profile": "default"})
-        self.assertEqual(title_entry, {"offset": 100, "size_px": 17, "last_read": 0})
+        self.assertEqual(saved, {"profile": "default", "book": "Title.s17.epbk", "page": 1})
+        self.assertEqual(title_entry, {"offset": 100, "size_px": 17, "page": 1, "last_read": 0})
         self.assertEqual(screens, [
             ("Title", None),
             ("Title", 17),
@@ -1022,8 +1052,8 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(screens[3], ("pride.s17.epbk", 0))
         self.assertEqual(screens[4], ("pride.s17.epbk", 1))
         self.assertEqual(screens[-1], ("pride.s20.epbk", 1))
-        self.assertEqual(saved, {"profile": "default"})
-        self.assertEqual(pride, {"offset": 80, "size_px": 20, "last_read": 0})
+        self.assertEqual(saved, {"profile": "default", "book": "pride.s20.epbk", "page": 1})
+        self.assertEqual(pride, {"offset": 80, "size_px": 20, "page": 1, "last_read": 0})
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertIn("display_partial", kinds)
 
@@ -1033,8 +1063,8 @@ class LibraryTests(unittest.TestCase):
             with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
                 json.dump({"book": "a.s17.epbk", "page": 1}, handle)
             screens = []
-            main.run(root=tmp, presses=["menu", "menu"], screens=screens, panel=Panel())
-        self.assertEqual(screens[-1], ("a.s17.epbk", 1))
+            main.run(root=tmp, presses=[], screens=screens, panel=Panel())
+        self.assertEqual(screens, [("a.s17.epbk", 1)])
 
     def test_other_title_opens_at_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1044,9 +1074,34 @@ class LibraryTests(unittest.TestCase):
                 json.dump({"book": "a.s17.epbk", "page": 1}, handle)
             screens = []
             main.run(
-                root=tmp, presses=["next", "menu", "menu"], screens=screens, panel=Panel(),
+                root=tmp, presses=["back", "back", "next", "menu", "menu"],
+                screens=screens, panel=Panel(),
             )
+        self.assertEqual(screens[0], ("a.s17.epbk", 1))
         self.assertEqual(screens[-1], ("b.s17.epbk", 0))
+
+    def test_same_start_keeps_the_page_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0, 0xA1, 0xA2), starts=(0, 0, 161))
+            with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
+                json.dump({"book": "a.s17.epbk", "page": 0}, handle)
+            screens = []
+            main.run(root=tmp, presses=[], screens=screens, panel=Panel())
+        self.assertEqual(screens, [("a.s17.epbk", 0)])
+
+    def test_one_saved_book_opens_on_power_cycle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0, 0xA1), starts=(0, 40))
+            folder = os.path.join(tmp, "profiles")
+            os.makedirs(folder)
+            key = main.hex_id(_ident("a"))
+            with open(os.path.join(folder, "default.json"), "w", encoding="utf-8") as handle:
+                json.dump({key: {"offset": 40, "size_px": 17, "last_read": 0}}, handle)
+            with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
+                json.dump({"profile": "default"}, handle)
+            screens = []
+            main.run(root=tmp, presses=[], screens=screens, panel=Panel())
+        self.assertEqual(screens, [("a.s17.epbk", 1)])
 
     def test_missing_profiles_creates_default(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1086,9 +1141,9 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(screens[0], ("default", None))
         self.assertEqual(screens[4], ("a.s17.epbk", 1))
         self.assertEqual(screens[-1], ("a.s17.epbk", 0))
-        self.assertEqual(default, {"offset": 100, "size_px": 17, "last_read": 0})
-        self.assertEqual(ada, {"offset": 0, "size_px": 17, "last_read": 0})
-        self.assertEqual(state, {"profile": "ada"})
+        self.assertEqual(default, {"offset": 100, "size_px": 17, "page": 1, "last_read": 0})
+        self.assertEqual(ada, {"offset": 0, "size_px": 17, "page": 0, "last_read": 0})
+        self.assertEqual(state, {"profile": "ada", "book": "a.s17.epbk", "page": 0})
 
     def test_bad_profile_is_ignored(self):
         raw = b'{"full_every": 4}\n'
@@ -1117,13 +1172,13 @@ class LibraryTests(unittest.TestCase):
             with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
                 json.dump({"book": "a.s17.epbk", "page": 1}, handle)
             screens = []
-            main.run(root=tmp, presses=["menu", "menu"], screens=screens, panel=Panel())
+            main.run(root=tmp, presses=[], screens=screens, panel=Panel())
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 state = json.load(handle)
             entry = _entry(tmp, "a")
-        self.assertEqual(screens[-1], ("a.s17.epbk", 1))
-        self.assertEqual(state, {"profile": "default"})
-        self.assertEqual(entry, {"offset": 80, "size_px": 17, "last_read": 0})
+        self.assertEqual(screens, [("a.s17.epbk", 1)])
+        self.assertEqual(state, {"profile": "default", "book": "a.s17.epbk", "page": 1})
+        self.assertEqual(entry, {"offset": 80, "size_px": 17, "page": 1, "last_read": 0})
 
 
 if __name__ == "__main__":
