@@ -28,8 +28,10 @@ On the host, from a checkout:
 
 ```
 python3 tools/publish.py pair
-python3 tools/publish.py --src app --dest /srv/pi-reader/releases --version 1 --key /srv/pi-reader/reader.key --channel dev
+python3 tools/publish.py --src DIR --dest /srv/pi-reader/releases --version 1 --key /srv/pi-reader/reader.key --channel dev
 ```
+
+`DIR` is the tree to ship. The reader that talks to this service is stage 8 and is not in the flashed image. Do not pass `app`. The three files under `firmware/` are the open-case image copied by `./flash.sh`, not a gateway release.
 
 In Compose, the same entrypoint:
 

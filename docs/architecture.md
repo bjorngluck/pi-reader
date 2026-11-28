@@ -1,62 +1,70 @@
 # Pi Reader architecture
 
-## Platform
-- Reader: Raspberry Pi Pico 2 W, runs directly off a 1S LiPo (TP4056 charger, no boost).
-- Bench: `mpremote run` of `bench/pico/01_panel.py` through `04_gauge.py` on that Pico. `bench/bench_refresh.py` is legacy.
-- Why: the CPU sleeps between pages with timed `lightsleep`, not deep sleep. While the cover is closed it wakes every `sleep_poll_s` (default 5 s) and checks the reed and the buttons. A larger Pi-class board gets about 12 to 16 h on 10.4 Wh. The Pico lasts weeks to months (about 3 weeks at 5 mA average, about 4 months at 1 mA).
-- Cost: pages are pre-rendered on a PC or gateway. The Pico does no layout.
+The stage order is below. [CONVENTIONS.md](CONVENTIONS.md) is the contract for the image that is flashed now. Do not treat a later stage as current behavior.
 
-## Display
-- Waveshare 7.5in V2, 800x480, 1-bit. Full refresh about 5 s, partial about 0.3 s.
-- Partial refresh needs a panel sold after 2023-10-24. Bench gate 1 confirms it.
-- Panel deep sleeps between turns (RAM is lost), so on wake: re-send old frame, send new frame, partial refresh.
-- Periodic full refresh clears ghosting. Interval set from bench results.
+## Now
 
-## Book pipeline
-- DRM-free EPUB (txt for tests) to pages on the PC. Deterministic re-render.
-- Format: see FORMAT.md. Header (magic, version, book-id hash, page count, render params, renderer version), page table, independently RLE-compressed pages, rows streamed to SPI (about 1 KB RAM).
-- Page table stores each page's start character offset.
-- Each book is rendered at 3 sizes, one file per size: `title.s17.epbk`. About 12 MB per size, about 36 MB per book. A 16 GB card holds about 400 books.
+The device image is three MicroPython files, copied by `./flash.sh`: `firmware/epd.py`, `firmware/sdcard.py`, `firmware/main.py`. Nothing writes `boot.py`. Host checks are `tests/fw/`.
 
-## Storage (FAT32 microSD)
-- `/books/` each book once, all sizes, shared by all profiles.
-- `/profiles/<name>.json` per person: for each book-id, character offset, size, last-read time.
-- Position is a character offset, so a size change lands on the same sentence.
+The reader is a Pico 2 W on a 1S LiPo through the LiPo Amigo Pro. The MAX17048 is on the bench (I2C0, GP4 SDA, GP5 SCL, address 0x36). `main.py` does not read it.
 
-## Input
-- 4 buttons, all wake the Pico: prev (GP14), next (GP26), menu (GP20), back (GP21). Internal pull-ups, to GND.
-- Cover reed on GP7, to GND, internal pull-up. A change wakes the Pico.
-- In menus: prev/next move, menu selects, back goes back. Hold back + menu: sync now.
-- Wake opens the last profile and book.
-- Menu: continue, library (sort by recent, title, author), switch profile, font size, sync now (v2).
+### Display
 
-## Sync (v2, after bench Wi-Fi timing)
-- Wi-Fi is off by default.
-- Triggers: "sync now" in the menu, plus an optional daily timer wake (for example 03:00) that syncs and sleeps again.
-- Gateway: the PC renderer as a small service on a Pi on the home LAN. Holds the master copy of books and profiles.
-- Down: list of books, download queued books at the profile's size only (about 12 MB).
-- Two-way profiles: merge per book per profile, newest last-read time wins. The Pico sets its clock from the gateway on every sync.
-- Multiple readers: each reader has a device id. Profiles roam, so anyone can continue on any reader.
-- Battery: MAX17048 gauge on I2C (GP4 SDA, GP5 SCL, addr 0x36). Each sync uploads device id, charge %, voltage; gateway alerts below about 20%. Footer shows battery %.
-- Power estimate (unmeasured): state-only sync under 1 mAh per day; a new book about 1 to 2 mAh.
+Waveshare 7.5in V2, 800x480, 1-bit. Partial refresh needs a panel sold after 2023-10-24. The bench confirmed that.
 
-## Updates
+Measured on the Pico 2 W ([bench.md](bench.md)): a full BUSY is about 2.6 s, a partial BUSY is about 0.4 s. The controller stays awake between turns. A full refresh that follows partials calls `init()` first, or the next full is not a full refresh.
 
-The closed case has no SD slot on the left wall and no USB. There is no `/update` folder on the card. Wi-Fi is the only field update path. USB flash is the bench, with the case open, and it copies no credentials.
+List screens are drawn portrait 480x800 and turned into the panel in one pass (renderer default: `ROTATE_90` then 180, which is `ROTATE_270`) with a viper loop. Stored pages are not rotated.
 
-Protected core (a normal manifest cannot replace these): `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, `wifi.json`, `reader.json`, and the two root PEMs `ca/isrg-root-x1.pem` and `ca/isrg-root-x2.pem` (ISRG Root X1 and ISRG Root X2). A core release is staged and hash-checked like the rest, and it requires `publish --core`.
+### Pages
 
-The first boot reads the book offline when `reader.json` is missing or has no network or gateway. Hold menu and back to open setup and recovery. Setup is an access point (`pireader-` plus the last four MAC digits, a new WPA2 password each time, address `192.168.4.1`) or a menu item. One session owns the AP and the screen. The panel shows the SSID, the password, `http://192.168.4.1/`, and a WIFI QR. One client. It closes on save. After 5 minutes idle, or at 10 minutes, a reader that is already configured closes. A reader that is still unconfigured redraws the QR and stays up, so the panel does not sleep blank. The form keeps a blank field's previous value, shows saved secrets as `set`, and accepts a pairing code or a raw key. The gateway URL must be `https://`. A successful save leaves setup and runs one sync with no chord. The screen then shows `READY`, or the cert, NTP, or gateway error. An empty library shows `ready, no books` instead of a blank sleep.
+A PC renders EPUB or text to EPBK v0. See [FORMAT.md](FORMAT.md). The Pico does no layout. It reads one compressed page with `readinto` and decodes PackBits with the viper loop from `bench/pico/02_sd_stream.py`. On the bench that was about 60 ms to read and about 20 ms to decode. A partial BUSY then takes about 440 ms.
 
-The gateway listens on TLS, default port 8443, name `gateway.example`. Set `GATEWAY_PORT` in `gateway/deploy/.env` (Compose substitution only). The certificate is supplied from outside (a wildcard dropped into `/certs`). The reader checks the hostname without the port, tries each of the two roots, and does not disable verification. NTP runs before the handshake. If it fails, that sync is skipped. HMAC signs manifest fetches and reports. Unsigned gateway calls are rejected. A new app is a trial: if it does not reach a good sleep within N boots (default 3), boot restores `/prev`.
+### Storage
 
-The gate, from an empty reader: set up through the portal, then install one update. See `docs/firmware-notes.md` and `tests/fw/test_gate.py`.
+Every `.epbk` in the SD root is a book. `/sd/config.json` may set `full_every` (default 10). The reader never writes that file. Open always starts at page 0. There is no `state.json`.
 
-## Build order
-1. Pico bench: `mpremote run bench/pico/01_panel.py` through `04_gauge.py` on the reader (partial refresh, SD, sleep, gauge).
-2. Pico 2 W + panel on spi1, one page from flash.
-3. SD on spi0, stream a page from a real book file, time decode plus SPI.
-4. Buttons, timed lightsleep and wake, old-frame re-send then partial.
-5. Battery: TP4056, battery sense on VSYS/3.
-6. Library, profiles, font sizes (v1).
-7. Wi-Fi timing, then gateway and sync (v2).
+### Input
+
+Prev GP14, next GP26, menu GP20, back GP21. Internal pull-ups, the other lead to ground. Level 0 is pressed.
+
+Reed GP7, the gauge, and USB-present GP6 are wired and covered by the bench. The reader loop does not use them. There is no Wi-Fi and no sleep. The only wait is `time.sleep_ms(20)`.
+
+## Later
+
+### 3. Remember the page
+
+Save one page index and open that page again, including after a power cycle. This is the first stage that may write `state.json`. That file stays separate from `config.json`, which the reader still does not write.
+
+### 4. Cover and sleep
+
+Reed GP7 and timed `lightsleep` while the cover is closed, from `bench/pico/03_buttons_sleep.py` and `05_reed.py`. A button or an open cover wakes the chip. On wake, resend the frame, then draw. USB-present GP6 is part of measuring sleep with USB unplugged.
+
+### 5. Battery on the page
+
+Show the MAX17048 charge. If the gauge is missing, use VSYS on ADC3. The number matches `bench/pico/04_gauge.py` on the same cell. No upload.
+
+### 6. Library and size
+
+Books live in `/books/`, one file per body size (`title.s17.epbk`). The menu picks the book and the size. A file that does not start with `EPBK` is skipped. A size change uses `start_char` in the page table so the sentence stays put.
+
+### 7. Profiles
+
+`/profiles/<name>.json` as in [FORMAT.md](FORMAT.md): book id to offset, size, and last-read time. The menu switches profile. The reader is the only writer. Still no Wi-Fi.
+
+### 8. Field update
+
+Wi-Fi is the field update path once the case is closed. USB flash stays the open-case path and still copies no credentials. The gateway in this repo is that update service. It does not serve books.
+
+The reader side is not in the flashed image. When it is built, these rules stay:
+
+- TLS, two roots (ISRG Root X1, then ISRG Root X2). Verification is never turned off. NTP runs before the handshake. If NTP fails, that update is skipped.
+- HMAC on manifest fetches and reports. The gateway rejects unsigned calls.
+- A normal manifest cannot replace the protected files: `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, `wifi.json`, `reader.json`, and the two root PEMs. Replacing those takes `publish --core`. `reader.json` and `wifi.json` are never published.
+- A new image is a trial. If it does not reach a good sleep within 3 boots, the previous image is restored.
+
+The gateway listen port stays 8443. Set `GATEWAY_PORT` in `gateway/deploy/.env`. The placeholder name is `gateway.example`.
+
+### 9. Book sync
+
+After field update works. The gateway grows a book store. A sync downloads the file for that profile's size only. Profiles merge by newest last-read time. The reader sets its clock from the gateway on that sync.
