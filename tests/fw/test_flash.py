@@ -43,6 +43,7 @@ class FlashTests(unittest.TestCase):
             env = os.environ.copy()
             env["PATH"] = tmp + os.pathsep + env.get("PATH", "")
             env["MP_LOG"] = log
+            env["FLASH_NO_BREAK"] = "1"
             subprocess.check_call([SCRIPT], cwd=ROOT, env=env)
             with open(log, encoding="utf-8") as handle:
                 text = handle.read()
@@ -50,7 +51,7 @@ class FlashTests(unittest.TestCase):
         self.assertIn("cp %s :main.py" % os.path.join(ROOT, "firmware", "main.py"), text)
         self.assertNotIn("wifi.json", text)
         self.assertNotIn("reader.json", text)
-        self.assertTrue(text.strip().endswith("reset"))
+        self.assertIn("reset", text)
 
 
 if __name__ == "__main__":

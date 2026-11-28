@@ -57,8 +57,114 @@ class SetupTests(unittest.TestCase):
         password = setup_ap.session_password(b"\x10\x11\x12\x13\x14\x15\x16\x17")
         self.assertEqual(len(password), 8)
         self.assertNotEqual(password, setup_ap.session_password(b"\x00\x01\x02\x03\x04\x05\x06\x07"))
+        kept = []
+        again = setup_ap.saved_password({"password": password}, b"\xff" * 8, kept.append)
+        self.assertEqual(again, password)
+        self.assertEqual(kept, [])
+        made = setup_ap.saved_password(None, b"\x10\x11\x12\x13\x14\x15\x16\x17", kept.append)
+        self.assertEqual(made, password)
+        self.assertEqual(kept, [{"password": password}])
         lines = setup_ap.panel_lines(password)
-        self.assertEqual(lines, ["pi-reader", password, "http://192.168.4.1"])
+        self.assertEqual(setup_ap._error_lines(OSError("sd baud"))[0], "OSError")
+        self.assertIn("sd baud", setup_ap._error_lines(OSError("sd baud"))[1])
+        self.assertIn("Press home to set up Wi-Fi", setup_ap.confirm_lines())
+        self.assertIn("Press menu to read", setup_ap.confirm_lines())
+        self.assertNotIn("back", " ".join(setup_ap.confirm_lines()).lower())
+        self.assertIn("Please connect to WiFi to setup the Pi Reader", lines)
+        self.assertIn("Wifi Network:", lines)
+        self.assertIn("Password:", lines)
+        self.assertIn(password, lines)
+        self.assertIn("Open Browser and go to", lines)
+        rows = setup_ap.layout(lines)
+        self.assertTrue(all(row[1] == 2 for row in rows))
+        self.assertTrue(all(len(row[0]) <= 26 for row in rows))
+        self.assertIn(password, [row[0] for row in rows])
+        self.assertGreater(rows[0][3], 80)
+        self.assertLess(rows[-1][3], 700)
+        mid = (rows[0][3] + rows[-1][3]) // 2
+        self.assertGreater(mid, 280)
+        self.assertLess(mid, 520)
+        for text, scale, x, _y in rows:
+            self.assertGreaterEqual(x, 0)
+            self.assertLessEqual(x + 8 * len(text) * scale, 480)
+        page = setup_ap.form_html()
+        self.assertIn("width=device-width", page)
+        self.assertIn("font-size:22px", page)
+        self.assertIn("Show password", page)
+        self.assertIn("id=pw", page)
+        self.assertEqual(
+            setup_ap.parse_form("ssid=Cafe%40Home&password=a%40b")["ssid"],
+            "Cafe@Home",
+        )
+        self.assertEqual(
+            setup_ap.parse_form("ssid=Cafe@Home&password=secret")["ssid"],
+            "Cafe@Home",
+        )
+        self.assertIn("Wifi Network", page)
+        self.assertIn("href=\"/rescan\"", page)
+        self.assertIn("Wrong Wi-Fi password", setup_ap.form_html(None, "Wrong Wi-Fi password"))
+        self.assertEqual(setup_ap.failure_lines("Wrong Wi-Fi password", "samepass")[0], "Wrong Wi-Fi password")
+        self.assertEqual(setup_ap.ap_should_stop(False, False, 179000), ("", False))
+        self.assertEqual(setup_ap.ap_should_stop(False, False, 180000), ("nobody", False))
+        self.assertEqual(setup_ap.ap_should_stop(False, True, 180000), ("", True))
+        self.assertEqual(setup_ap.ap_should_stop(True, False, 1000), ("", True))
+        self.assertEqual(setup_ap.ap_should_stop(True, False, 180000), ("nobody", True))
+        self.assertEqual(setup_ap.choice_for("menu", False), "read")
+        self.assertEqual(setup_ap.choice_for("home", False), "setup")
+        self.assertEqual(setup_ap.choice_for("next", False), "")
+
+        class _StatusAp:
+            def status(self, _key):
+                return 3
+
+        class _StationAp:
+            def status(self, _key):
+                return [("aa",)]
+
+        self.assertFalse(setup_ap._ap_has_client(_StatusAp()))
+        self.assertTrue(setup_ap._ap_has_client(_StationAp()))
+        names = setup_ap.network_names([
+            (b"Home",), (b"Home",), (b"",), ("Cafe",),
+        ])
+        self.assertEqual(names, ["Cafe", "Home"])
+        listed = setup_ap.form_html(names)
+        self.assertIn("<select name=ssid>", listed)
+        self.assertIn("Cafe", listed)
+        self.assertIn("href=\"/rescan\"", listed)
+        self.assertEqual(setup_ap.merge_names(["Home"], ["Home", "Shed"], ["Cafe@Home"]), ["Cafe@Home", "Home", "Shed"])
+        chosen = setup_ap.form_fields({
+            "ssid": "Home",
+            "ssid_other": "Shed",
+            "password": "secret",
+            "gateway": "https://gateway.example:8443",
+            "code": "1234",
+        })
+        self.assertEqual(chosen["ssid"], "Shed")
+
+    def test_failed_join_keeps_the_attempt(self):
+        wifi = []
+
+        def join(*_args):
+            raise OSError("Wrong Wi-Fi password")
+
+        outcome = setup_ap.apply(
+            {
+                "ssid": "Cafe@Home",
+                "password": "nope",
+                "gateway": "https://gateway.example:8443",
+                "code": "1234",
+            },
+            lambda: None, join, lambda *_args: None, wifi.append, lambda _obj: None, "r-aa",
+        )
+        self.assertEqual(outcome, "Wrong Wi-Fi password")
+        self.assertEqual(wifi[0]["ssid"], "Cafe@Home")
+        self.assertEqual(wifi[0]["password"], "nope")
+        page = setup_ap.form_html(["Other"], outcome, wifi[0])
+        self.assertIn("<select name=ssid>", page)
+        self.assertIn("value=\"Cafe@Home\" selected", page)
+        self.assertIn("value=\"nope\"", page)
+        self.assertIn("value=\"1234\"", page)
+        self.assertEqual(setup_ap.failure_lines(outcome, "ap-pass", "Cafe@Home")[2], "Tried:")
 
     def test_empty_form_writes_nothing(self):
         wifi, reader, calls = [], [], []

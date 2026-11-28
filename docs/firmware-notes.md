@@ -16,7 +16,7 @@ Pico 2 W, MicroPython. The flashed image is three files. Pins match `bench/pico/
 | --- | --- | --- |
 | Panel SPI1 | CLK GP10, DIN GP11, CS GP9, DC GP8, RST GP12, BUSY GP13 | yes |
 | microSD SPI0 | CLK GP18, MOSI GP19, MISO GP16, CS GP17 | yes |
-| Buttons, to GND, internal pull-ups | prev GP14, next GP26, menu GP20, back GP21 | yes |
+| Buttons, to GND, internal pull-ups | prev GP14, next GP26, menu GP20, home GP21 | yes |
 | Reed (cover), to GND, internal pull-up | GP7 | yes. Level 0 sleeps |
 | USB present | GP6 input, no pull. High means USB is present | yes. High skips lightsleep |
 | MAX17048 I2C0, address 0x36 | SDA GP4, SCL GP5 | yes. Charge on each paint |
