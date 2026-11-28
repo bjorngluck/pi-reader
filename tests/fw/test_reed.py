@@ -207,7 +207,7 @@ class ReedBenchTests(unittest.TestCase):
             getattr(time, "ticks_diff", None),
             getattr(time, "sleep_ms", None),
         )
-        tick = {"n": 0}
+        tick = {"n": 60000}
         polls = []
         calls = []
 
@@ -266,7 +266,7 @@ class ReedBenchTests(unittest.TestCase):
             hw.arm_and_sleep(200)
             self.assertEqual(calls, [200])
             self.assertEqual(polls, [50, 50])
-            self.assertLess(tick["n"], 200)
+            self.assertLess(tick["n"] - 60000, 200)
             self.assertEqual(hw._pins["next"].level, 0)
             self.assertEqual(hw._pins["next"].trigger, Pin.IRQ_FALLING)
             self.assertEqual(hw._pins["reed"].trigger, Pin.IRQ_FALLING)

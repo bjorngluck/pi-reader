@@ -73,6 +73,7 @@ class FakeHardware:
         self.vsys = 27000
         self._epoch = 1700000000
         self._ticks = 0
+        self.sleeps = []
         self.slept = 0
         self._wake = None
         self.reset_requested = False
@@ -139,6 +140,7 @@ class FakeHardware:
         return self.vsys
 
     def sleep_ms(self, ms):
+        self.sleeps.append(ms)
         self._ticks += ms
 
     def ticks_ms(self):
@@ -365,7 +367,11 @@ class PicoHardware:
             return False
 
         t0 = time.ticks_ms()
-        use_poll = False
+        # lightsleep stops clk_usb unless the device is mounted. Poll instead
+        # while USB is present or the chip has been up for under a minute.
+        # A later lightsleep is capped so one call cannot block for an hour.
+        usb_on = self._pins["usb_present"].value() == 1
+        use_poll = usb_on or time.ticks_ms() < 60000
         while time.ticks_diff(time.ticks_ms(), t0) < timeout_ms:
             if use_poll:
                 time.sleep_ms(50)
@@ -373,6 +379,8 @@ class PicoHardware:
                 remain = timeout_ms - time.ticks_diff(time.ticks_ms(), t0)
                 if remain <= 1:
                     break
+                if remain > 60000:
+                    remain = 60000
                 before = time.ticks_ms()
                 machine.lightsleep(remain)
                 slept = time.ticks_diff(time.ticks_ms(), before)
@@ -397,7 +405,7 @@ class PicoHardware:
     def mount_sd(self):
         import os
         if _sd_mounted():
-            return
+            return True
         from machine import Pin, SPI
         import sdcard
         spi = SPI(
@@ -405,10 +413,12 @@ class PicoHardware:
             sck=Pin(PINS["sd_clk"]), mosi=Pin(PINS["sd_mosi"]), miso=Pin(PINS["sd_miso"]),
         )
         cs = Pin(PINS["sd_cs"], Pin.OUT, value=1)
-        card = sdcard.SDCard(spi, cs)
         try:
+            card = sdcard.SDCard(spi, cs)
             import book
             book.raise_sd_baud(spi, card)
             os.mount(card, "/sd")
-        except OSError as exc:
+        except Exception as exc:
             print("sd", exc)
+            return False
+        return True

@@ -13,7 +13,6 @@ sys.path.insert(0, os.path.join(ROOT, "app"))
 sys.path.insert(0, ROOT)
 
 import board
-import boot
 import gateway.sign as gsign
 import main
 import state
@@ -154,15 +153,15 @@ class OtaTests(unittest.TestCase):
             update.fetch(sd, transport, KEY, hw)
             update.install(sd, app, hw)
             self.assertEqual(open(os.path.join(app, "main.py"), "rb").read(), b"NEW")
-            self.assertEqual(boot.prepare(sd, app, hw), "trial")
-            self.assertEqual(boot.prepare(sd, app, hw), "trial")
-            self.assertEqual(boot.prepare(sd, app, hw), "trial")
-            self.assertEqual(boot.prepare(sd, app, hw), "rollback")
+            self.assertEqual(main.prepare(sd, app, hw), "trial")
+            self.assertEqual(main.prepare(sd, app, hw), "trial")
+            self.assertEqual(main.prepare(sd, app, hw), "trial")
+            self.assertEqual(main.prepare(sd, app, hw), "rollback")
             self.assertEqual(open(os.path.join(app, "main.py"), "rb").read(), b"OLD")
             update.fetch(sd, transport, KEY, hw)
             update.install(sd, app, hw)
-            boot.prepare(sd, app, hw)
-            self.assertTrue(boot.good_sleep(sd))
+            main.prepare(sd, app, hw)
+            self.assertTrue(main.good_sleep(sd))
             self.assertEqual(state.load(sd)["trial"], "")
             self.assertFalse(os.path.exists(os.path.join(sd, "prev", "main.py")))
 
