@@ -168,16 +168,13 @@ class FakeHardware:
 
 
 def _sd_mounted():
-    """True when /sd is already a filesystem. stat or listdir is enough."""
+    """True when /sd is a filesystem other than internal flash.
+
+    A plain /sd directory has the same statvfs as /. Mount over that.
+    """
     import os
     try:
-        os.stat("/sd")
-        return True
-    except OSError:
-        pass
-    try:
-        os.listdir("/sd")
-        return True
+        return os.statvfs("/sd") != os.statvfs("/")
     except OSError:
         return False
 
