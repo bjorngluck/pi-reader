@@ -75,19 +75,22 @@ def _run(root, presses):
 
 class ConfigTests(unittest.TestCase):
     def _presses(self, turns):
-        keys = ["menu"]
+        keys = ["menu", "menu"]
         for i in range(turns):
             keys.append("next" if i % 2 == 0 else "prev")
         return keys
 
     def _after_open(self, calls):
-        self.assertEqual(calls[2], "init")
-        self.assertEqual(calls[3][0], "display_epbk")
-        return calls[4:]
+        for i, call in enumerate(calls):
+            if isinstance(call, tuple) and call[0] == "display_epbk":
+                return calls[i + 1:]
+        self.fail("book did not open")
 
     def test_missing_file_is_every_10(self):
         with tempfile.TemporaryDirectory() as tmp:
-            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
+            folder = os.path.join(tmp, "books")
+            os.makedirs(folder)
+            _book(os.path.join(folder, "a.s17.epbk"), (0xA0, 0xA1))
             calls, text = _run(tmp, self._presses(11))
         rest = self._after_open(calls)
         self.assertEqual(len(rest), 12)
@@ -98,7 +101,9 @@ class ConfigTests(unittest.TestCase):
 
     def test_full_every_3_is_full_on_the_fourth_turn(self):
         with tempfile.TemporaryDirectory() as tmp:
-            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
+            folder = os.path.join(tmp, "books")
+            os.makedirs(folder)
+            _book(os.path.join(folder, "a.s17.epbk"), (0xA0, 0xA1))
             with open(os.path.join(tmp, "config.json"), "w", encoding="utf-8") as handle:
                 json.dump({"full_every": 3, "other": 9}, handle)
             calls, text = _run(tmp, self._presses(4))
@@ -110,7 +115,9 @@ class ConfigTests(unittest.TestCase):
 
     def test_bad_json_is_every_10(self):
         with tempfile.TemporaryDirectory() as tmp:
-            _book(os.path.join(tmp, "a.epbk"), (0xA0, 0xA1))
+            folder = os.path.join(tmp, "books")
+            os.makedirs(folder)
+            _book(os.path.join(folder, "a.s17.epbk"), (0xA0, 0xA1))
             with open(os.path.join(tmp, "config.json"), "w", encoding="utf-8") as handle:
                 handle.write("{")
             calls, text = _run(tmp, self._presses(11))

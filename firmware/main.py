@@ -192,11 +192,15 @@ def load_full_every(root):
     return FULL_EVERY
 
 
-def load_state(root, names):
-    """(cursor, book, page) from state.json. A missing file is page 0.
+def load_state(root, titles, files):
+    """(title cursor, book, page) from state.json. A missing file is page 0.
 
-    A bad file or a book that is not in the list prints one line and is ignored.
+    A bad file or a book that is not in the library prints one line and is ignored.
     """
+    known = {}
+    for title, pairs in files.items():
+        for _size, name in pairs:
+            known[name] = title
     path = _join(root, "state.json")
     try:
         handle = open(path, "rb")
@@ -216,14 +220,14 @@ def load_state(root, names):
     page = data.get("page") if isinstance(data, dict) else None
     if (
         not isinstance(book, str)
-        or book not in names
+        or book not in known
         or isinstance(page, bool)
         or not isinstance(page, int)
         or page < 0
     ):
         print("state ignored")
         return 0, "", 0
-    return names.index(book), book, page
+    return titles.index(known[book]), book, page
 
 
 def save_state(root, book, page):
@@ -431,25 +435,116 @@ def draw(epd, page, polarity, kind, caption=""):
     return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
 
 
-def list_books(root):
-    names = []
+def parse_book_name(name):
+    """(title, size) from `<title>.s<px>.epbk`, or None."""
+    if not name.lower().endswith(".epbk"):
+        return None
+    stem = name[:-5]
+    mark = stem.rfind(".s")
+    if mark <= 0:
+        return None
+    digits = stem[mark + 2:]
+    if not digits.isdigit():
+        return None
+    return stem[:mark], int(digits)
+
+
+def _is_epbk_file(path):
     try:
-        found = os.listdir(root)
+        if os.stat(path)[0] & 0x4000:
+            return False
     except OSError:
-        return names
-    prefix = root if root.endswith("/") else root + "/"
+        return False
+    try:
+        handle = open(path, "rb")
+    except OSError:
+        return False
+    try:
+        return handle.read(4) == b"EPBK"
+    finally:
+        handle.close()
+
+
+def list_library(root):
+    """Sorted titles, and for each a list of (size, filename) sorted by size.
+
+    One row per size. `s07` and `s7` are the same size; the first file name
+    in sort order is the one that is kept. Unsized names and non-EPBK files
+    are skipped.
+    """
+    folder = _join(root, "books")
+    try:
+        found = os.listdir(folder)
+    except OSError:
+        return [], {}
+    prefix = folder if folder.endswith("/") else folder + "/"
+    grouped = {}
     for name in found:
-        if not name.lower().endswith(".epbk"):
+        parsed = parse_book_name(name)
+        if parsed is None:
             continue
-        path = prefix + name
-        try:
-            if os.stat(path)[0] & 0x4000:
+        title, size = parsed
+        if not _is_epbk_file(prefix + name):
+            continue
+        grouped.setdefault(title, []).append((size, name))
+    titles = sorted(grouped)
+    files = {}
+    for title in titles:
+        pairs = grouped[title]
+        pairs.sort()
+        kept = []
+        seen = {}
+        for size, name in pairs:
+            if size in seen:
                 continue
-        except OSError:
-            continue
-        names.append(name)
-    names.sort()
-    return names
+            seen[size] = name
+            kept.append((size, name))
+        files[title] = kept
+    return titles, files
+
+
+def _book_path(root, name):
+    return _join(_join(root, "books"), name)
+
+
+def _page_table(path):
+    """(count, table bytes) from the header. Does not decode a page."""
+    handle = open(path, "rb")
+    try:
+        raw = handle.read(72)
+        if len(raw) < 72:
+            raise ValueError("not an EPBK file")
+        fields = struct.unpack_from(HEADER, raw, 0)
+        if fields[0] != b"EPBK":
+            raise ValueError("not an EPBK file")
+        count = fields[10]
+        handle.seek(fields[11])
+        blob = handle.read(count * 24)
+    finally:
+        handle.close()
+    if len(blob) != count * 24:
+        raise ValueError("page table")
+    return count, blob
+
+
+def start_char(path, page):
+    """Code-point offset of the first character on this page. Out of range is 0."""
+    count, blob = _page_table(path)
+    if page < 0 or page >= count:
+        return 0
+    return struct.unpack_from(ENTRY, blob, page * 24)[4]
+
+
+def page_for_char(path, offset):
+    """Last page whose start_char is less than or equal to offset."""
+    count, blob = _page_table(path)
+    found = 0
+    index = 0
+    while index < count:
+        if struct.unpack_from(ENTRY, blob, index * 24)[4] <= offset:
+            found = index
+        index += 1
+    return found
 
 
 def read_page(path, n):
@@ -746,44 +841,87 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
     return "timeout", None
 
 
-def _paint(panel, root, names, cursor, view, book, page, screens, kind):
-    if view == "list":
-        if names:
-            image = list_image(names, cursor)
-            shown = (names[cursor], None)
-        else:
-            image = text_image(["no books"])
-            shown = ("", None)
+def _paint(panel, root, titles, files, title_i, size_i, view, book, page, screens, kind):
+    caption = ""
+    if view == "page":
+        image, polarity, _count = read_page(_book_path(root, book), page)
+        shown = (book, page)
+        if titles:
+            caption = titles[title_i]
+    elif view == "sizes" and titles:
+        pairs = files[titles[title_i]]
+        rows = []
+        for size, _name in pairs:
+            rows.append("%d" % size)
+        image = list_image(rows, size_i)
+        shown = (titles[title_i], pairs[size_i][0])
+        polarity = 0
+    elif titles:
+        image = list_image(titles, title_i)
+        shown = (titles[title_i], None)
         polarity = 0
     else:
-        image, polarity, _count = read_page(_join(root, book), page)
-        shown = (book, page)
-    caption = book_caption(book) if view == "page" else ""
+        image = text_image(["no books"])
+        shown = ("", None)
+        polarity = 0
     draw(panel, image, polarity, kind, caption)
     if screens is not None:
         screens.append(shown)
 
 
-def _press(names, cursor, view, book, page, count, key, remembered=None):
-    if view == "list":
-        if key == "next" and names and cursor < len(names) - 1:
-            return cursor + 1, view, book, page, count, True
-        if key == "prev" and cursor > 0:
-            return cursor - 1, view, book, page, count, True
-        if key == "menu" and names:
-            chosen = names[cursor]
+def _size_cursor(pairs, filename):
+    index = 0
+    for i, (_size, name) in enumerate(pairs):
+        if name == filename:
+            return i
+    return index
+
+
+def _press(titles, files, title_i, size_i, view, book, page, count, key, remembered=None):
+    """Return title, size, view, book, page, count, changed, remap.
+
+    remap is true when a different size of the same title should open at
+    start_char instead of the saved page index.
+    """
+    if view == "titles":
+        if key == "next" and titles and title_i < len(titles) - 1:
+            return title_i + 1, size_i, view, book, page, count, True, False
+        if key == "prev" and title_i > 0:
+            return title_i - 1, size_i, view, book, page, count, True, False
+        if key == "menu" and titles:
+            pairs = files[titles[title_i]]
+            picked = 0
+            if remembered is not None:
+                picked = _size_cursor(pairs, remembered[0])
+            return title_i, picked, "sizes", book, page, count, True, False
+        return title_i, size_i, view, book, page, count, False, False
+    if view == "sizes":
+        pairs = files[titles[title_i]]
+        if key == "back":
+            return title_i, size_i, "titles", book, page, count, True, False
+        if key == "next" and size_i < len(pairs) - 1:
+            return title_i, size_i + 1, view, book, page, count, True, False
+        if key == "prev" and size_i > 0:
+            return title_i, size_i - 1, view, book, page, count, True, False
+        if key == "menu" and pairs:
+            filename = pairs[size_i][1]
             open_page = 0
-            if remembered is not None and remembered[0] == chosen:
+            remap = False
+            if remembered is not None and remembered[0] == filename:
                 open_page = remembered[1]
-            return cursor, "page", chosen, open_page, 0, True
-        return cursor, view, book, page, count, False
+            elif remembered is not None and parse_book_name(remembered[0]) is not None:
+                saved = parse_book_name(remembered[0])
+                if saved[0] == titles[title_i]:
+                    remap = True
+            return title_i, size_i, "page", filename, open_page, 0, True, remap
+        return title_i, size_i, view, book, page, count, False, False
     if key == "back":
-        return cursor, "list", book, page, count, True
+        return title_i, size_i, "sizes", book, page, count, True, False
     if key == "next" and page + 1 < count:
-        return cursor, view, book, page + 1, count, True
+        return title_i, size_i, view, book, page + 1, count, True, False
     if key == "prev" and page > 0:
-        return cursor, view, book, page - 1, count, True
-    return cursor, view, book, page, count, False
+        return title_i, size_i, view, book, page - 1, count, True, False
+    return title_i, size_i, view, book, page, count, False, False
 
 
 def run(root="/sd", presses=None, screens=None, panel=None):
@@ -803,15 +941,16 @@ def run(root="/sd", presses=None, screens=None, panel=None):
         for name, pin in pins:
             last[name] = pin.value()
     every = load_full_every(root)
-    names = list_books(root)
-    cursor, saved_book, saved_page = load_state(root, names)
-    view = "list"
+    titles, files = list_library(root)
+    title_i, saved_book, saved_page = load_state(root, titles, files)
+    size_i = 0
+    view = "titles"
     book = ""
     page = 0
     count = 0
     partials = 0
     panel_asleep = False
-    _paint(panel, root, names, cursor, view, book, page, screens, "full")
+    _paint(panel, root, titles, files, title_i, size_i, view, book, page, screens, "full")
     while True:
         from_sleep = False
         if presses is not None:
@@ -829,7 +968,9 @@ def run(root="/sd", presses=None, screens=None, panel=None):
                 continue
             if reason == "cover":
                 partials = 0
-                _paint(panel, root, names, cursor, view, book, page, screens, "full")
+                _paint(
+                    panel, root, titles, files, title_i, size_i,
+                    view, book, page, screens, "full")
                 panel_asleep = False
                 continue
             from_sleep = True
@@ -838,37 +979,56 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             if key is None:
                 continue
         prev_view = view
-        cursor, view, book, page, count, changed = _press(
-            names, cursor, view, book, page, count, key,
+        title_i, size_i, view, book, page, count, changed, remap = _press(
+            titles, files, title_i, size_i, view, book, page, count, key,
             (saved_book, saved_page))
         if not changed:
             if from_sleep:
                 partials = 0
-                _paint(panel, root, names, cursor, view, book, page, screens, "full")
+                _paint(
+                    panel, root, titles, files, title_i, size_i,
+                    view, book, page, screens, "full")
                 panel_asleep = False
             continue
         if view == "page" and prev_view != "page":
-            count = page_count(_join(root, book))
+            if remap and saved_book:
+                try:
+                    page = page_for_char(
+                        _book_path(root, book),
+                        start_char(_book_path(root, saved_book), saved_page))
+                except KeyboardInterrupt:
+                    raise
+                except Exception:
+                    page = 0
+            count = page_count(_book_path(root, book))
             if page < 0 or page >= count:
                 page = 0
             partials = 0
-            _paint(panel, root, names, cursor, view, book, page, screens, "full")
+            _paint(
+                panel, root, titles, files, title_i, size_i,
+                view, book, page, screens, "full")
             save_state(root, book, page)
             saved_book, saved_page = book, page
-        elif view == "list" and prev_view == "page":
-            _paint(panel, root, names, cursor, view, book, page, screens, "full")
+        elif prev_view == "page" and view != "page":
+            _paint(
+                panel, root, titles, files, title_i, size_i,
+                view, book, page, screens, "full")
         elif view == "page":
             if from_sleep:
                 partials = 0
                 kind = "full"
             else:
                 kind, partials = plan(partials, every)
-            _paint(panel, root, names, cursor, view, book, page, screens, kind)
+            _paint(
+                panel, root, titles, files, title_i, size_i,
+                view, book, page, screens, kind)
             save_state(root, book, page)
             saved_book, saved_page = book, page
         else:
             kind = "full" if from_sleep else "partial"
-            _paint(panel, root, names, cursor, view, book, page, screens, kind)
+            _paint(
+                panel, root, titles, files, title_i, size_i,
+                view, book, page, screens, kind)
         panel_asleep = False
 
 
