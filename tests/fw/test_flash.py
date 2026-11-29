@@ -15,6 +15,7 @@ LINES = (
     "firmware/certs/isrgrootx2.pem -> isrgrootx2.pem",
     "firmware/epd.py -> epd.py",
     "firmware/sdcard.py -> sdcard.py",
+    "firmware/link.py -> link.py",
     "firmware/main.py -> main.py",
 )
 

@@ -359,15 +359,15 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(kinds, [
             "init", "display",
             "display_partial", "display_partial", "display_partial",
-            "init", "display_epbk",
+            "display_partial",
             "display_partial", "display_partial",
-            "init", "display",
+            "display_partial",
             "display_partial", "display_partial",
-            "init", "display_epbk",
+            "display_partial",
         ])
-        opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_epbk"]
-        self.assertEqual(opened[0][1], b"\xa0")
-        self.assertEqual(opened[1][1], b"\xb0")
+        opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
+        self.assertEqual(opened[3][1], b"\x5f")
+        self.assertEqual(opened[9][1], b"\x4f")
 
     def _two_books(self, tmp):
         _lib(tmp, "a", (0xA0, 0xA1))
@@ -500,8 +500,8 @@ class ReaderTests(unittest.TestCase):
                 handle.write(payload)
             panel = Panel()
             main.run(root=tmp, presses=["menu", "menu"], screens=[], panel=panel)
-        opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_epbk"]
-        self.assertEqual(opened[0][1], b"\xa0")
+        opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
+        self.assertEqual(opened[-1][1], b"\x5f")
         with open(os.path.join(ROOT, "firmware", "main.py"), encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("def _packbits_viper", text)
@@ -629,6 +629,71 @@ class ReaderTests(unittest.TestCase):
         finally:
             os.listdir = original
 
+    def test_corner_mark_sits_left_of_the_charge(self):
+        def native_set(image, px, py):
+            nx = (main.PORTRAIT_H - 1) - py
+            ny = px
+            index = ny * (main.WIDTH // 8) + (nx >> 3)
+            mask = 1 << (7 - (nx & 7))
+            return (image[index] & mask) != 0
+
+        image = bytearray(main.PAGE)
+        main.stamp(image, "", "83%", 0, "up")
+        batt_x = main.PORTRAIT_W - main.LABEL_MARGIN - main.GLYPH * len("83%")
+        mark_x = batt_x - main.LABEL_GAP - main.MARK_W
+        # Polarity 0 clears ink. Row 0 of the arc mark has ink at x+1.
+        self.assertFalse(native_set(image, mark_x + 1, main.LABEL_Y))
+        self.assertTrue(native_set(image, mark_x, main.LABEL_Y))
+        ring = bytearray(main.PAGE)
+        main.stamp(ring, "", "83%", 0, "ap")
+        self.assertFalse(native_set(ring, mark_x + 2, main.LABEL_Y))
+        self.assertNotEqual(image, ring)
+
+    def test_link_mode_names_the_radio(self):
+        import sys
+        import types
+        import link
+
+        net = types.ModuleType("network")
+
+        class _Nic:
+            def __init__(self):
+                self.on = False
+                self.joined = False
+                self.code = 0
+
+            def active(self, value=None):
+                if value is None:
+                    return self.on
+                self.on = value
+                return None
+
+            def isconnected(self):
+                return self.joined
+
+            def status(self):
+                return self.code
+
+        ap = _Nic()
+        sta = _Nic()
+        net.AP_IF = 1
+        net.STA_IF = 0
+        net.WLAN = lambda kind: ap if kind == 1 else sta
+        sys.modules["network"] = net
+        try:
+            self.assertEqual(link.mode(), "")
+            sta.on = True
+            sta.joined = True
+            self.assertEqual(link.mode(), "up")
+            sta.joined = False
+            sta.code = 2
+            self.assertEqual(link.mode(), "up")
+            ap.on = True
+            self.assertEqual(link.mode(), "ap")
+            self.assertEqual(main.link_mark(), "ap")
+        finally:
+            sys.modules.pop("network", None)
+
     def test_main_has_no_radio(self):
         path = os.path.join(ROOT, "firmware", "main.py")
         with open(path, encoding="utf-8") as handle:
@@ -677,7 +742,7 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(kinds, [
             "init", "display",
             "display_partial",
-            "init", "display_epbk",
+            "display_partial",
             "display_partial",
         ])
         self.assertNotIn("sleep", kinds)
@@ -822,7 +887,7 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(kinds, [
             "init", "display",
             "sleep",
-            "init", "display",
+            "display_partial",
         ])
 
     def test_button_under_the_cover_is_a_full_then_partials_resume(self):
@@ -862,10 +927,9 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(kinds, [
             "init", "display",
             "sleep", "init", "display",
-            "sleep", "init", "display_epbk",
-            "sleep", "init", "display_epbk",
-            "sleep",
-            "init", "display_epbk",
+            "sleep", "display_partial",
+            "sleep", "display_partial",
+            "sleep", "display_partial",
             "display_partial",
         ])
         self.assertEqual(panel.calls[-1][1], b"\x5d")
@@ -893,10 +957,9 @@ class ReaderTests(unittest.TestCase):
             ("a.s17.epbk", 0),
             ("a.s17.epbk", 0),
         ])
-        epbk = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_epbk"]
-        self.assertEqual(len(epbk), 2)
-        self.assertEqual(epbk[0][1], b"\xa0")
-        self.assertEqual(epbk[1][1], b"\xa0")
+        pages = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
+        self.assertEqual(pages[-1][1], pages[-2][1])
+        self.assertEqual(pages[-1][1], b"\x5f")
 
 
 class LabelTests(unittest.TestCase):
@@ -960,6 +1023,11 @@ class LabelTests(unittest.TestCase):
         name_end = main.LABEL_MARGIN + main.GLYPH * len(clipped)
         batt_x = main.PORTRAIT_W - main.LABEL_MARGIN - main.GLYPH * len(battery)
         self.assertLessEqual(name_end + main.LABEL_GAP, batt_x)
+        marked = main.clip_caption("N" * 80, battery, "up")
+        mark_x = batt_x - main.LABEL_GAP - main.MARK_W
+        marked_end = main.LABEL_MARGIN + main.GLYPH * len(marked)
+        self.assertLessEqual(marked_end + main.LABEL_GAP, mark_x)
+        self.assertLess(len(marked), len(clipped))
 
     def test_portrait_corners_match_rotate270(self):
         portrait = bytearray(main.PAGE)
@@ -976,8 +1044,8 @@ class LabelTests(unittest.TestCase):
         seen = []
         real = main.stamp
 
-        def wrap(image, caption, battery, polarity):
-            real(image, caption, battery, polarity)
+        def wrap(image, caption, battery, polarity, mark=""):
+            real(image, caption, battery, polarity, mark)
             seen.append((caption, battery, polarity, image[0]))
 
         main.stamp = wrap
@@ -1019,7 +1087,7 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(kinds, [
             "init", "display",
             "display_partial",
-            "init", "display_epbk",
+            "display_partial",
             "display_partial",
         ])
 

@@ -8,17 +8,28 @@ GATEWAY_DEFAULT = "https://gateway.example:8443"
 _ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
 
 
-def need_setup(wifi, reader):
-    """True when the home network or the reader key is missing."""
-    return not _usable_wifi(wifi) or not _usable_reader(reader)
+def need_setup(wifi, reader, config=None):
+    """True only when no network is saved. A saved network is joined directly."""
+    return wifi_credentials(wifi, config) is None
+
+
+def wifi_credentials(wifi, config=None):
+    """SSID and password from wifi.json, or from config.json when that is where they are."""
+    return _credential_pair(wifi) or _credential_pair(config)
+
+
+def _credential_pair(obj):
+    if not isinstance(obj, dict):
+        return None
+    ssid = str(obj.get("ssid") or "").strip()
+    password = str(obj.get("password") or "")
+    if not ssid or not password:
+        return None
+    return ssid, password
 
 
 def _usable_wifi(obj):
-    return (
-        isinstance(obj, dict)
-        and bool(str(obj.get("ssid") or "").strip())
-        and bool(str(obj.get("password") or "").strip())
-    )
+    return _credential_pair(obj) is not None
 
 
 def _usable_reader(obj):
@@ -203,11 +214,28 @@ def merge_names(*groups):
     return names
 
 
-def network_names(rows):
-    """Unique network names from a scan, strongest first is not required."""
-    seen = {}
-    names = []
-    for row in rows:
+def _row_name_rssi(row):
+    raw = row[0] if row else ""
+    if isinstance(raw, (bytes, bytearray)):
+        try:
+            name = bytes(raw).decode("utf-8").strip()
+        except UnicodeError:
+            return "", -120
+    else:
+        name = str(raw).strip()
+    rssi = -120
+    if row and len(row) > 3:
+        try:
+            rssi = int(row[3])
+        except (TypeError, ValueError):
+            rssi = -120
+    return name, rssi
+
+
+def network_names(rows, limit=3):
+    """The strongest unique names. RSSI is column 3. Higher is stronger."""
+    best = {}
+    for row in rows or []:
         raw = row[0] if row else ""
         if isinstance(raw, bytes):
             try:
@@ -215,19 +243,24 @@ def network_names(rows):
             except UnicodeError:
                 continue
         name = str(raw).strip()
-        if not name or name in seen:
+        if not name:
             continue
-        seen[name] = True
-        names.append(name)
-    names.sort()
-    return names
+        rssi = -120
+        if len(row) > 3:
+            try:
+                rssi = int(row[3])
+            except (TypeError, ValueError):
+                rssi = -120
+        if name not in best or rssi > best[name]:
+            best[name] = rssi
+    ranked = sorted(best.items(), key=lambda item: (-item[1], item[0]))
+    return [name for name, _rssi in ranked[:limit]]
 
 
 def apply(fields, ntp, join, pair, save_wifi, save_reader, ident):
-    """Save, join, set the clock, then pair.
+    """Save the attempt, join, then mark it joined.
 
-    Returns paired, empty, wifi, ntp, tls, or pair.
-    reader.json is written only after a 200 and a key.
+    The gateway is not contacted. Returns joined, empty, or the join error.
     """
     if not fields:
         return "empty"
@@ -244,22 +277,14 @@ def apply(fields, ntp, join, pair, save_wifi, save_reader, ident):
         if not text or text == "wifi":
             return "Could not join that Wi-Fi"
         return text
-    try:
-        ntp()
-    except Exception:
-        return "ntp"
-    try:
-        status, key = pair(fields["gateway"], fields["code"], ident)
-    except Exception:
-        return "tls"
-    if status != 200 or not key:
-        return "pair"
-    save_reader({
-        "device_id": ident,
+    save_wifi({
+        "ssid": fields["ssid"],
+        "password": fields["password"],
         "gateway": fields["gateway"],
-        "key": key,
+        "code": fields["code"],
+        "joined": True,
     })
-    return "paired"
+    return "joined"
 
 
 def _page(body):
@@ -276,8 +301,9 @@ def _page(body):
         "padding:14px;border:1px solid #333;border-radius:10px}"
         "button{width:100%;font-size:22px;padding:16px;margin-top:28px;"
         "background:#111;color:#fff;border:0;border-radius:10px}"
-        "a.rescan{display:inline-block;margin:0 0 8px 12px;padding:10px 14px;"
-        "font-size:18px;background:#111;color:#fff;text-decoration:none;border-radius:10px}"
+        "label.pick{display:flex;align-items:center;font-size:22px;font-weight:400;"
+        "padding:14px;border:1px solid #ccc;border-radius:10px;margin:8px 0}"
+        "label.pick input{width:auto;min-height:0;margin:0 12px 0 0;padding:0}"
         "</style></head><body>"
         + body
         + "</body></html>"
@@ -304,29 +330,33 @@ def form_html(networks=None, notice="", previous=None):
     password = str(earlier.get("password") or "")
     gateway = str(earlier.get("gateway") or "").strip() or GATEWAY_DEFAULT
     code = str(earlier.get("code") or "")
-    names = merge_names(networks, [ssid] if ssid else [])
-    ssid_head = (
-        "<div style=\"display:flex;align-items:center;justify-content:space-between\">"
-        "<label style=\"margin:20px 0 8px\">Wifi Network</label>"
-        "<a class=rescan href=\"/rescan\">Rescan</a></div>"
-    )
+    names = []
+    for name in list(networks or []):
+        text = str(name or "").strip()
+        if text and text not in names:
+            names.append(text)
+    if ssid and ssid not in names:
+        names.insert(0, ssid)
+    chosen = ssid if ssid in names else (names[0] if names else "")
     if names:
-        options = ["<option value=\"\">Choose a network</option>"]
+        options = []
         for name in names:
             safe = _html(name)
-            picked = " selected" if name == ssid else ""
-            options.append("<option value=\"%s\"%s>%s</option>" % (safe, picked, safe))
+            mark = " checked" if name == chosen else ""
+            options.append(
+                "<label class=pick><input type=radio name=ssid value=\"%s\"%s>%s</label>"
+                % (safe, mark, safe)
+            )
         wifi = (
-            ssid_head
-            + "<select name=ssid>"
+            "<label>Wifi Network</label>"
             + "".join(options)
-            + "</select><label>Or type a name</label>"
+            + "<label>Or type a name</label>"
             "<input name=ssid_other autocapitalize=none autocorrect=off>"
         )
     else:
         wifi = (
-            ssid_head
-            + "<input name=ssid value=\""
+            "<label>Wifi Network</label>"
+            "<input name=ssid value=\""
             + _html(ssid)
             + "\" autocapitalize=none autocorrect=off>"
         )
@@ -371,8 +401,10 @@ def run():
             print("setup failed")
             return
     wifi = _read_json("/sd/wifi.json")
-    reader = _read_json("/sd/reader.json")
-    if not need_setup(wifi, reader):
+    config = _read_json("/sd/config.json")
+    creds = wifi_credentials(wifi, config)
+    if creds:
+        _join_saved(wifi, creds)
         return
     while True:
         _show(confirm_lines())
@@ -384,10 +416,16 @@ def run():
                 _read_json("/sd/ap.json"), os.urandom(8), lambda obj: _save("ap.json", obj))
             ident = device_id(os.urandom(4))
             _show(["Looking for Wi-Fi networks"])
-            networks = _scan(down=True)
-            _show(panel_lines(password))
+            networks = _scan_best()
+            ap = _start_ap(password)
+            lines = panel_lines(password)
+            if networks:
+                lines = lines + ["", "Networks:"] + list(networks)
+            else:
+                lines = lines + ["", "No networks found"]
+            _show(lines)
             _collect()
-            _serve(password, ident, networks)
+            _serve(password, ident, networks, ap)
             return
         except Exception as exc:
             _note_error(exc)
@@ -526,28 +564,92 @@ def _show(lines):
     import main
     import epd
     panel = epd.EPD(10, 11, 9, 8, 12, 13)
-    main.draw(panel, main.rotate270(portrait_setup(lines)), 0, "full")
+    main.draw(panel, main.rotate270(portrait_setup(lines)), 0, "partial")
 
 
-def _scan(down=True):
-    """Scan for the phone's network list.
+# Chip command for "set iovar". scan() itself always asks for the short default.
+SET_VAR = 0x20F
+# Milliseconds to sit on each 2.4 GHz channel. The firmware default is about
+# 110, and that pass finishes in about 1.3 seconds and can hear nothing.
+PASSIVE_DWELL_MS = 300
 
-    down=False leaves the radio up. Setup uses that so the access point,
-    which is already broadcasting, is not switched off to scan.
+
+def iovar_u32(name, value):
+    """Bytes for a chip variable: the name, a 0, then a little-endian integer."""
+    raw = name.encode("utf-8") + b"\x00"
+    buf = bytearray(len(raw) + 4)
+    buf[: len(raw)] = raw
+    buf[len(raw)] = value & 0xFF
+    buf[len(raw) + 1] = (value >> 8) & 0xFF
+    buf[len(raw) + 2] = (value >> 16) & 0xFF
+    buf[len(raw) + 3] = (value >> 24) & 0xFF
+    return buf
+
+
+def listen(sta, passes=3, dwell_ms=PASSIVE_DWELL_MS, pause=None):
+    """Passive scans with a longer per-channel listen. Stops once 3 names are in.
+
+    A scan that raises is not an empty result. If every pass raises, the last
+    error is raised so the panel does not say no networks were found.
     """
-    import network
-    sta = network.WLAN(network.STA_IF)
-    sta.active(True)
     try:
-        rows = sta.scan()
+        sta.ioctl(SET_VAR, iovar_u32("scan_passive_time", dwell_ms))
     except Exception:
-        rows = []
-    if down:
+        pass
+    rows_all = []
+    seen = {}
+    last_error = None
+    for n in range(passes):
         try:
-            sta.active(False)
-        except Exception:
-            pass
-    return network_names(rows)
+            found = sta.scan(passive=True) or []
+        except Exception as exc:
+            last_error = exc
+            found = []
+        for row in found:
+            name, rssi = _row_name_rssi(row)
+            if not name:
+                continue
+            rows_all.append((name, b"", 0, rssi))
+            seen[name] = True
+        if len(seen) >= 3 or n + 1 == passes:
+            break
+        if pause:
+            pause(n)
+    if not rows_all and last_error is not None:
+        raise last_error
+    return network_names(rows_all, limit=8)
+
+
+def _scan_best():
+    """Scan with the access point off. One pass listens longer than the default."""
+    import network
+    import time
+    try:
+        import rp2
+        rp2.country("DE")
+    except Exception:
+        pass
+    try:
+        network.WLAN(network.AP_IF).active(False)
+    except Exception:
+        pass
+    sta = network.WLAN(network.STA_IF)
+    try:
+        sta.active(False)
+    except Exception:
+        pass
+    time.sleep(0.2)
+    sta.active(True)
+    time.sleep(0.8)
+    try:
+        sta.config(pm=0xa11140)
+    except Exception:
+        pass
+
+    def pause(n):
+        time.sleep(0.05 + 0.03 * n)
+
+    return listen(sta, pause=pause)
 
 
 def ap_should_stop(seen, connected, elapsed_ms, limit_ms=180000):
@@ -563,12 +665,13 @@ def ap_should_stop(seen, connected, elapsed_ms, limit_ms=180000):
     return "", seen
 
 
-def _serve(password, ident, networks):
+def _serve(password, ident, networks, ap=None):
     notice = {"text": ""}
     found = {"names": list(networks or [])}
     import socket
     import time
-    ap = _start_ap(password)
+    if ap is None:
+        ap = _start_ap(password)
     started = time.ticks_ms()
     seen = False
     addr = socket.getaddrinfo("0.0.0.0", 80)[0][-1]
@@ -622,11 +725,69 @@ def _ap_has_client(ap):
 
 
 def _start_ap(password):
+    """Start pi-reader once. The name is set before the radio comes up."""
     import network
     ap = network.WLAN(network.AP_IF)
-    ap.active(True)
-    ap.config(essid=SSID, password=password)
+    try:
+        ap.config(essid=SSID, password=password)
+        ap.active(True)
+    except Exception:
+        ap.active(True)
+        ap.config(essid=SSID, password=password)
+    try:
+        network.WLAN(network.STA_IF).active(False)
+    except Exception:
+        pass
     return ap
+
+
+def station_connect(sta, ssid, password):
+    """The normal Pico station call. No security override and no power-save change."""
+    sta.connect(ssid, password)
+
+
+def connect_saved(ssid, password, seconds=30):
+    """Join the saved network and leave the setup access point off.
+
+    This is the same sequence that works on a Pico which never opens an
+    access point: station on, connect, wait until it has an address.
+    """
+    import network
+    import time
+    sta = network.WLAN(network.STA_IF)
+    sta.active(True)
+    time.sleep(1)
+    station_connect(sta, ssid, password)
+    count = 0
+    while count < seconds:
+        if sta.isconnected():
+            return ""
+        time.sleep(1)
+        count += 1
+    if sta.isconnected():
+        return ""
+    status = 0
+    try:
+        status = sta.status()
+    except Exception:
+        status = 0
+    return _join_reason(status) or ("Could not join that Wi-Fi (%s)" % status)
+
+
+def _join_saved(wifi, creds):
+    """Connect with the saved SSID and password. Do not open the setup network."""
+    ssid, password = creds
+    _show(["Joining", ssid])
+    reason = connect_saved(ssid, password, 30)
+    print("join", reason or "ok")
+    if reason:
+        _show([reason])
+        return
+    if isinstance(wifi, dict):
+        stored = dict(wifi)
+        stored["joined"] = True
+        _save("wifi.json", stored)
+    _show(["Joined"])
 
 
 def _join_reason(status):
@@ -638,32 +799,13 @@ def _join_reason(status):
 
 
 def _try_join(ssid, password, seconds):
-    import network
-    import time
-    sta = network.WLAN(network.STA_IF)
-    sta.active(True)
-    time.sleep(0.5)
-    try:
-        sta.disconnect()
-    except Exception:
-        pass
-    sta.connect(ssid, password)
-    loops = seconds * 2
-    count = 0
-    while count < loops:
-        if sta.isconnected():
-            return ""
-        status = 0
-        try:
-            status = sta.status()
-        except Exception:
-            status = 0
-        reason = _join_reason(status)
-        if reason:
-            return reason
-        time.sleep(0.5)
-        count += 1
-    return "Could not join that Wi-Fi"
+    """Standard station join. network.WLAN is the Pico CYW43 driver.
+
+    Link status is stale for a while after connect, so a -2 right away is
+    not "network not found". Only the state after the full wait counts.
+    The station is already up. Turning it off here powers the chip down.
+    """
+    return connect_saved(ssid, password, seconds)
 
 
 def _restore_ap():
@@ -677,23 +819,26 @@ def _restore_ap():
 
 
 def _join(ssid, password):
-    """Join the home network. The access point is paused for a second try."""
+    """Join the home network with the access point off.
+
+    The station is turned on before the access point is turned off, so the
+    chip stays powered. Turning the access point back on drops the join, so
+    it stays off after a success. A failure brings it back for another try.
+    """
     import network
     import time
-    reason = _try_join(ssid, password, 20)
-    if not reason:
-        return
     ap = network.WLAN(network.AP_IF)
+    sta = network.WLAN(network.STA_IF)
+    sta.active(True)
+    time.sleep(0.2)
     try:
         ap.active(False)
     except Exception:
         pass
     time.sleep(0.5)
-    try:
-        reason = _try_join(ssid, password, 25)
-    finally:
-        _restore_ap()
+    reason = _try_join(ssid, password, 30)
     if reason:
+        _restore_ap()
         raise OSError(reason)
 
 
@@ -729,32 +874,6 @@ def _previous_fields():
     return stored
 
 
-def _rescan(found):
-    """Pause the access point so the scan can hear other channels, then merge."""
-    import time
-    earlier = _previous_fields()
-    ssid = str(earlier.get("ssid") or "").strip()
-    _show(["Rescanning networks", "", "The phone will disconnect", "Reconnect and reload"])
-    import network
-    ap = network.WLAN(network.AP_IF)
-    try:
-        ap.active(False)
-    except Exception:
-        pass
-    time.sleep(0.4)
-    try:
-        fresh = _scan(down=True)
-    finally:
-        _restore_ap()
-    found["names"] = merge_names(found.get("names"), fresh, [ssid] if ssid else [])
-    stored = _read_json("/sd/ap.json")
-    pw = ""
-    if isinstance(stored, dict):
-        pw = str(stored.get("password") or "")
-    if pw:
-        _show(panel_lines(pw))
-
-
 def _handle(conn, ident, found, notice):
     data = b""
     while b"\r\n\r\n" not in data:
@@ -783,23 +902,21 @@ def _handle(conn, ident, found, notice):
         rest += part
     done = False
     try:
-        if path.split("?")[0] == "/rescan":
-            _rescan(found)
-            body = form_html(
-                _network_names(found), notice["text"], _previous_fields(),
-            ).encode("utf-8")
-        elif method == "POST":
+        if method == "POST":
+            fields = form_fields(parse_form(rest[:length]))
+            if fields:
+                _show(["Joining", fields["ssid"]])
             outcome = apply(
-                form_fields(parse_form(rest[:length])),
+                fields,
                 _ntp, _join, _pair,
                 lambda obj: _save("wifi.json", obj),
                 lambda obj: _save("reader.json", obj),
                 ident,
             )
             body = result_html(outcome).encode("utf-8")
-            if outcome == "paired":
+            if outcome == "joined" or outcome == "paired":
                 notice["text"] = ""
-                _show(["Paired"])
+                _show(["Joined"])
                 done = True
             else:
                 notice["text"] = outcome

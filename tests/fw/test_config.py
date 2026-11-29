@@ -81,9 +81,13 @@ class ConfigTests(unittest.TestCase):
         return keys
 
     def _after_open(self, calls):
+        """Turns after the open. Open is the second partial: list, sizes, page."""
+        seen = 0
         for i, call in enumerate(calls):
-            if isinstance(call, tuple) and call[0] == "display_epbk":
-                return calls[i + 1:]
+            if isinstance(call, tuple) and call[0] == "display_partial":
+                seen += 1
+                if seen == 2:
+                    return calls[i + 1:]
         self.fail("book did not open")
 
     def test_missing_file_is_every_10(self):
