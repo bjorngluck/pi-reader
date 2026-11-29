@@ -38,7 +38,7 @@ USB-present GP6 is an input with no pull. High means USB is present, and the rea
 
 ### Battery
 
-Every paint stamps the MAX17048 charge at the portrait top right. The number is the integer percent from the SOC register, on the same scale as [bench/pico/04_gauge.py](../bench/pico/04_gauge.py). If the gauge is missing, that corner shows VSYS from ADC3, in volts. GP25 is driven high only for that read, then restored. An open page also stamps the title, without the size suffix, at the top left. The labels are part of the same refresh. Nothing stores or uploads the reading.
+Every paint stamps the MAX17048 charge at the portrait top right. A joined station adds a small arc mark just left of that number. While the setup access point is up, that spot is a ring instead. The book still does not join or start a radio. The number is the integer percent from the SOC register, on the same scale as [bench/pico/04_gauge.py](../bench/pico/04_gauge.py). If the gauge is missing, that corner shows VSYS from ADC3, in volts. GP25 is driven high only for that read, then restored. An open page also stamps the title, without the size suffix, at the top left. The labels are part of the same refresh. Nothing stores or uploads the reading.
 
 ### Onboard
 

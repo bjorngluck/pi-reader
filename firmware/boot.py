@@ -1,5 +1,5 @@
-# Setup when the home network or the reader key is missing. Then the book starts.
-# The short pause lets a USB flash interrupt before the access point opens.
+# Join the saved network when one is stored. Otherwise wait for a button.
+# The short pause lets a USB flash interrupt before the radio starts.
 
 import time
 time.sleep(8)

@@ -46,11 +46,13 @@ class _Ssl:
 
 class SetupTests(unittest.TestCase):
     def test_missing_file_needs_setup(self):
-        wifi = {"ssid": "home", "password": "secret"}
+        wifi = {"ssid": "home", "password": "secret", "joined": True}
         reader = {"device_id": "r-ab", "gateway": "https://gateway.example:8443", "key": "aa"}
         self.assertFalse(setup_ap.need_setup(wifi, reader))
+        self.assertFalse(setup_ap.need_setup(wifi, None))
         self.assertTrue(setup_ap.need_setup(None, reader))
-        self.assertTrue(setup_ap.need_setup(wifi, None))
+        self.assertFalse(setup_ap.need_setup({"ssid": "home", "password": "secret"}, reader))
+        self.assertFalse(setup_ap.need_setup(None, None, {"ssid": "home", "password": "secret"}))
         self.assertTrue(setup_ap.need_setup({"ssid": "home"}, reader))
 
     def test_panel_shows_the_session(self):
@@ -101,7 +103,6 @@ class SetupTests(unittest.TestCase):
             "Cafe@Home",
         )
         self.assertIn("Wifi Network", page)
-        self.assertIn("href=\"/rescan\"", page)
         self.assertIn("Wrong Wi-Fi password", setup_ap.form_html(None, "Wrong Wi-Fi password"))
         self.assertEqual(setup_ap.failure_lines("Wrong Wi-Fi password", "samepass")[0], "Wrong Wi-Fi password")
         self.assertEqual(setup_ap.ap_should_stop(False, False, 179000), ("", False))
@@ -124,14 +125,20 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(setup_ap._ap_has_client(_StatusAp()))
         self.assertTrue(setup_ap._ap_has_client(_StationAp()))
         names = setup_ap.network_names([
-            (b"Home",), (b"Home",), (b"",), ("Cafe",),
+            (b"Weak", b"", 1, -80),
+            (b"Near", b"", 6, -40),
+            (b"Far", b"", 11, -90),
+            (b"Mid", b"", 3, -60),
+            (b"Near", b"", 6, -55),
         ])
-        self.assertEqual(names, ["Cafe", "Home"])
+        self.assertEqual(names, ["Near", "Mid", "Weak"])
         listed = setup_ap.form_html(names)
-        self.assertIn("<select name=ssid>", listed)
-        self.assertIn("Cafe", listed)
-        self.assertIn("href=\"/rescan\"", listed)
-        self.assertEqual(setup_ap.merge_names(["Home"], ["Home", "Shed"], ["Cafe@Home"]), ["Cafe@Home", "Home", "Shed"])
+        self.assertIn("type=radio name=ssid", listed)
+        self.assertIn("value=\"Near\" checked", listed)
+        self.assertIn("Mid", listed)
+        self.assertIn("Weak", listed)
+        self.assertNotIn("Far", listed)
+        self.assertNotIn("/rescan", listed)
         chosen = setup_ap.form_fields({
             "ssid": "Home",
             "ssid_other": "Shed",
@@ -140,6 +147,45 @@ class SetupTests(unittest.TestCase):
             "code": "1234",
         })
         self.assertEqual(chosen["ssid"], "Shed")
+
+    def test_listen_uses_a_longer_passive_dwell(self):
+        buf = setup_ap.iovar_u32("scan_passive_time", 300)
+        self.assertTrue(buf.startswith(b"scan_passive_time\x00"))
+        self.assertEqual(bytes(buf[-4:]), b"\x2c\x01\x00\x00")
+
+        class _Sta:
+            def __init__(self, batches, boom=None):
+                self.batches = list(batches)
+                self.boom = boom
+                self.cmds = []
+                self.passive = []
+
+            def ioctl(self, cmd, buf):
+                self.cmds.append((cmd, bytes(buf)))
+
+            def scan(self, passive=False):
+                self.passive.append(passive)
+                if self.boom and not self.batches:
+                    raise self.boom
+                return self.batches.pop(0)
+
+        one = _Sta([[(b"Near", b"", 1, -40), (b"Mid", b"", 6, -60)]])
+        self.assertEqual(setup_ap.listen(one, passes=3), ["Near", "Mid"])
+        self.assertEqual(len(one.passive), 3)
+        self.assertTrue(all(one.passive))
+        self.assertEqual(one.cmds[0][0], setup_ap.SET_VAR)
+
+        full = _Sta([[
+            (b"A", b"", 1, -40),
+            (b"B", b"", 2, -50),
+            (b"C", b"", 3, -60),
+        ]])
+        self.assertEqual(setup_ap.listen(full, passes=3), ["A", "B", "C"])
+        self.assertEqual(len(full.passive), 1)
+
+        empty = _Sta([], OSError("radio"))
+        with self.assertRaises(OSError):
+            setup_ap.listen(empty, passes=2)
 
     def test_failed_join_keeps_the_attempt(self):
         wifi = []
@@ -160,8 +206,8 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(wifi[0]["ssid"], "Cafe@Home")
         self.assertEqual(wifi[0]["password"], "nope")
         page = setup_ap.form_html(["Other"], outcome, wifi[0])
-        self.assertIn("<select name=ssid>", page)
-        self.assertIn("value=\"Cafe@Home\" selected", page)
+        self.assertIn("type=radio name=ssid", page)
+        self.assertIn("value=\"Cafe@Home\" checked", page)
         self.assertIn("value=\"nope\"", page)
         self.assertIn("value=\"1234\"", page)
         self.assertEqual(setup_ap.failure_lines(outcome, "ap-pass", "Cafe@Home")[2], "Tried:")
@@ -177,51 +223,40 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(reader, [])
         self.assertEqual(calls, [])
 
-    def test_ntp_failure_does_not_call_the_gateway(self):
+    def test_join_uses_wpa2_psk(self):
+        seen = {}
+
+        class _Sta:
+            def connect(self, ssid, password, security=None):
+                seen["ssid"] = ssid
+                seen["password"] = password
+                seen["security"] = security
+
+        setup_ap.station_connect(_Sta(), "Home", "secret")
+        self.assertEqual(seen["ssid"], "Home")
+        self.assertEqual(seen["password"], "secret")
+        self.assertIsNone(seen["security"])
+
+    def test_join_does_not_call_the_gateway(self):
         wifi, reader, calls = [], [], []
 
         def ntp():
             raise OSError("clock")
 
-        outcome = setup_ap.apply(
-            {"ssid": "home", "password": "secret", "gateway": "https://gateway.example:8443", "code": "1234"},
-            ntp, lambda *_a: None, lambda *_a: calls.append("pair"),
-            wifi.append, reader.append, "r-aa",
-        )
-        self.assertEqual(outcome, "ntp")
-        self.assertEqual(calls, [])
-        self.assertEqual(reader, [])
-        self.assertEqual(wifi[0]["password"], "secret")
-
-    def test_bad_pair_leaves_the_reader_file_absent(self):
-        for status in (410, 409, 404):
-            reader = []
-            outcome = setup_ap.apply(
-                {"ssid": "home", "password": "secret", "gateway": "https://gateway.example:8443", "code": "1234"},
-                lambda: None, lambda *_a: None, lambda *_a: (status, None),
-                lambda _obj: None, reader.append, "r-aa",
-            )
-            self.assertEqual(outcome, "pair")
-            self.assertEqual(reader, [])
-
-    def test_good_pair_stores_the_key(self):
-        reader = []
-
-        def pair(gateway, code, ident):
-            self.assertEqual(gateway, "https://gateway.example:8443")
-            self.assertEqual(code, "1234")
-            self.assertEqual(ident, "r-aa")
+        def pair(*_args):
+            calls.append("pair")
             return 200, "abc"
 
         outcome = setup_ap.apply(
             {"ssid": "home", "password": "secret", "gateway": "https://gateway.example:8443", "code": "1234"},
-            lambda: None, lambda *_a: None, pair,
-            lambda _obj: None, reader.append, "r-aa",
+            ntp, lambda *_a: None, pair,
+            wifi.append, reader.append, "r-aa",
         )
-        self.assertEqual(outcome, "paired")
-        self.assertEqual(reader[0]["key"], "abc")
-        self.assertEqual(reader[0]["gateway"], "https://gateway.example:8443")
-        self.assertNotIn("password", reader[0])
+        self.assertEqual(outcome, "joined")
+        self.assertEqual(calls, [])
+        self.assertEqual(reader, [])
+        self.assertEqual(wifi[-1]["password"], "secret")
+        self.assertTrue(wifi[-1]["joined"])
 
     def test_tls_must_stay_verified(self):
         stuck = _Ssl(sticks=False)

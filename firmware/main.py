@@ -24,6 +24,30 @@ LABEL_Y = 8
 LABEL_MARGIN = 8
 LABEL_GAP = 8
 GLYPH = 8
+MARK_W = 8
+# Bit 7 is the left pixel. 'up' is arcs over a dot. 'ap' is a ring with a dot.
+MARKS = {
+    "up": (
+        0b01111100,
+        0b01000010,
+        0b00111100,
+        0b00100010,
+        0b00011000,
+        0b00001000,
+        0b00000000,
+        0b00000000,
+    ),
+    "ap": (
+        0b00111000,
+        0b01000100,
+        0b10010010,
+        0b10111010,
+        0b10010010,
+        0b01000100,
+        0b00111000,
+        0b00000000,
+    ),
+}
 # Same one-hour timeout as bench/pico/03_buttons_sleep.py. No argument would
 # enter dormant mode and would not wake on these pins.
 SLEEP_MS = 3600000
@@ -511,14 +535,16 @@ def book_caption(name):
     return name
 
 
-def clip_caption(caption, battery):
-    """Keep the name clear of the battery label, with an 8 px gap."""
+def clip_caption(caption, battery, mark=""):
+    """Keep the name clear of the battery label and the corner mark."""
     if not caption:
         return ""
     batt_w = GLYPH * len(battery) if battery else 0
     right = PORTRAIT_W - LABEL_MARGIN
     if battery:
         right -= batt_w + LABEL_GAP
+    if mark in MARKS:
+        right -= MARK_W + LABEL_GAP
     room = (right - LABEL_MARGIN) // GLYPH
     if room <= 0:
         return ""
@@ -628,15 +654,63 @@ def _paint_label(image, text, x, y, polarity):
         _native_bit(image, x + dx, y + dy, ink)
 
 
-def stamp(image, caption, battery, polarity):
-    """Top margin in portrait space. The battery sits at the right."""
+def link_mark():
+    """Corner mark from the radio, or empty when it is off."""
+    try:
+        import link
+        found = link.mode()
+    except Exception:
+        return ""
+    if found in MARKS:
+        return found
+    return ""
+
+
+def _paint_mark(image, kind, x, y, polarity):
+    rows = MARKS.get(kind)
+    if not rows:
+        return
+    paper = polarity != 1
+    ink = polarity == 1
+    height = len(rows)
+    py = y
+    while py < y + height:
+        px = x
+        while px < x + MARK_W:
+            _native_bit(image, px, py, paper)
+            px += 1
+        py += 1
+    dy = 0
+    for bits in rows:
+        dx = 0
+        while dx < MARK_W:
+            if bits & (1 << (7 - dx)):
+                _native_bit(image, x + dx, y + dy, ink)
+            dx += 1
+        dy += 1
+
+
+def stamp(image, caption, battery, polarity, mark=""):
+    """Top margin in portrait space. The battery sits at the right.
+
+    A joined station or the setup radio draws its mark just left of the charge.
+    """
     battery = battery or ""
-    caption = clip_caption(caption or "", battery)
+    mark = mark if mark in MARKS else ""
+    caption = clip_caption(caption or "", battery, mark)
     if caption:
         _paint_label(image, caption, LABEL_MARGIN, LABEL_Y, polarity)
+    x = PORTRAIT_W - LABEL_MARGIN
     if battery:
-        x = PORTRAIT_W - LABEL_MARGIN - GLYPH * len(battery)
+        x -= GLYPH * len(battery)
         _paint_label(image, battery, x, LABEL_Y, polarity)
+        x -= LABEL_GAP
+    if mark:
+        if battery:
+            x -= MARK_W
+        else:
+            x = PORTRAIT_W - LABEL_MARGIN - MARK_W
+        _paint_mark(image, mark, x, LABEL_Y, polarity)
 
 
 def draw(epd, page, polarity, kind, caption=""):
@@ -647,7 +721,7 @@ def draw(epd, page, polarity, kind, caption=""):
     later full has to call init() first, or 0x12 is a partial refresh and
     0x13 is read as 1 = white.
     """
-    stamp(page, caption, battery_text(), polarity)
+    stamp(page, caption, battery_text(), polarity, link_mark())
     if kind == "full":
         epd.init()
         if polarity == 1:
@@ -1304,8 +1378,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             if reason == "timeout":
                 continue
             if reason == "cover":
-                partials = 0
-                paint("full")
+                paint("partial")
                 panel_asleep = False
                 continue
             from_sleep = True
@@ -1319,8 +1392,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             places, many)
         if not changed:
             if from_sleep:
-                partials = 0
-                paint("full")
+                paint("partial")
                 panel_asleep = False
             continue
         if prev_view == "profiles" and view == "titles":
@@ -1351,17 +1423,12 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             count = page_count(path)
             if page < 0 or page >= count:
                 page = 0
-            partials = 0
-            paint("full")
+            paint("partial")
             remember()
         elif prev_view == "page" and view != "page":
-            paint("full")
+            paint("partial")
         elif view == "page":
-            if from_sleep:
-                partials = 0
-                kind = "full"
-            else:
-                kind, partials = plan(partials, every)
+            kind, partials = plan(partials, every)
             paint(kind)
             remember()
         else:

@@ -37,6 +37,7 @@ firmware/certs/isrgrootx1.pem isrgrootx1.pem
 firmware/certs/isrgrootx2.pem isrgrootx2.pem
 firmware/epd.py epd.py
 firmware/sdcard.py sdcard.py
+firmware/link.py link.py
 firmware/main.py main.py
 EOF
     exit 0
@@ -82,6 +83,7 @@ firmware/certs/isrgrootx1.pem isrgrootx1.pem
 firmware/certs/isrgrootx2.pem isrgrootx2.pem
 firmware/epd.py epd.py
 firmware/sdcard.py sdcard.py
+firmware/link.py link.py
 firmware/main.py main.py
 EOF
 set -- "$@" reset
