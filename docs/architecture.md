@@ -4,7 +4,7 @@ The stage order is below. [CONVENTIONS.md](CONVENTIONS.md) is the contract for t
 
 ## Now
 
-The device image is three MicroPython files, copied by `./flash.sh`: `firmware/epd.py`, `firmware/sdcard.py`, `firmware/main.py`. Nothing writes `boot.py`. Host checks are `tests/fw/`.
+`./flash.sh` copies `firmware/epd.py`, `firmware/sdcard.py`, `firmware/link.py`, `firmware/main.py`, `boot.py`, `setup_ap.py`, `tlsclient.py`, and the two public ISRG roots. It does not copy `wifi.json` or `reader.json`. Host checks are `tests/fw/`.
 
 The reader is a Pico 2 W on a 1S LiPo through the LiPo Amigo Pro. The MAX17048 is on I2C0, GP4 SDA, GP5 SCL, address 0x36.
 
@@ -22,7 +22,7 @@ A PC renders EPUB or text to EPBK v0. See [FORMAT.md](FORMAT.md). The Pico does 
 
 ### Storage
 
-Books live in `/books/`, one file per body size: `<title>.s<px>.epbk`. The title list is one row per title. Menu opens the sizes, and menu on a size opens that file. A file that does not start with `EPBK`, and a name without the size suffix, is skipped. `/sd/config.json` may set `full_every` (default 10). The reader never writes that file.
+Books live in `/books/`, one file per body size: `<title>.s<px>.epbk`. The title list is one row per title. Menu opens the sizes, and menu on a size opens that file. A file that does not start with `EPBK`, and a name without the size suffix, is skipped. `/sd/config.json` may set `full_every` (default 10). This image never writes that file. The home menu below is the later writer, and only for `full_every`.
 
 `/profiles/<name>.json` maps `book_id` to `offset`, `size_px`, and `last_read`. `offset` is `start_char` of the page last shown. `last_read` stays 0 until stage 9 has a clock. The reader is the only writer. An empty profile directory becomes `default.json`. With one profile, the next power cycle opens the last book at the saved page index. `offset` is the fallback and the size-change key. With two or more, boot shows the profile list and menu enters that profile.
 
@@ -42,15 +42,38 @@ Every paint stamps the MAX17048 charge at the portrait top right. A joined stati
 
 ### Onboard
 
-A reader with no `/sd/wifi.json` or no `/sd/reader.json` opens an access point named `pi-reader`. The panel shows that name, a password made for this session, and `http://192.168.4.1`. The phone submits the home network, the gateway URL, and a pairing code. The reader joins that network, sets the clock, and posts the code to `/pair` with TLS verification left on. The key is written only after a 200. `wifi.json` and `reader.json` stay on the card. USB flash does not copy them.
+When `/sd/wifi.json` or `/sd/config.json` has an `ssid` and a `password`, boot joins that network with the normal station call and does not open the setup access point. The gateway is not contacted. A failed join is shown on the panel and the book still opens. The setup access point stays off.
+
+A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1`. Menu on that screen opens the book and leaves the radio off. The phone submits the home network, the gateway URL, and a pairing code. A successful join writes `wifi.json` with `joined` set. It does not set the clock and it does not post `/pair`. `wifi.json` and `reader.json` stay on the card. USB flash does not copy them.
+
+There is no automatic sync and no automatic update check.
 
 ## Later
+
+### Home menu
+
+Agreed, and not in the flashed image. [CONVENTIONS.md](CONVENTIONS.md) stays the button contract until this list is built.
+
+House always opens the top list. With one profile the rows are Continue reading, Books, and Settings. Continue opens the last book at the saved page. Books is the title list, then sizes. With more than one profile, house still opens the profile names first, and Continue, Books, and Settings belong to the profile just chosen.
+
+Next and prev move the highlight and stop at the ends. The three bars confirm. House does not step up one folder. From a page, a size list, or a title list it returns to this top list. With one profile, boot still opens the last page. This list appears when house is pressed.
+
+Settings rows, in order:
+
+| Row | Confirm |
+| --- | --- |
+| Refresh | Next and prev change how many partial page turns run before a full refresh. Three bars save that number as `full_every`. A value under 1 is rejected. Other keys in `config.json` stay as they are. This is the one place the reader may write that file. |
+| Wi-Fi | Shows joined or not. Confirm starts the existing setup screen. The setup network still starts only after house is pressed there. |
+| Sync books | One manual sync. No timer. If the station is already up, use it. If not, try the saved network once. A failed join stays on the panel and does not open the setup network. The gateway being down fails the sync only. This row does nothing until stage 9. |
+| Check for updates | One manual check, with the same join rule. NTP runs first. If NTP fails, that check is skipped. This row does nothing until the signed download in stage 8. |
+
+Until those stages exist, confirming Sync books or Check for updates paints one line that the step is not on this reader yet.
 
 ### 8. Field update
 
 Wi-Fi is the field update path once the case is closed. USB flash stays the open-case path and still copies no credentials. The gateway in this repo is that update service. It does not serve books.
 
-The phone setup above is in the image. The signed download is not, yet. When it is built, these rules stay:
+The check runs only when Settings, Check for updates is confirmed. It does not run on boot and it does not run on a timer. The phone setup above is in the image. The signed download is not, yet. When it is built, these rules stay:
 
 - TLS, two roots (ISRG Root X1, then ISRG Root X2). Verification is never turned off. NTP runs before the handshake. If NTP fails, that update is skipped.
 - HMAC on manifest fetches and reports. The gateway rejects unsigned calls.
@@ -61,4 +84,4 @@ The gateway listen port stays 8443. Set `GATEWAY_PORT` in `gateway/deploy/.env`.
 
 ### 9. Book sync
 
-After field update works. The gateway grows a book store. A sync downloads the file for that profile's size only. Profiles merge by newest last-read time. The reader sets its clock from the gateway on that sync.
+After field update works. The sync runs only when Settings, Sync books is confirmed. It does not run on boot and it does not run on a timer. The join rule is the same as Check for updates. The gateway grows a book store. A sync downloads the file for that profile's size only. Profiles merge by newest last-read time. The reader sets its clock from the gateway on that sync.

@@ -48,7 +48,7 @@ Config never in code, defaults only; config lives in `/sd/config.json`, later ed
 | --- | --- | --- |
 | `full_every` | 10 | Full refresh after this many partial page turns |
 
-A missing file, a missing key, bad JSON, or a value under 1 uses the default and prints one line to USB. Unknown keys are ignored. The reader never writes this file.
+A missing file, a missing key, bad JSON, or a value under 1 uses the default and prints one line to USB. Unknown keys are ignored. The reader never writes this file. The home menu in [architecture.md](architecture.md) is agreed and is not in this image. When that menu is built, Refresh is the one place that writes `full_every`.
 
 ## Scope
 
