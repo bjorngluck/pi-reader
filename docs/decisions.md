@@ -487,3 +487,18 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Pry notch (decision 61): unchanged, still the 8.0 gap in the north end wall, which is now the USB end and lines up with the USB shell. Do not lever on the connector; release the board by springing the hooks. The notch cannot move to the south end, that pocket wall is the case wall.
 - Not changed yet: the zip tie anchors (decision 64) and the harness model keep the v0.4s routes; only the pad ends follow the board. The west side wires (3V3, VSYS and GND to the Amigo, HAT GND, gauge GND, buttons on pins 26 / 27, SD) now leave west and wrap round the north end (6.0 mm between the Pico pocket and the SD walls). p_s1 to p_s3 are probably unused now. Anchors move once the real routes are agreed.
 - Check: Pico against every printed part and every component, contact only on the post shoulders (face contact, as v0.4s).
+
+## 66. Bezel locating hole 112.6 x 172.0 (2026-11-29)
+
+- Why: the printed v0.4t bezel locating hole was too tight (about 110.4 wide against cad 111.6).
+- Decision: keep the ring OUTSIDE on the old pocket (x 10.8 to 126.4, y 3.0 to 178.0). Cut the inner hole 112.6 x 172.0 at x 12.8, y 4.5 to 176.5 (1.0 wider, all on the right, and 1.0 taller, 0.5 top and 0.5 bottom). Left stays at 12.8 so the magnet pockets keep their 0.6 wall. Glass, window, ears and bez_x1 unchanged. Do not grow glass_pocket_w/h.
+- Check: reprinted, the glass fits. Locked.
+- Files: `case/pi_reader_case.scad` `bezel()` ring cut, `case/stl/print/bezel.stl`, `case/stl/bezel.stl`. Print-guide pause text not changed.
+
+## 67. Button caps print flange down, icon and edge ring on top (2026-11-29)
+
+- Why: the face-down 0.1 mm two-colour inlay caps printed badly. 0.1 layers did not work. One nozzle cannot put the icon in a second colour when the face is on the bed, because the rim and the icon both print in the first layers.
+- Decision: 4 separate caps, same size and fit (10 x 12, r 2, flange 11.6 x 13.6 x 0.8, 45 deg cone, height still 2.0, still sits z 12.0 to 14.0, underside still a flat flange, lid holes and funnel unchanged). Print flange down, face up. Body is one PETG colour from the bed to 1.6 mm. Last 0.4 mm (2 layers of 0.2) is only the icon and a 0.8 mm ring around the face edge, in the second colour. No dish. The face field is the body colour, 0.4 below the icon and the ring. Layer height 0.2. House roof points +Y on the plate, same as on the face. Same row and order as before.
+- Colour split: `cap_black` / `print_caps_black` is the body. `cap_accent` / `print_caps_white` is the icon and the ring (the export name is unchanged; the second colour need not be white). `cap_white` is still symbol only, for the TPU strip, which is unchanged.
+- Print: pause at 1.6 mm, swap colour, last two layers are the icon and the ring. One nozzle.
+- Files: `case/pi_reader_case.scad` cap modules and `print_cap_place`, `case/stl/print/caps_black.stl`, `case/stl/print/caps_white.stl`, `case/stl/caps.stl`. Print-guide not changed.
