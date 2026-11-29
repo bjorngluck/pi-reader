@@ -748,7 +748,14 @@ module bezel() {
             translate([0, 0, z_plate_in]) linear_extrude(bez_t) bezel2d();
             // glass and backer locating ring, ribbon notch cut below
             translate([0, 0, z_backer_bot]) linear_extrude(z_plate_in - z_backer_bot + 0.01) intersection() {
-                difference() { offset(delta = rim_w) pocket2d(); pocket2d(); }
+                // 2026-11-29 fit test (Björn): printed hole came out 110.4 wide vs cad 111.6. Keep the ring OUTSIDE
+                // on the old pocket (x 10.8 to 126.4, y 3.0 to 178.0). Cut the inner hole 1.0 mm wider, all on the
+                // right (x 12.8 to 125.4), and 1.0 mm taller, 0.5 top and 0.5 bottom (y 4.5 to 176.5). Left stays
+                // at 12.8 so the magnet pockets (x 7.3 to 12.2) keep their 0.6 wall. Glass, window, ears, bez_x1 unchanged.
+                difference() {
+                    offset(delta = rim_w) pocket2d();
+                    translate([glass_x0, (case_h - 172.0) / 2]) square([112.6, 172.0]);
+                }
                 outline2d(bez_inset);
             }
             for (p = left_mags()) translate([p[0], p[1], p[2] - mag_pocket_t - mag_roof]) linear_extrude(z_plate_in - (p[2] - mag_pocket_t - mag_roof))
@@ -806,19 +813,21 @@ module rr2d_c(w, h, r) { translate([-w / 2, -h / 2]) rr2d(w, h, r); }
 
 // ============================ BUTTON CAPS (print flange down) ============================
 cap_top = t_spine + cap_protrude - cap_z0;   // 2.2, face height above the cap underside (v0.4c: 14.0 - 11.8)
-cap_inlay_t = 0.4;  sym_line = 1.2;  sym_margin = 0.6;           // inlay depth, stroke width (min 0.8), margin to the cap edge
-cap_dish_d = 0.3;                         // dish depth at the centre
-cap_dish_a = cap_w / 2 - 0.8;  cap_dish_b = cap_h / 2 - 0.8;   // dish outline on the flat face (half axes), leaves a 0.8 flat rim
-cap_dish_C = 3.0;                         // sphere-like curvature radius along Z of the dish ellipsoid (larger = flatter)
+cap_inlay_t = 0.4;  sym_line = 1.2;  sym_margin = 0.6;           // 0.4 = 2 layers of 0.2. Caps: icon + 0.8 edge ring, second colour, on top. Strip still uses this as the symbol thickness.
+cap_rim_w = 0.8;                          // edge ring width on the cap face
+// v0.2e dish kept in the file, not used on the caps. 2026-11-29 (Björn): no dish. Face field is body colour, 0.4 below the icon and the ring.
+cap_dish_d = 0.3;
+cap_dish_a = cap_w / 2 - 0.8;  cap_dish_b = cap_h / 2 - 0.8;
+cap_dish_C = 3.0;
 function dish_rho() = sqrt(2 * cap_dish_C * cap_dish_d - cap_dish_d * cap_dish_d) / cap_dish_C;
 module cap_dish() { translate([0, 0, cap_top - cap_dish_d + cap_dish_C]) scale([cap_dish_a / dish_rho(), cap_dish_b / dish_rho(), cap_dish_C]) sphere(r = 1, $fn = 64); }
-module cap_body_solid() {  // local origin: centre, flange underside at z=0, no dish
+module cap_body_solid() {  // local origin: centre, flange underside at z=0
     linear_extrude(cap_flange_t) rr2d_c(cap_w + 2 * cap_flange_extra, cap_h + 2 * cap_flange_extra, cap_r + cap_flange_extra);   // flange, vertical edge
-    hull() {   // 45 degree cone from the flange edge up to the stem: self-supporting when printed face down
+    hull() {   // 45 degree cone from the flange edge up to the stem. Self-supporting when printed flange down.
         translate([0, 0, cap_flange_t - 0.001]) linear_extrude(0.001) rr2d_c(cap_w + 2 * cap_flange_extra, cap_h + 2 * cap_flange_extra, cap_r + cap_flange_extra);
         translate([0, 0, cap_flange_t + cap_flange_extra]) linear_extrude(0.001) rr2d_c(cap_w, cap_h, cap_r);
     }
-    linear_extrude(cap_top) rr2d_c(cap_w, cap_h, cap_r);   // stem
+    linear_extrude(cap_top - cap_inlay_t) rr2d_c(cap_w, cap_h, cap_r);   // stem, stops at 1.6 so the last 0.4 is icon + ring only
 }
 // symbols in the cap-face frame: X right, Y up as seen from the front (reader in portrait, spine on the right)
 module stroke(a, b) { hull() { translate(a) circle(d = sym_line, $fn = 24); translate(b) circle(d = sym_line, $fn = 24); } }
@@ -837,10 +846,18 @@ module cap_symbol2d(i) {
         }
     }
 }
-module cap_white(i, top = cap_top) { translate([0, 0, top - cap_inlay_t]) linear_extrude(cap_inlay_t) cap_symbol2d(i); }
-module cap_body() { difference() { cap_body_solid(); cap_dish(); } }
-module cap_black(i) { difference() { cap_body(); translate([0, 0, cap_top - cap_inlay_t]) linear_extrude(cap_inlay_t + 0.01) cap_symbol2d(i); } }
-module cap(i = 0) { union() { cap_black(i); cap_white(i); } }   // whole cap with dish and standing symbols (colour split lives in cap_black / cap_white)
+module cap_edge_ring2d() {
+    difference() {
+        rr2d_c(cap_w, cap_h, cap_r);
+        offset(delta = -cap_rim_w) rr2d_c(cap_w, cap_h, cap_r);
+    }
+}
+module cap_accent2d(i) { cap_edge_ring2d(); cap_symbol2d(i); }
+module cap_white(i, top = cap_top) { translate([0, 0, top - cap_inlay_t]) linear_extrude(cap_inlay_t) cap_symbol2d(i); }   // TPU strip symbol only
+module cap_accent(i, top = cap_top) { translate([0, 0, top - cap_inlay_t]) linear_extrude(cap_inlay_t) cap_accent2d(i); }   // caps: icon + edge ring, second colour
+module cap_body() { cap_body_solid(); }   // no dish, no symbol cut. Body colour to 1.6
+module cap_black(i) { cap_body(); }
+module cap(i = 0) { union() { cap_black(i); cap_accent(i); } }   // whole cap. Colour split: cap_black = body, cap_accent = icon + ring (export name still caps_white)
 
 // ============================ BATTERY INSERT (white or black PETG) ============================
 module battery_insert() {   // world position, sits on the back floor
@@ -1253,7 +1270,7 @@ module gauge_bay() { translate([mx_in_x0, mx_in_y1, back_floor]) rotate([0, 0, m
 // ============================ ASSEMBLIES ============================
 module caps_assembled() { for (i = [0 : len(btn_y) - 1]) translate([btn_x, btn_y[i], cap_z0]) cap(i); }
 module caps_assembled_black() { for (i = [0 : len(btn_y) - 1]) translate([btn_x, btn_y[i], cap_z0]) cap_black(i); }
-module caps_assembled_white() { for (i = [0 : len(btn_y) - 1]) translate([btn_x, btn_y[i], cap_z0]) cap_white(i); }
+module caps_assembled_white() { for (i = [0 : len(btn_y) - 1]) translate([btn_x, btn_y[i], cap_z0]) cap_accent(i); }
 module assembly(show_front = true, show_back = true, front_alpha = 0.3, section = false) {
     // draw order matters in the OpenSCAD preview: the translucent halves go last, or they hide the black parts behind them
     color([0.95, 0.95, 0.95]) battery_insert();
@@ -1318,14 +1335,14 @@ module print_bezel() { translate([0, case_h, z_plate_in + bez_t]) rotate([180, 0
 module print_backer() { translate([0, 0, -z_backer_bot]) backer(); }
 module print_screen_pad() { translate([0, 0, -z_backer_top]) screen_pad(); }
 module print_battery_insert() { translate([-ins_x0, -ins_y0, -back_floor]) battery_insert(); }
-// caps print FACE DOWN: rotate 180 about X puts the face on the bed and, seen from below (through the bed), the symbol reads upright and unmirrored
+// caps print FLANGE DOWN: flange on the bed, face on top. House roof points +Y on the plate, same as on the face.
 cap_pitch_print = cap_w + 2 * cap_flange_extra + 4;
-module print_cap_place(i) { translate([cap_w / 2 + cap_flange_extra + i * cap_pitch_print, cap_h / 2 + cap_flange_extra, cap_top]) rotate([180, 0, 0]) children(); }
+module print_cap_place(i) { translate([cap_w / 2 + cap_flange_extra + i * cap_pitch_print, cap_h / 2 + cap_flange_extra, 0]) children(); }
 module print_caps() { for (i = [0 : len(btn_y) - 1]) print_cap_place(i) cap(i); }
 module print_caps_black() { for (i = [0 : len(btn_y) - 1]) print_cap_place(i) cap_black(i); }
 module print_coupon_cap_black() { for (i = [0, 1]) print_cap_place(i) cap_black(i); }
-module print_coupon_cap_white() { for (i = [0, 1]) print_cap_place(i) cap_white(i); }
-module print_caps_white() { for (i = [0 : len(btn_y) - 1]) print_cap_place(i) cap_white(i); }
+module print_coupon_cap_white() { for (i = [0, 1]) print_cap_place(i) cap_accent(i); }
+module print_caps_white() { for (i = [0 : len(btn_y) - 1]) print_cap_place(i) cap_accent(i); }
 // ============================ ONE-PIECE BUTTON STRIP (TPU 95A, prints FACE DOWN) ============================
 // Cap bodies (cap_w x cap_h, z strip_z_cap0..strip_z_top) pass through the front and spine-plate holes (0.3 per side).
 // Around each cap a 45 degree conical sheet (the web, constant 0.6 normal thickness) runs outward and DOWN (toward the back) for strip_e.
@@ -1520,7 +1537,7 @@ module stack_tables() {
     echo(str("button   : y=", btn_y, " x=", btn_x, " pitch ", btn_pitch, ", pillar top z=", r2(z_pillar_top), ", tact body bottom z=", r2(z_tact_bottom), ", plunger top z=", r2(z_plunger_top), ", cap (", btn_style, ") underside z=", r2(cap_z0), ", flange ", cap_flange_extra, " wide x ", cap_flange_t, " thick + 45 deg cone ", cap_flange_extra, " high, funnel gap ", cap_fun_gap, ", cap rests on the funnel, pre-travel at rest = ", cap_pretravel));
     echo(str("joint    : v0.4c at the FRONT EDGE z=", z_split, ". Tongue ", tongue_t, " wide x ", tongue_h, " tall on the LID underside (inset ", joint_out + fit, "..", joint_out + fit + tongue_t, ", z ", z_split - tongue_h, "..", z_split, "), groove ", groove_w, " x ", groove_d, " cut down into the TRAY wall top (inset ", joint_out, "..", joint_out + groove_w, "), clearance ", fit, " per side and ", r2(groove_d - tongue_h), " on top, wall each side of the groove ", joint_out, " outside / ", r2(joint_wall - joint_out - groove_w), " inside, tray wall ", joint_wall, " over the joint (inward ledge ", r2(joint_wall - wall_t), " wide z ", z_split - groove_d, "..", z_split, ", 45 deg ramp down to z=", r2(z_split - groove_d - (joint_wall - wall_t)), "), ", len(joint_breaks), " breaks (the 3 left wall posts)"));
     echo(str("lid wall post: left bosses at x ", lpost_pts[0][0], " y ", [for (p = lpost_pts) p[1]], " merge with the case wall: the lid has a post from z ", z_boss, " to ", z_split, " flush with the outside, the tray wall is notched by it (+", fit, " per side)"));
-    echo(str("cap dish : ", cap_dish_d, " deep ellipsoidal dish ", 2 * cap_dish_a, " x ", 2 * cap_dish_b, " on the ", cap_w, " x ", cap_h, " face, 0.8 flat rim at z=", t_spine + cap_protrude, ", white symbols stand flush with the rim (", cap_inlay_t, " thick, ", r2(cap_dish_d), " proud of the dish floor)"));
+    echo(str("cap face : body to z ", r2(cap_z0 + cap_top - cap_inlay_t), ", last ", cap_inlay_t, " mm (2 layers of 0.2) is the icon and a ", cap_rim_w, " edge ring in the second colour. No dish. Print flange down. Height ", r2(cap_top)));
     echo(str("ribbon   : exits glass edge at z=", r2(ribbon_z), ", return strand z=", r2(ribbon_z - 2 * bend_rc), ", bend inner r=", bend_r, ", return strand ends at hat edge x=", r2(hat_x1), " (v0.4l connector under the PCB, mouth z ~", r2(hat_pcb_z0 - hat_fpc_h / 2), " ASSUMED)"));
     echo(str("ribbon bay apex x=", r2(glass_pocket_x1 + bend_rc + ribbon_t), ", ribbon centre y=", r2(ribbon_cy)));
     echo(str("insert   : lid boss insert hole z ", z_boss, "..", z_boss + insert_hole_depth, ", top ", z_boss + insert_hole_depth, " vs plate underside ", z_plate_in, " = ", r2(z_plate_in - z_boss - insert_hole_depth), " solid + ", front_plate, " plate over the hole, boss length ", z_split - z_boss));
