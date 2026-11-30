@@ -23,7 +23,7 @@ _BANNED = ("GATEWAY_SECRET", "GATEWAY_TOKEN", "GATEWAY_PASSWORD", "GATEWAY_HMAC_
 def defaults():
     return {
         "host": "0.0.0.0",
-        "port": 8443,
+        "port": 10443,
         "cert_file": "/certs/fullchain.pem",
         "key_file": "/certs/tls.key",
         "publish": "/releases",

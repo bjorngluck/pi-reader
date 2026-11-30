@@ -247,14 +247,8 @@ def parse_epub(path):
     return sink.blocks, images
 
 
-def parse_txt(path):
-    text = open(path, encoding="utf-8-sig").read().replace("\r\n", "\n")
-    m = re.search(r"^\*\*\* ?START OF.*$", text, re.M)
-    if m:
-        text = text[m.end():]
-    m = re.search(r"^\*\*\* ?END OF.*$", text, re.M)
-    if m:
-        text = text[:m.start()]
+def blocks_from_text(text):
+    """Paragraphs, chapter headings, and illustration captions."""
     blocks = []
     for para in re.split(r"\n\s*\n", text):
         p = " ".join(line.strip() for line in para.strip().split("\n")).strip()
@@ -269,12 +263,45 @@ def parse_txt(path):
             blocks.append(("caption", p))
         else:
             blocks.append(("p", p))
+    return blocks
+
+
+def parse_txt(path):
+    text = open(path, encoding="utf-8-sig").read().replace("\r\n", "\n")
+    m = re.search(r"^\*\*\* ?START OF.*$", text, re.M)
+    if m:
+        text = text[m.end():]
+    m = re.search(r"^\*\*\* ?END OF.*$", text, re.M)
+    if m:
+        text = text[:m.start()]
+    return blocks_from_text(text), {}
+
+
+def parse_pdf(path):
+    """Text from a PDF. A scan with no text layer cannot be converted."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        raise SystemExit("pypdf")
+    reader = PdfReader(path)
+    parts = []
+    for page in reader.pages:
+        extracted = page.extract_text() or ""
+        extracted = extracted.strip()
+        if extracted:
+            parts.append(extracted)
+    blocks = blocks_from_text("\n\n".join(parts))
+    if not blocks:
+        raise SystemExit("pdf has no text")
     return blocks, {}
 
 
 def load_input(path):
-    if path.lower().endswith(".epub"):
+    lower = path.lower()
+    if lower.endswith(".epub"):
         return parse_epub(path)
+    if lower.endswith(".pdf"):
+        return parse_pdf(path)
     return parse_txt(path)
 
 

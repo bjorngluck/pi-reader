@@ -2,25 +2,31 @@
 
 
 def mode():
-    """'ap' while the setup radio is up, 'up' when the station is on a network."""
+    """'ap' while the setup radio is up, 'up' when joined, 'wait' while connect() is retrying."""
     try:
         import network
     except ImportError:
         return ""
     try:
-        ap = network.WLAN(network.AP_IF)
-        if ap.active():
-            return "ap"
+        sta = network.WLAN(network.STA_IF)
+        if sta.active():
+            status = sta.status()
+            if sta.isconnected() or status in (2, 3):
+                return "up"
+            if status in (0, 1):
+                return "wait"
+            if status < 0:
+                return "down"
+            return ""
     except Exception:
         pass
     try:
-        sta = network.WLAN(network.STA_IF)
-        if not sta.active():
-            return ""
-        if sta.isconnected():
-            return "up"
-        if sta.status() in (1, 2, 3):
-            return "up"
+        ap_if = getattr(network.WLAN, "IF_AP", None)
+        if ap_if is None:
+            ap_if = network.AP_IF
+        ap = network.WLAN(ap_if)
+        if ap.active():
+            return "ap"
     except Exception:
         pass
     return ""

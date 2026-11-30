@@ -4,7 +4,7 @@ import json
 
 SSID = "pi-reader"
 SETUP_URL = "http://192.168.4.1"
-GATEWAY_DEFAULT = "https://gateway.example:8443"
+GATEWAY_DEFAULT = "https://pi-reader.hacknow.info:10443"
 _ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
 
 
@@ -85,7 +85,7 @@ def failure_lines(reason, password, ssid=""):
     return lines + panel_lines(password)
 
 
-def panel_lines(password):
+def panel_lines(password, gateway=""):
     return [
         "Please connect to WiFi to setup the Pi Reader",
         "",
@@ -95,7 +95,9 @@ def panel_lines(password):
         password,
         "Open Browser and go to",
         "192.168.4.1",
-    ]
+        "",
+        "Gateway:",
+    ] + _chunks(gateway or GATEWAY_DEFAULT, 26)
 
 
 def layout(lines):
@@ -135,6 +137,15 @@ def layout(lines):
         rows.append((text, scale, x, y))
         y += 8 * scale + gap
     return rows
+
+
+def _chunks(text, limit):
+    out = []
+    rest = str(text)
+    while rest:
+        out.append(rest[:limit])
+        rest = rest[limit:]
+    return out
 
 
 def _wrap(text, limit):
@@ -258,18 +269,20 @@ def network_names(rows, limit=3):
 
 
 def apply(fields, ntp, join, pair, save_wifi, save_reader, ident):
-    """Save the attempt, join, then mark it joined.
+    """Save the network and the code the user typed, then join.
 
-    The gateway is not contacted. Returns joined, empty, or the join error.
+    The code is their secret. The gateway does not invent one.
     """
+    del ntp, pair, save_reader, ident
     if not fields:
         return "empty"
-    save_wifi({
+    saved = {
         "ssid": fields["ssid"],
         "password": fields["password"],
         "gateway": fields["gateway"],
         "code": fields["code"],
-    })
+    }
+    save_wifi(saved)
     try:
         join(fields["ssid"], fields["password"])
     except Exception as exc:
@@ -277,13 +290,8 @@ def apply(fields, ntp, join, pair, save_wifi, save_reader, ident):
         if not text or text == "wifi":
             return "Could not join that Wi-Fi"
         return text
-    save_wifi({
-        "ssid": fields["ssid"],
-        "password": fields["password"],
-        "gateway": fields["gateway"],
-        "code": fields["code"],
-        "joined": True,
-    })
+    saved["joined"] = True
+    save_wifi(saved)
     return "joined"
 
 
@@ -377,7 +385,7 @@ def form_html(networks=None, notice="", previous=None):
         "<input name=gateway value=\""
         + _html(gateway)
         + "\" autocapitalize=none autocorrect=off>"
-        "<label>Pairing code</label>"
+        "<label>Code</label>"
         "<input name=code value=\""
         + _html(code)
         + "\" autocapitalize=characters autocorrect=off>"
@@ -406,6 +414,12 @@ def run():
     if creds:
         _join_saved(wifi, creds)
         return
+    offer()
+
+
+def offer():
+    """Confirm screen. House starts setup. Menu returns to the book."""
+    import os
     while True:
         _show(confirm_lines())
         if _wait_choice() != "setup":
@@ -418,7 +432,7 @@ def run():
             _show(["Looking for Wi-Fi networks"])
             networks = _scan_best()
             ap = _start_ap(password)
-            lines = panel_lines(password)
+            lines = panel_lines(password, _saved_gateway())
             if networks:
                 lines = lines + ["", "Networks:"] + list(networks)
             else:
@@ -746,55 +760,93 @@ def station_connect(sta, ssid, password):
     sta.connect(ssid, password)
 
 
-def connect_saved(ssid, password, seconds=30):
-    """Join the saved network and leave the setup access point off.
+def start_saved(ssid, password, timeout_s=30):
+    """Country, radio on, one connect. The book is not held for an address.
 
-    This is the same sequence that works on a Pico which never opens an
-    access point: station on, connect, wait until it has an address.
+    network.country is the call the other board uses. Without it the chip
+    can see the network and still report that the join found nothing.
+    deinit clears a stored failure so the next connect is not ignored.
     """
+    del timeout_s
+    import network
+    import time
+    try:
+        network.country("GB")
+    except Exception:
+        pass
+    sta = network.WLAN(network.STA_IF)
+    try:
+        sta.deinit()
+    except Exception:
+        pass
+    time.sleep(1)
+    sta = network.WLAN(network.STA_IF)
+    sta.active(True)
+    time.sleep(3)
+    try:
+        sta.scan(passive=True)
+    except Exception:
+        pass
+    if not sta.isconnected():
+        sta.connect(ssid, password)
+    return True
+
+
+def wait_saved(timeout_s=20):
+    """Wait until status is 3, or the chip reports a failure."""
     import network
     import time
     sta = network.WLAN(network.STA_IF)
-    sta.active(True)
-    time.sleep(1)
-    station_connect(sta, ssid, password)
     count = 0
-    while count < seconds:
-        if sta.isconnected():
-            return ""
+    limit = int(timeout_s)
+    while count < limit:
+        try:
+            status = sta.status()
+        except Exception:
+            status = 0
+        if status == 3 or sta.isconnected():
+            return True
+        if status < 0:
+            return False
         time.sleep(1)
         count += 1
-    if sta.isconnected():
-        return ""
-    status = 0
+    return sta.isconnected()
+
+
+def _log(line):
+    print(line)
     try:
-        status = sta.status()
+        handle = open("/sd/wifi.log", "a")
+        handle.write(line + "\n")
+        handle.close()
     except Exception:
-        status = 0
-    return _join_reason(status) or ("Could not join that Wi-Fi (%s)" % status)
+        pass
+
+
+def connect_saved(ssid, password, seconds=30):
+    """Join and wait. The book boot does not use this."""
+    start_saved(ssid, password)
+    if wait_saved(seconds):
+        return ""
+    return "Wi-Fi is not up yet"
 
 
 def _join_saved(wifi, creds):
-    """Connect with the saved SSID and password. Do not open the setup network."""
+    """Start the saved network and return. Do not draw or open the setup network.
+
+    The link comes up while the book opens. The corner mark follows the
+    station. wifi is unused: the file is not rewritten before the link exists.
+    """
+    del wifi
     ssid, password = creds
-    _show(["Joining", ssid])
-    reason = connect_saved(ssid, password, 30)
-    print("join", reason or "ok")
-    if reason:
-        _show([reason])
-        return
-    if isinstance(wifi, dict):
-        stored = dict(wifi)
-        stored["joined"] = True
-        _save("wifi.json", stored)
-    _show(["Joined"])
+    start_saved(ssid, password)
 
 
 def _join_reason(status):
     if status == -3:
         return "Wrong Wi-Fi password"
     if status == -2:
-        return "Network not found. Use 2.4 GHz"
+        return "Could not join that Wi-Fi"
     return ""
 
 
@@ -847,11 +899,6 @@ def _ntp():
     ntptime.settime()
 
 
-def _pair(gateway, code, ident):
-    import tlsclient
-    return tlsclient.pair(gateway, code, ident, tlsclient.tls_post)
-
-
 def _save(name, obj):
     handle = open("/sd/" + name, "w")
     try:
@@ -865,6 +912,15 @@ def _network_names(found):
     if found["names"] is None:
         found["names"] = []
     return found["names"]
+
+
+def _saved_gateway():
+    stored = _read_json("/sd/wifi.json")
+    if isinstance(stored, dict):
+        gateway = str(stored.get("gateway") or "").strip()
+        if gateway:
+            return gateway
+    return GATEWAY_DEFAULT
 
 
 def _previous_fields():
@@ -914,7 +970,7 @@ def _handle(conn, ident, found, notice):
                 ident,
             )
             body = result_html(outcome).encode("utf-8")
-            if outcome == "joined" or outcome == "paired":
+            if outcome == "joined":
                 notice["text"] = ""
                 _show(["Joined"])
                 done = True

@@ -11,13 +11,13 @@ Local files only. Nothing here talks to any server.
 ```
 cd render-proto
 python3 -m venv .venv
-.venv/bin/pip install pillow beautifulsoup4 heatshrink2
+.venv/bin/pip install pillow beautifulsoup4 heatshrink2 pypdf
 ```
 
 Test input: Pride and Prejudice (Project Gutenberg ebook #1342, public
 domain), saved in `input/` as the illustrated EPUB3 (`pg1342-images.epub`),
 the no-images EPUB (`pg1342.epub`) and plain text UTF-8 (`pg1342.txt`).
-Any DRM-free EPUB or `.txt` works.
+Any DRM-free EPUB, `.txt`, or PDF with a text layer works. A scanned PDF that has no text is refused.
 
 Fonts in `fonts/` (all free licenses): Literata (OFL), DejaVu Serif
 (Bitstream Vera license), Terminus BDF 4.49.1 (OFL, see `fonts/Terminus-OFL.txt`).

@@ -1,4 +1,4 @@
-# serve, publish, and pair. `python -m gateway publish --channel dev` is the
+# serve and publish. `python -m gateway publish --channel dev` is the
 # container form. Secrets stay in /data and /certs, not in the environment.
 
 import hashlib
@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 
+import gateway.books as books
 import gateway.config as config
 import gateway.server as server
 import gateway.sign as sign
@@ -167,21 +168,34 @@ def cmd_publish(argv, cfg):
     return 0
 
 
-def cmd_pair(argv, cfg):
-    device = None
-    i = 0
+def cmd_books(argv, cfg):
+    if len(argv) < 2 or argv[0] != "add":
+        print("usage: books add FILE --size 17 [--title TITLE]")
+        print("FILE is a .txt, .epub, or .pdf")
+        return 2
+    src = argv[1]
+    size = 17
+    title = None
+    dest = None
+    i = 2
     while i < len(argv):
-        if argv[i] == "--device":
-            device = argv[i + 1]
+        arg = argv[i]
+        if arg == "--size":
+            size = argv[i + 1]
+            i += 2
+        elif arg == "--title":
+            title = argv[i + 1]
+            i += 2
+        elif arg == "--dest":
+            dest = argv[i + 1]
             i += 2
         else:
-            print("usage: pair")
+            print("usage: books add FILE --size 17 [--title TITLE]")
+            print("FILE is a .txt, .epub, or .pdf")
             return 2
-    code, expires = store.mint(cfg["data"])
-    print("code %s" % code)
-    if device:
-        print("device %s" % device)
-    print("expires %s" % expires)
+    folder = dest or books.books_dir(cfg)
+    path = books.add_book(src, folder, size, title)
+    print(os.path.basename(path))
     return 0
 
 
@@ -203,7 +217,7 @@ def main(argv=None):
         return cmd_serve(cfg)
     if args[0] == "publish":
         return cmd_publish(args[1:], cfg)
-    if args[0] == "pair":
-        return cmd_pair(args[1:], cfg)
-    print("usage: python -m gateway [serve|publish|pair]")
+    if args[0] == "books":
+        return cmd_books(args[1:], cfg)
+    print("usage: python -m gateway [serve|publish|books]")
     return 2

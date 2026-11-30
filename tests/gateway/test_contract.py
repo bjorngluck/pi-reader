@@ -33,7 +33,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("python:3.12-slim", docker)
         self.assertIn("USER 10001:10001", docker)
         self.assertNotIn("tls.key", docker)
-        self.assertIn("8443", text)
+        self.assertIn("10443", text)
 
     def test_docker_health_when_available(self):
         if shutil.which("docker") is None:

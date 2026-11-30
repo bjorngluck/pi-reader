@@ -4,6 +4,8 @@ import json
 import os
 import struct
 
+import home
+
 PAGE = 48000
 WIDTH = 800
 HEIGHT = 480
@@ -13,7 +15,7 @@ PORTRAIT_ROW = PORTRAIT_W // 8
 FULL_EVERY = 10
 HEADER = "<4sHHHHBBBBB3xIIIIIIII16s"
 ENTRY = "<IIIIIBBH"
-BUTTONS = (("next", 26), ("prev", 14), ("menu", 20), ("home", 21))
+BUTTONS = (("next", 15), ("prev", 14), ("menu", 20), ("home", 21))
 REED_GP = 7
 USB_GP = 6
 GAUGE_ADDR = 0x36
@@ -24,8 +26,13 @@ LABEL_Y = 8
 LABEL_MARGIN = 8
 LABEL_GAP = 8
 GLYPH = 8
+MENU_SCALE = 2
+MENU_PAD_X = 16
+MENU_PAD_Y = 12
+MENU_GAP = 14
 MARK_W = 8
-# Bit 7 is the left pixel. 'up' is arcs over a dot. 'ap' is a ring with a dot.
+# Same 8px type as the battery number. A bitmap here never showed up.
+MARK_TEXT = {"up": "Wi-Fi", "wait": "...", "ap": "AP", "down": "No"}
 MARKS = {
     "up": (
         0b01111100,
@@ -34,6 +41,16 @@ MARKS = {
         0b00100010,
         0b00011000,
         0b00001000,
+        0b00000000,
+        0b00000000,
+    ),
+    "wait": (
+        0b00000000,
+        0b00011000,
+        0b00111100,
+        0b00111100,
+        0b00011000,
+        0b00000000,
         0b00000000,
         0b00000000,
     ),
@@ -205,8 +222,21 @@ def _join(root, name):
     return root + "/" + name
 
 
+def save_full_every(root, value):
+    """Write full_every and keep every other key. Reject a value under 1."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        return False
+    path = _join(root, "config.json")
+    data = _read_json(path)
+    if not isinstance(data, dict):
+        data = {}
+    data["full_every"] = value
+    _replace_json(path, data)
+    return True
+
+
 def load_full_every(root):
-    """full_every from /sd/config.json. Never writes the file."""
+    """full_every from /sd/config.json. Missing or bad uses the default."""
     try:
         handle = open(_join(root, "config.json"), "rb")
         try:
@@ -543,8 +573,8 @@ def clip_caption(caption, battery, mark=""):
     right = PORTRAIT_W - LABEL_MARGIN
     if battery:
         right -= batt_w + LABEL_GAP
-    if mark in MARKS:
-        right -= MARK_W + LABEL_GAP
+    if mark in MARK_TEXT:
+        right -= GLYPH * len(MARK_TEXT[mark]) + LABEL_GAP
     room = (right - LABEL_MARGIN) // GLYPH
     if room <= 0:
         return ""
@@ -582,21 +612,21 @@ def sample_vsys(pin, read_u16, high, mode):
 
 
 def battery_text():
-    """Charge from the gauge, or VSYS volts. Empty when both reads fail."""
-    def read_soc():
+    """Charge from the gauge. Empty when the gauge does not answer.
+
+    GP25 is the radio chip select and GP29 is its clock. A voltage read
+    takes those pins, and the station then stops finding the access point.
+    """
+    try:
         from machine import I2C, Pin
         i2c = I2C(0, sda=Pin(SDA_GP), scl=Pin(SCL_GP), freq=100000)
         raw = i2c.readfrom_mem(GAUGE_ADDR, REG_SOC, 2)
         value = (raw[0] << 8) | raw[1]
         return charge_label(value / 256.0)
-
-    def read_vsys():
-        from machine import ADC, Pin
-        pin = Pin(25)
-        raw = sample_vsys(pin, lambda: ADC(29).read_u16(), 1, Pin.OUT)
-        return vsys_label(raw)
-
-    return battery_from(read_soc, read_vsys)
+    except KeyboardInterrupt:
+        raise
+    except Exception:
+        return ""
 
 
 def _native_bit(buf, px, py, ones):
@@ -661,7 +691,7 @@ def link_mark():
         found = link.mode()
     except Exception:
         return ""
-    if found in MARKS:
+    if found in MARK_TEXT:
         return found
     return ""
 
@@ -696,8 +726,8 @@ def stamp(image, caption, battery, polarity, mark=""):
     A joined station or the setup radio draws its mark just left of the charge.
     """
     battery = battery or ""
-    mark = mark if mark in MARKS else ""
-    caption = clip_caption(caption or "", battery, mark)
+    label = MARK_TEXT.get(mark, "")
+    caption = clip_caption(caption or "", battery, mark if label else "")
     if caption:
         _paint_label(image, caption, LABEL_MARGIN, LABEL_Y, polarity)
     x = PORTRAIT_W - LABEL_MARGIN
@@ -705,12 +735,9 @@ def stamp(image, caption, battery, polarity, mark=""):
         x -= GLYPH * len(battery)
         _paint_label(image, battery, x, LABEL_Y, polarity)
         x -= LABEL_GAP
-    if mark:
-        if battery:
-            x -= MARK_W
-        else:
-            x = PORTRAIT_W - LABEL_MARGIN - MARK_W
-        _paint_mark(image, mark, x, LABEL_Y, polarity)
+    if label:
+        x -= GLYPH * len(label)
+        _paint_label(image, label, x, LABEL_Y, polarity)
 
 
 def draw(epd, page, polarity, kind, caption=""):
@@ -888,6 +915,133 @@ def page_count(path):
     return fields[10]
 
 
+def _menu_fit(count, height):
+    """Box height, gap, and how many rows fit in the portrait page."""
+    text_h = GLYPH * MENU_SCALE
+    box_h = text_h + MENU_PAD_Y * 2
+    gap = MENU_GAP
+    if count < 1:
+        count = 1
+    limit = height - 48
+    total = count * box_h + (count - 1) * gap
+    while total > limit and gap > 6 and count > 1:
+        gap -= 2
+        total = count * box_h + (count - 1) * gap
+    rows = count
+    while rows > 1:
+        total = rows * box_h + (rows - 1) * gap
+        if total <= limit:
+            break
+        rows -= 1
+    return box_h, gap, rows
+
+
+def menu_layout(names, cursor, width=PORTRAIT_W, height=PORTRAIT_H):
+    """Centered boxes for a list. The selected row is marked.
+
+    A long list shows a window around the cursor. Text that does not fit
+    the box is cut. Each box is (x, y, w, h, label, selected).
+    """
+    labels = []
+    for name in names:
+        labels.append("" if name is None else str(name))
+    if not labels:
+        labels = [""]
+    if cursor < 0 or cursor >= len(labels):
+        cursor = 0
+    box_h, gap, rows = _menu_fit(len(labels), height)
+    start = 0
+    if len(labels) > rows:
+        start = cursor - rows // 2
+        if start < 0:
+            start = 0
+        if start + rows > len(labels):
+            start = len(labels) - rows
+    shown = labels[start:start + rows]
+    longest = 1
+    for label in shown:
+        if len(label) > longest:
+            longest = len(label)
+    char_w = GLYPH * MENU_SCALE
+    box_w = longest * char_w + MENU_PAD_X * 2
+    max_w = width - 48
+    if box_w > max_w:
+        box_w = max_w
+    if box_w < 96:
+        box_w = 96
+    chars = (box_w - MENU_PAD_X * 2) // char_w
+    if chars < 1:
+        chars = 1
+    x0 = (width - box_w) // 2
+    total = len(shown) * box_h + (len(shown) - 1) * gap
+    y = (height - total) // 2
+    boxes = []
+    for offset, label in enumerate(shown):
+        picked = (start + offset) == cursor
+        boxes.append((x0, y, box_w, box_h, label[:chars], picked))
+        y += box_h + gap
+    return boxes
+
+
+def _scaled_text(fb, text, x, y, color, scale):
+    """Draw an 8 px glyph string at an integer scale."""
+    import framebuf
+    if not text or scale < 1:
+        return
+    width = GLYPH * len(text)
+    row = (width + 7) // 8
+    buf = bytearray(row * GLYPH)
+    small = framebuf.FrameBuffer(buf, width, GLYPH, framebuf.MONO_HLSB)
+    small.fill(0xFF)
+    small.text(text, 0, 0, 0)
+    sy = 0
+    while sy < GLYPH:
+        sx = 0
+        while sx < width:
+            bit = (buf[sy * row + (sx >> 3)] >> (7 - (sx & 7))) & 1
+            if bit == 0:
+                px = x + sx * scale
+                py = y + sy * scale
+                dy = 0
+                while dy < scale:
+                    dx = 0
+                    while dx < scale:
+                        fb.pixel(px + dx, py + dy, color)
+                        dx += 1
+                    dy += 1
+            sx += 1
+        sy += 1
+
+
+def _menu_box(fb, x, y, w, h, label, selected):
+    text_h = GLYPH * MENU_SCALE
+    text_w = GLYPH * MENU_SCALE * len(label)
+    text_x = x + (w - text_w) // 2
+    text_y = y + (h - text_h) // 2
+    if selected:
+        fb.fill_rect(x, y, w, h, 0)
+        _scaled_text(fb, label, text_x, text_y, 1, MENU_SCALE)
+        return
+    fb.rect(x, y, w, h, 0)
+    if w > 4 and h > 4:
+        fb.rect(x + 1, y + 1, w - 2, h - 2, 0)
+    _scaled_text(fb, label, text_x, text_y, 0, MENU_SCALE)
+
+
+def menu_portrait(names, cursor):
+    """480x800 list. Boxes sit in the middle. The selected row is filled."""
+    buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
+    try:
+        import framebuf
+    except ImportError:
+        return buf
+    fb = framebuf.FrameBuffer(buf, PORTRAIT_W, PORTRAIT_H, framebuf.MONO_HLSB)
+    fb.fill(0xFF)
+    for x, y, w, h, label, selected in menu_layout(names, cursor):
+        _menu_box(fb, x, y, w, h, label, selected)
+    return buf
+
+
 def portrait_text(lines):
     """480x800, MSB first, 1 = white. Same layout the renderer rotates."""
     buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
@@ -959,11 +1113,218 @@ def text_image(lines):
 
 
 def list_image(names, cursor):
-    lines = []
-    for i, name in enumerate(names):
-        mark = ">" if i == cursor else " "
-        lines.append("%s %s" % (mark, name))
-    return text_image(lines)
+    return rotate270(menu_portrait(names, cursor))
+
+
+def book_group(title):
+    """The shelf letter for a title. Anything else shares one group."""
+    if not title:
+        return "#"
+    first = title[0]
+    if ("A" <= first <= "Z") or ("a" <= first <= "z"):
+        return first.upper()
+    return "#"
+
+
+def book_groups(titles):
+    """(letter, [title indexes]) in the order the titles are already sorted."""
+    groups = []
+    letter = None
+    indexes = []
+    for index, title in enumerate(titles):
+        found = book_group(title)
+        if found != letter:
+            if indexes:
+                groups.append((letter, indexes))
+            letter = found
+            indexes = [index]
+        else:
+            indexes.append(index)
+    if indexes:
+        groups.append((letter, indexes))
+    return groups
+
+
+def _wrap_title(title, chars, lines):
+    """Up to `lines` rows, `chars` wide. A long word is cut."""
+    if chars < 1:
+        chars = 1
+    words = str(title).split(" ")
+    rows = []
+    current = ""
+    for word in words:
+        if not word:
+            continue
+        while len(word) > chars:
+            if current:
+                rows.append(current)
+                current = ""
+                if len(rows) >= lines:
+                    return rows
+            rows.append(word[:chars])
+            word = word[chars:]
+            if len(rows) >= lines:
+                return rows
+        if not word:
+            continue
+        if not current:
+            current = word
+        elif len(current) + 1 + len(word) <= chars:
+            current = current + " " + word
+        else:
+            rows.append(current)
+            current = word
+            if len(rows) >= lines:
+                return rows[:lines]
+    if current and len(rows) < lines:
+        rows.append(current)
+    return rows[:lines]
+
+
+def shelf_layout(titles, cursor, width=PORTRAIT_W, height=PORTRAIT_H):
+    """One letter of books, as small boxes. The selected book is marked.
+
+    Two columns and two rows. A longer letter continues on the next press
+    of next, still under the same letter. Each box is
+    (x, y, w, h, label, selected).
+    """
+    if not titles:
+        return "#", []
+    if cursor < 0 or cursor >= len(titles):
+        cursor = 0
+    letter = "#"
+    indexes = [cursor]
+    for name, group in book_groups(titles):
+        if cursor in group:
+            letter = name
+            indexes = group
+            break
+    slots = 4
+    place = indexes.index(cursor)
+    start = (place // slots) * slots
+    shown = indexes[start:start + slots]
+    gap = 16
+    margin = 32
+    cols = 2
+    box_w = (width - margin * 2 - gap) // cols
+    box_h = 220
+    rows = (len(shown) + cols - 1) // cols
+    block_w = box_w if len(shown) == 1 else cols * box_w + gap
+    x0 = (width - block_w) // 2
+    head = GLYPH * MENU_SCALE
+    total = head + 16 + rows * box_h + (rows - 1) * gap
+    y = (height - total) // 2 + head + 16
+    chars = (box_w - 24) // (GLYPH * MENU_SCALE)
+    boxes = []
+    for offset, index in enumerate(shown):
+        col = offset % cols
+        row = offset // cols
+        if len(shown) == 1:
+            x = x0
+        else:
+            x = x0 + col * (box_w + gap)
+        by = y + row * (box_h + gap)
+        label = _wrap_title(titles[index], chars, 3)
+        boxes.append((x, by, box_w, box_h, label, index == cursor))
+    return letter, boxes
+
+
+def size_layout(labels, cursor, width=PORTRAIT_W, height=PORTRAIT_H):
+    """One centered row of size boxes. Each is (x, y, w, h, label, selected)."""
+    if not labels:
+        labels = [""]
+    if cursor < 0 or cursor >= len(labels):
+        cursor = 0
+    gap = 16
+    box_h = GLYPH * MENU_SCALE + MENU_PAD_Y * 2
+    longest = 1
+    for label in labels:
+        if len(str(label)) > longest:
+            longest = len(str(label))
+    box_w = longest * GLYPH * MENU_SCALE + MENU_PAD_X * 2
+    if box_w < 72:
+        box_w = 72
+    total = len(labels) * box_w + (len(labels) - 1) * gap
+    max_w = width - 48
+    if total > max_w and len(labels) > 0:
+        box_w = (max_w - (len(labels) - 1) * gap) // len(labels)
+        if box_w < 48:
+            box_w = 48
+        total = len(labels) * box_w + (len(labels) - 1) * gap
+    x = (width - total) // 2
+    y = (height - box_h) // 2
+    boxes = []
+    for index, label in enumerate(labels):
+        text = str(label)
+        chars = (box_w - 8) // (GLYPH * MENU_SCALE)
+        if chars < 1:
+            chars = 1
+        boxes.append((x, y, box_w, box_h, text[:chars], index == cursor))
+        x += box_w + gap
+    return boxes
+
+
+def _draw_wrapped(fb, lines, x, y, w, h, color):
+    """Center up to three 16 px lines inside a box."""
+    if not lines:
+        return
+    text_h = GLYPH * MENU_SCALE
+    block = len(lines) * text_h + (len(lines) - 1) * 4
+    top = y + (h - block) // 2
+    for index, line in enumerate(lines):
+        text_w = GLYPH * MENU_SCALE * len(line)
+        tx = x + (w - text_w) // 2
+        ty = top + index * (text_h + 4)
+        _scaled_text(fb, line, tx, ty, color, MENU_SCALE)
+
+
+def shelf_portrait(titles, cursor):
+    """480x800 shelf for the letter that contains the cursor."""
+    buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
+    try:
+        import framebuf
+    except ImportError:
+        return buf
+    fb = framebuf.FrameBuffer(buf, PORTRAIT_W, PORTRAIT_H, framebuf.MONO_HLSB)
+    fb.fill(0xFF)
+    letter, boxes = shelf_layout(titles, cursor)
+    if boxes:
+        head = GLYPH * MENU_SCALE
+        hx = (PORTRAIT_W - head * len(letter)) // 2
+        hy = boxes[0][1] - 16 - head
+        _scaled_text(fb, letter, hx, hy, 0, MENU_SCALE)
+    for x, y, w, h, label, selected in boxes:
+        if selected:
+            fb.fill_rect(x, y, w, h, 0)
+            _draw_wrapped(fb, label, x, y, w, h, 1)
+        else:
+            fb.rect(x, y, w, h, 0)
+            if w > 4 and h > 4:
+                fb.rect(x + 1, y + 1, w - 2, h - 2, 0)
+            _draw_wrapped(fb, label, x, y, w, h, 0)
+    return buf
+
+
+def size_portrait(labels, cursor):
+    """480x800 row of text-size boxes. The selected size is filled."""
+    buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
+    try:
+        import framebuf
+    except ImportError:
+        return buf
+    fb = framebuf.FrameBuffer(buf, PORTRAIT_W, PORTRAIT_H, framebuf.MONO_HLSB)
+    fb.fill(0xFF)
+    for x, y, w, h, label, selected in size_layout(labels, cursor):
+        _menu_box(fb, x, y, w, h, label, selected)
+    return buf
+
+
+def shelf_image(titles, cursor):
+    return rotate270(shelf_portrait(titles, cursor))
+
+
+def size_image(labels, cursor):
+    return rotate270(size_portrait(labels, cursor))
 
 
 def show_text(panel, text):
@@ -1079,7 +1440,19 @@ def _arm_reed(reed, handler):
     reed.irq(handler, trigger=trigger)
 
 
-def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=None, ticks_diff=None):
+def _mark_slept(root):
+    """Record one real cover sleep. The next start keeps this image."""
+    try:
+        handle = open(_join(root, "slept"), "w")
+        try:
+            handle.write("1")
+        finally:
+            handle.close()
+    except OSError:
+        pass
+
+
+def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=None, ticks_diff=None, on_slept=None):
     """Wait until the cover opens, a button is low, or one hour passes.
 
     lightsleep is always called with one positive timeout. The latched IRQ
@@ -1129,6 +1502,8 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
             lightsleep(remain)
             slept = ticks_diff(ticks_ms(), before)
             sleep_ms(DEBOUNCE_MS)
+            if on_slept is not None and slept >= EARLY_MS:
+                on_slept()
         edge = pressed["name"] is not None or hit["edge"]
         pressed["name"] = None
         hit["edge"] = False
@@ -1147,13 +1522,32 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
     return "timeout", None
 
 
-def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, view, book, page, screens, kind):
+def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, view, book, page, screens, kind, nav):
     caption = ""
     if view == "page":
         image, polarity, _count = read_page(_book_path(root, book), page)
         shown = (book, page)
         if titles:
             caption = titles[title_i]
+    elif view == "shelf":
+        image = list_image(home.TOP, nav["shelf"])
+        shown = (home.TOP[nav["shelf"]], None)
+        polarity = 0
+    elif view == "settings":
+        rows = home.settings_rows(home.station_up())
+        image = list_image(rows, nav["set"])
+        shown = (rows[nav["set"]], None)
+        polarity = 0
+    elif view == "refresh":
+        label = str(nav["draft"])
+        image = list_image([label], 0)
+        shown = (label, None)
+        polarity = 0
+    elif view == "note":
+        lines = nav.get("lines") or [home.later_line()]
+        image = text_image(lines)
+        shown = (lines[0], None)
+        polarity = 0
     elif view == "profiles" and profiles:
         image = list_image(profiles, profile_i)
         shown = (profiles[profile_i], None)
@@ -1163,11 +1557,11 @@ def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, vie
         rows = []
         for size, _name in pairs:
             rows.append("%d" % size)
-        image = list_image(rows, size_i)
+        image = size_image(rows, size_i)
         shown = (titles[title_i], pairs[size_i][0])
         polarity = 0
     elif titles:
-        image = list_image(titles, title_i)
+        image = shelf_image(titles, title_i)
         shown = (titles[title_i], None)
         polarity = 0
     else:
@@ -1186,25 +1580,125 @@ def _size_cursor(pairs, size):
     return 0
 
 
-def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key, places, many):
+def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key, places, many, nav=None):
     """Return profile, title, size, view, book, page, count, changed."""
+    if nav is None:
+        nav = {}
+    shelf = nav.get("shelf", 0)
+    set_i = nav.get("set", 0)
+    draft = nav.get("draft", FULL_EVERY)
+    top = "profiles" if many else "shelf"
+
+    def keep():
+        nav["shelf"] = shelf
+        nav["set"] = set_i
+        nav["draft"] = draft
+        return profile_i, title_i, size_i, view, book, page, count, False
+
+    def go(new_view, new_book=None, new_page=None, new_count=None, t_i=None, s_i=None, p_i=None):
+        nav["shelf"] = shelf
+        nav["set"] = set_i
+        nav["draft"] = draft
+        return (
+            profile_i if p_i is None else p_i,
+            title_i if t_i is None else t_i,
+            size_i if s_i is None else s_i,
+            new_view,
+            book if new_book is None else new_book,
+            page if new_page is None else new_page,
+            count if new_count is None else new_count,
+            True,
+        )
+
     if view == "profiles":
         if key == "next" and profile_i < len(profiles) - 1:
-            return profile_i + 1, title_i, size_i, view, book, page, count, True
+            return go(view, p_i=profile_i + 1)
         if key == "prev" and profile_i > 0:
-            return profile_i - 1, title_i, size_i, view, book, page, count, True
+            return go(view, p_i=profile_i - 1)
         if key == "menu" and profiles:
-            return profile_i, 0, 0, "titles", book, page, count, True
-        return profile_i, title_i, size_i, view, book, page, count, False
-    if view == "titles":
+            shelf = 0
+            return go("shelf", t_i=0, s_i=0)
+        return keep()
+    if view == "shelf":
         if key == "home" and many:
-            return profile_i, title_i, size_i, "profiles", book, page, count, True
+            return go(top)
+        if key == "next" and shelf < len(home.TOP) - 1:
+            shelf += 1
+            return go(view)
+        if key == "prev" and shelf > 0:
+            shelf -= 1
+            return go(view)
+        if key == "menu" and shelf == 0:
+            name = nav.get("resume") or ""
+            opened = _open_saved(nav.get("root", "/sd"), titles, files, places, name, None)
+            if opened is None:
+                return keep()
+            t_i, s_i, new_page, new_count = opened
+            return go("page", name, new_page, new_count, t_i=t_i, s_i=s_i)
+        if key == "menu" and shelf == 1:
+            return go("titles")
+        if key == "menu" and shelf == 2:
+            set_i = 0
+            return go("settings")
+        return keep()
+    if view == "settings":
+        rows = home.settings_rows(home.station_up())
+        if key == "home":
+            return go(top)
+        if key == "next" and set_i < len(rows) - 1:
+            set_i += 1
+            return go(view)
+        if key == "prev" and set_i > 0:
+            set_i -= 1
+            return go(view)
+        if key == "menu" and set_i == 0:
+            draft = nav.get("every", FULL_EVERY)
+            return go("refresh")
+        if key == "menu" and set_i == 1:
+            home.offer()
+            return go(view)
+        if key == "menu" and set_i == 2:
+            nav["lines"] = home.fetch_books(nav.get("root", "/sd"))
+            return go("note")
+        if key == "menu" and set_i == len(rows) - 1:
+            nav["lines"] = home.check(nav.get("root", "/sd"))
+            return go("note")
+        if key == "menu":
+            nav["lines"] = [home.later_line()]
+            return go("note")
+        return keep()
+    if view == "refresh":
+        if key == "home":
+            return go(top)
+        if key == "next" and draft < home.REFRESH_MAX:
+            draft += 1
+            return go(view)
+        if key == "prev" and draft > home.REFRESH_MIN:
+            draft -= 1
+            return go(view)
+        if key == "menu":
+            if save_full_every(nav.get("root", "/sd"), draft):
+                nav["every"] = draft
+            return go("settings")
+        return keep()
+    if view == "note":
+        if key == "home":
+            return go(top)
+        if key == "menu":
+            return go("settings")
+        return keep()
+    if view == "titles":
+        if key == "home":
+            return go(top)
         if key == "next" and titles and title_i < len(titles) - 1:
             return profile_i, title_i + 1, size_i, view, book, page, count, True
         if key == "prev" and title_i > 0:
             return profile_i, title_i - 1, size_i, view, book, page, count, True
         if key == "menu" and titles:
             pairs = files[titles[title_i]]
+            if len(pairs) == 1:
+                filename = pairs[0][1]
+                return profile_i, title_i, 0, "page", filename, 0, 0, True
             picked = 0
             place = places.get(titles[title_i])
             if place is not None:
@@ -1214,8 +1708,7 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
     if view == "sizes":
         pairs = files[titles[title_i]]
         if key == "home":
-            top = "profiles" if many else "titles"
-            return profile_i, title_i, size_i, top, book, page, count, True
+            return go(top)
         if key == "next" and size_i < len(pairs) - 1:
             return profile_i, title_i, size_i + 1, view, book, page, count, True
         if key == "prev" and size_i > 0:
@@ -1225,8 +1718,7 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
             return profile_i, title_i, size_i, "page", filename, 0, 0, True
         return profile_i, title_i, size_i, view, book, page, count, False
     if key == "home":
-        top = "profiles" if many else "titles"
-        return profile_i, title_i, size_i, top, book, page, count, True
+        return go(top)
     if key == "next" and page + 1 < count:
         return profile_i, title_i, size_i, view, book, page + 1, count, True
     if key == "prev" and page > 0:
@@ -1338,11 +1830,20 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             view = "page"
     partials = 0
     panel_asleep = False
+    nav = {
+        "shelf": 0,
+        "set": 0,
+        "draft": every,
+        "every": every,
+        "root": root,
+        "resume": resume if resume else "",
+        "last": {active: resume} if resume else {},
+    }
 
     def paint(kind):
         _paint(
             panel, root, profiles, profile_i, titles, files, title_i, size_i,
-            view, book, page, screens, kind)
+            view, book, page, screens, kind, nav)
 
     def remember():
         path = _book_path(root, book)
@@ -1360,8 +1861,12 @@ def run(root="/sd", presses=None, screens=None, panel=None):
         save_place(root, profiles[profile_i], book, page, size, key, offset, profile)
         save_active(root, profiles[profile_i], book, page)
         places[titles[title_i]] = (size, offset, page)
+        nav["resume"] = book
+        nav["last"][profiles[profile_i]] = book
 
     paint("full")
+    nav["mark"] = link_mark()
+    print("mark", nav["mark"] or "none")
     while True:
         from_sleep = False
         if presses is not None:
@@ -1374,7 +1879,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             if not panel_asleep:
                 panel.sleep()
                 panel_asleep = True
-            reason, key = wait_closed(pins, reed, usb, last)
+            reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
             if reason == "timeout":
                 continue
             if reason == "cover":
@@ -1385,21 +1890,27 @@ def run(root="/sd", presses=None, screens=None, panel=None):
         else:
             key = poll(pins, last)
             if key is None:
+                mark = link_mark()
+                if mark != nav.get("mark"):
+                    nav["mark"] = mark
+                    paint("partial")
                 continue
         prev_view = view
         profile_i, title_i, size_i, view, book, page, count, changed = _press(
             profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key,
-            places, many)
+            places, many, nav)
+        every = nav["every"]
         if not changed:
             if from_sleep:
                 paint("partial")
                 panel_asleep = False
             continue
-        if prev_view == "profiles" and view == "titles":
+        if prev_view == "profiles" and view == "shelf":
             active = profiles[profile_i]
             save_active(root, active)
             profile = load_profile(root, active)
             places = _places(profile, ids)
+            nav["resume"] = nav["last"].get(active, "")
         if view == "page" and prev_view != "page":
             path = _book_path(root, book)
             place = places.get(titles[title_i]) if titles else None

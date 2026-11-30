@@ -88,16 +88,26 @@ def redeem(data_dir, code, device_id, now=None):
     return key, "ok"
 
 
+def user_code(data_dir):
+    """The secret the user wrote. The reader types the same text."""
+    path = os.path.join(data_dir, "code")
+    try:
+        handle = open(path, "rb")
+    except OSError:
+        return None
+    try:
+        text = handle.read().strip()
+    finally:
+        handle.close()
+    return text or None
+
+
 def reader_key(data_dir, device=None):
-    readers = load_readers(data_dir)
-    if device:
-        text = readers.get(device)
-        if not text:
-            raise SystemExit("reader key missing")
-        return bytes.fromhex(text)
-    if len(readers) != 1:
-        raise SystemExit("reader key missing")
-    return bytes.fromhex(next(iter(readers.values())))
+    del device
+    raw = user_code(data_dir)
+    if not raw:
+        raise SystemExit("code missing")
+    return raw
 
 
 def append_report(data_dir, body):

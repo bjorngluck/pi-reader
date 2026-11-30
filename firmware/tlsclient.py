@@ -29,6 +29,26 @@ def tls_post(gateway, path, body, ssl_module=None, opener=None):
     return opener(ctx, gateway, path, body)
 
 
+def tls_get(gateway, path, headers, ssl_module=None, opener=None):
+    """GET path from https gateway. Returns (status, payload bytes)."""
+    if ssl_module is None:
+        import ssl as ssl_module
+    ctx = context(ssl_module)
+    if opener is None:
+        opener = _socket_get
+    return opener(ctx, gateway, path, headers or {})
+
+
+def tls_save(gateway, path, headers, dest, ssl_module=None, opener=None):
+    """GET path and write the body to dest. Returns the HTTP status."""
+    if ssl_module is None:
+        import ssl as ssl_module
+    ctx = context(ssl_module)
+    if opener is None:
+        opener = _socket_save
+    return opener(ctx, gateway, path, headers or {}, dest)
+
+
 def pair(gateway, code, device_id, post):
     """POST /pair. Returns (status, key or None). post is not a clock."""
     payload = json.dumps({"code": code, "device_id": device_id})
@@ -58,17 +78,103 @@ def _split(url):
     return rest, 443
 
 
-def _socket_post(ctx, gateway, path, body):
+def _socket_get(ctx, gateway, path, headers):
+    host, port = _split(gateway)
+    extra = ""
+    for name in headers:
+        extra += "%s: %s\r\n" % (name, headers[name])
+    request = (
+        "GET %s HTTP/1.0\r\nHost: %s\r\n%sConnection: close\r\n\r\n"
+        % (path, host, extra)
+    ).encode("utf-8")
+    return _finish(ctx, host, port, request)
+
+
+def _socket_save(ctx, gateway, path, headers, dest):
+    host, port = _split(gateway)
+    extra = ""
+    for name in headers:
+        extra += "%s: %s\r\n" % (name, headers[name])
+    request = (
+        "GET %s HTTP/1.0\r\nHost: %s\r\n%sConnection: close\r\n\r\n"
+        % (path, host, extra)
+    ).encode("utf-8")
+    return _save(ctx, host, port, request, dest)
+
+
+def _save(ctx, host, port, request, dest):
+    """Stream a response body to dest. A failed status leaves no file."""
+    import os
     import socket
+    family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
+    sock = socket.socket(family, kind, proto)
+    secured = None
+    tmp = dest + ".tmp"
+    status = 0
+    try:
+        sock.connect(addr)
+        secured = ctx.wrap_socket(sock, server_hostname=host)
+        secured.write(request)
+        buf = b""
+        started = False
+        handle = None
+        while True:
+            part = secured.read(1024)
+            if not part:
+                break
+            if not started:
+                buf += part
+                if b"\r\n\r\n" not in buf:
+                    continue
+                head, _, rest = buf.partition(b"\r\n\r\n")
+                line = head.split(b"\r\n", 1)[0]
+                status = int(line.split(b" ")[1])
+                started = True
+                buf = b""
+                if status != 200:
+                    continue
+                handle = open(tmp, "wb")
+                if rest:
+                    handle.write(rest)
+                continue
+            if status == 200 and handle is not None:
+                handle.write(part)
+        if handle is not None:
+            handle.close()
+            handle = None
+            if status == 200:
+                os.rename(tmp, dest)
+    finally:
+        if secured is not None:
+            secured.close()
+        else:
+            sock.close()
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    return status
+
+
+def _socket_post(ctx, gateway, path, body):
     host, port = _split(gateway)
     raw = body.encode("utf-8") if isinstance(body, str) else body
     request = (
         "POST %s HTTP/1.0\r\nHost: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
         % (path, host, len(raw))
     ).encode("utf-8") + raw
-    sock = socket.socket()
+    return _finish(ctx, host, port, request)
+
+
+def _finish(ctx, host, port, request):
+    import socket
+    # connect((name, port)) raises ValueError on this port. Use the
+    # address getaddrinfo already resolved.
+    family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
+    sock = socket.socket(family, kind, proto)
+    secured = None
     try:
-        sock.connect((host, port))
+        sock.connect(addr)
         secured = ctx.wrap_socket(sock, server_hostname=host)
         secured.write(request)
         chunks = []
@@ -78,7 +184,10 @@ def _socket_post(ctx, gateway, path, body):
                 break
             chunks.append(part)
     finally:
-        sock.close()
+        if secured is not None:
+            secured.close()
+        else:
+            sock.close()
     data = b"".join(chunks)
     head, _, payload = data.partition(b"\r\n\r\n")
     line = head.split(b"\r\n", 1)[0]

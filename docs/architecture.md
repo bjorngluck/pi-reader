@@ -22,7 +22,7 @@ A PC renders EPUB or text to EPBK v0. See [FORMAT.md](FORMAT.md). The Pico does 
 
 ### Storage
 
-Books live in `/books/`, one file per body size: `<title>.s<px>.epbk`. The title list is one row per title. Menu opens the sizes, and menu on a size opens that file. A file that does not start with `EPBK`, and a name without the size suffix, is skipped. `/sd/config.json` may set `full_every` (default 10). This image never writes that file. The home menu below is the later writer, and only for `full_every`.
+Books live in `/books/`, one file per body size: `<title>.s<px>.epbk`. The title list is one row per title. Menu opens the sizes, and menu on a size opens that file. A file that does not start with `EPBK`, and a name without the size suffix, is skipped. `/sd/config.json` may set `full_every` (default 10). Settings, Refresh is the one writer, and it changes only that key. The buttons offer 1 through 99.
 
 `/profiles/<name>.json` maps `book_id` to `offset`, `size_px`, and `last_read`. `offset` is `start_char` of the page last shown. `last_read` stays 0 until stage 9 has a clock. The reader is the only writer. An empty profile directory becomes `default.json`. With one profile, the next power cycle opens the last book at the saved page index. `offset` is the fallback and the size-change key. With two or more, boot shows the profile list and menu enters that profile.
 
@@ -30,7 +30,7 @@ Books live in `/books/`, one file per body size: `<title>.s<px>.epbk`. The title
 
 ### Input
 
-Prev GP14, next GP26, menu GP20, back GP21. Internal pull-ups, the other lead to ground. Level 0 is pressed.
+Prev GP14, next GP15, menu GP20, back GP21. Internal pull-ups, the other lead to ground. Level 0 is pressed.
 
 Reed GP7 is the cover. Level 0 is closed. While it is closed, the panel is put to sleep and the Pico calls `machine.lightsleep` with a timeout of up to one hour, from `bench/pico/03_buttons_sleep.py` and `05_reed.py`. A button or an open cover wakes it. The IRQ name alone is not a press. The wake paint is one full refresh of the frame that should be showing. Opening the cover redraws the current screen and does not write `state.json`. A button wake draws that press, also as a full refresh. A timeout draws nothing and waits again.
 
@@ -38,50 +38,46 @@ USB-present GP6 is an input with no pull. High means USB is present, and the rea
 
 ### Battery
 
-Every paint stamps the MAX17048 charge at the portrait top right. A joined station adds a small arc mark just left of that number. While the setup access point is up, that spot is a ring instead. The book still does not join or start a radio. The number is the integer percent from the SOC register, on the same scale as [bench/pico/04_gauge.py](../bench/pico/04_gauge.py). If the gauge is missing, that corner shows VSYS from ADC3, in volts. GP25 is driven high only for that read, then restored. An open page also stamps the title, without the size suffix, at the top left. The labels are part of the same refresh. Nothing stores or uploads the reading.
+Every paint stamps the MAX17048 charge at the portrait top right. A joined station adds a small arc mark just left of that number. While the setup access point is up, that spot is a ring instead. The book still does not join or start a radio. The number is the integer percent from the SOC register, on the same scale as [bench/pico/04_gauge.py](../bench/pico/04_gauge.py). If the gauge is missing, the percent is left blank. GP25 and GP29 belong to the radio, so the page does not read VSYS. An open page also stamps the title, without the size suffix, at the top left. The labels are part of the same refresh. Nothing stores or uploads the reading.
 
 ### Onboard
 
-When `/sd/wifi.json` or `/sd/config.json` has an `ssid` and a `password`, boot joins that network with the normal station call and does not open the setup access point. The gateway is not contacted. A failed join is shown on the panel and the book still opens. The setup access point stays off.
+When `/sd/wifi.json` or `/sd/config.json` has an `ssid` and a `password`, boot starts that station join and returns. The book is not held for the link, and the panel does not say that it is joining. The arc appears on a later paint once the station is up. The gateway is not contacted. A failed join leaves the arc off and does not open the setup access point.
 
 A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1`. Menu on that screen opens the book and leaves the radio off. The phone submits the home network, the gateway URL, and a pairing code. A successful join writes `wifi.json` with `joined` set. It does not set the clock and it does not post `/pair`. `wifi.json` and `reader.json` stay on the card. USB flash does not copy them.
 
 There is no automatic sync and no automatic update check.
 
-## Later
-
 ### Home menu
 
-Agreed, and not in the flashed image. [CONVENTIONS.md](CONVENTIONS.md) stays the button contract until this list is built.
+House opens the top list. With one profile the rows are Continue reading, Books, and Settings. Continue opens the last book at the saved page. Books is the title list, then sizes. With more than one profile, house opens the profile names, and menu on a name opens Continue reading, Books, and Settings for that profile.
 
-House always opens the top list. With one profile the rows are Continue reading, Books, and Settings. Continue opens the last book at the saved page. Books is the title list, then sizes. With more than one profile, house still opens the profile names first, and Continue, Books, and Settings belong to the profile just chosen.
-
-Next and prev move the highlight and stop at the ends. The three bars confirm. House does not step up one folder. From a page, a size list, or a title list it returns to this top list. With one profile, boot still opens the last page. This list appears when house is pressed.
+Next and prev move the highlight and stop at the ends. The three bars confirm. House does not step up one folder. From a page, a size list, a title list, or Settings it returns to this top list. With one profile, boot still opens the last page. With no saved page, boot shows the titles. This list appears when house is pressed.
 
 Settings rows, in order:
 
 | Row | Confirm |
 | --- | --- |
-| Refresh | Next and prev change how many partial page turns run before a full refresh. Three bars save that number as `full_every`. A value under 1 is rejected. Other keys in `config.json` stay as they are. This is the one place the reader may write that file. |
+| Refresh | Next and prev change how many partial page turns run before a full refresh. The range is 1 through 99. Three bars save that number as `full_every`. A value under 1 is rejected. Other keys in `config.json` stay as they are. |
 | Wi-Fi | Shows joined or not. Confirm starts the existing setup screen. The setup network still starts only after house is pressed there. |
-| Sync books | One manual sync. No timer. If the station is already up, use it. If not, try the saved network once. A failed join stays on the panel and does not open the setup network. The gateway being down fails the sync only. This row does nothing until stage 9. |
-| Check for updates | One manual check, with the same join rule. NTP runs first. If NTP fails, that check is skipped. This row does nothing until the signed download in stage 8. |
+| Sync books | One manual sync. No timer. If the station is already up, use it. If not, try the saved network once. A failed join stays on the panel and does not open the setup network. The gateway being down fails the sync only. Missing books are written under `/books/`. |
+| Check for updates | One manual check, with the same join rule. NTP runs first. If NTP fails, that check is skipped. A stored pairing code is redeemed when the reader has no key. A new signed version is installed as a trial. Close the cover once. Three boots without that sleep restore the previous files. |
 
-Until those stages exist, confirming Sync books or Check for updates paints one line that the step is not on this reader yet.
+## Later
 
 ### 8. Field update
 
 Wi-Fi is the field update path once the case is closed. USB flash stays the open-case path and still copies no credentials. The gateway in this repo is that update service. It does not serve books.
 
-The check runs only when Settings, Check for updates is confirmed. It does not run on boot and it does not run on a timer. The phone setup above is in the image. The signed download is not, yet. When it is built, these rules stay:
+The check runs only when Settings, Check for updates is confirmed. It does not run on boot and it does not run on a timer. A new signed version is installed as a trial. `boot.py` commits that trial when `/sd/slept` exists, and restores the previous files when three boots do not write it. These rules stay:
 
 - TLS, two roots (ISRG Root X1, then ISRG Root X2). Verification is never turned off. NTP runs before the handshake. If NTP fails, that update is skipped.
 - HMAC on manifest fetches and reports. The gateway rejects unsigned calls.
 - A normal manifest cannot replace the protected files: `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, `wifi.json`, `reader.json`, and the two root PEMs. Replacing those takes `publish --core`. `reader.json` and `wifi.json` are never published.
 - A new image is a trial. If it does not reach a good sleep within 3 boots, the previous image is restored.
 
-The gateway listen port stays 8443. Set `GATEWAY_PORT` in `gateway/deploy/.env`. The placeholder name is `gateway.example`.
+The gateway listen port stays 10443. Set `GATEWAY_PORT` in `gateway/deploy/.env`. The name is `pi-reader.hacknow.info`.
 
 ### 9. Book sync
 
-After field update works. The sync runs only when Settings, Sync books is confirmed. It does not run on boot and it does not run on a timer. The join rule is the same as Check for updates. The gateway grows a book store. A sync downloads the file for that profile's size only. Profiles merge by newest last-read time. The reader sets its clock from the gateway on that sync.
+After field update works. The sync runs only when Settings, Sync books is confirmed. It does not run on boot and it does not run on a timer. The join rule is the same as Check for updates. The gateway stores books as `<title>.s<px>.epbk` under the publish directory `books/`. `python -m gateway books add FILE --size 17` converts a text file, an EPUB, or a PDF and writes that name. A PDF must contain a text layer. A scan of pages is not redrawn. `GET /books` and `GET /books/<name>.epbk` require the user code in `X-Code`. Settings, Sync books downloads each missing file for the sizes this profile already reads. A profile with no saved size downloads every file. A file already on the card is left as it is. The body is written to the card as it arrives. Profiles merge by newest last-read time. The reader sets its clock from the gateway on that sync.

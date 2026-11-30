@@ -1,4 +1,4 @@
-"""Phone setup decides when to run, and pairs only after the clock is set."""
+"""Phone setup saves the network and the code the user typed."""
 import os
 import sys
 import unittest
@@ -47,7 +47,7 @@ class _Ssl:
 class SetupTests(unittest.TestCase):
     def test_missing_file_needs_setup(self):
         wifi = {"ssid": "home", "password": "secret", "joined": True}
-        reader = {"device_id": "r-ab", "gateway": "https://gateway.example:8443", "key": "aa"}
+        reader = {"device_id": "r-ab", "gateway": "https://gateway.example:10443", "key": "aa"}
         self.assertFalse(setup_ap.need_setup(wifi, reader))
         self.assertFalse(setup_ap.need_setup(wifi, None))
         self.assertTrue(setup_ap.need_setup(None, reader))
@@ -143,7 +143,7 @@ class SetupTests(unittest.TestCase):
             "ssid": "Home",
             "ssid_other": "Shed",
             "password": "secret",
-            "gateway": "https://gateway.example:8443",
+            "gateway": "https://gateway.example:10443",
             "code": "1234",
         })
         self.assertEqual(chosen["ssid"], "Shed")
@@ -197,7 +197,7 @@ class SetupTests(unittest.TestCase):
             {
                 "ssid": "Cafe@Home",
                 "password": "nope",
-                "gateway": "https://gateway.example:8443",
+                "gateway": "https://gateway.example:10443",
                 "code": "1234",
             },
             lambda: None, join, lambda *_args: None, wifi.append, lambda _obj: None, "r-aa",
@@ -223,6 +223,79 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(reader, [])
         self.assertEqual(calls, [])
 
+    def test_saved_join_does_not_hold_the_book(self):
+        import time
+        shown = []
+        saved = []
+        sleeps = []
+        seen = {}
+
+        class Sta:
+            def active(self, on=None):
+                if on is None:
+                    return seen.get("active", False)
+                seen["active"] = on
+                return None
+
+            def deinit(self):
+                seen["deinit"] = True
+
+            def scan(self, passive=False):
+                seen["scan"] = passive
+                return []
+
+            def isconnected(self):
+                return False
+
+            def status(self):
+                return -1
+
+            def connect(self, ssid, password, security=None):
+                seen["ssid"] = ssid
+                seen["password"] = password
+                seen["security"] = security
+
+            def disconnect(self):
+                return None
+
+            def config(self, **kwargs):
+                seen["pm"] = kwargs.get("pm")
+
+        class Net:
+            STA_IF = 0
+            AP_IF = 1
+
+            def WLAN(self, which=0):
+                seen["which"] = which
+                return Sta()
+
+            def country(self, code):
+                seen["country"] = code
+
+        sys.modules["network"] = Net()
+        real_show, real_save, real_sleep = setup_ap._show, setup_ap._save, time.sleep
+        try:
+            setup_ap._show = shown.append
+            setup_ap._save = saved.append
+            time.sleep = sleeps.append
+            setup_ap._join_saved(
+                {"ssid": "home", "password": "secret"}, ("home", "secret"))
+        finally:
+            setup_ap._show, setup_ap._save, time.sleep = real_show, real_save, real_sleep
+            sys.modules.pop("network", None)
+        self.assertEqual(shown, [])
+        self.assertEqual(saved, [])
+        self.assertEqual(seen.get("country"), "GB")
+        self.assertTrue(seen.get("deinit"))
+        self.assertTrue(seen.get("scan"))
+        self.assertTrue(seen.get("active"))
+        self.assertIn(1, sleeps)
+        self.assertIn(3, sleeps)
+        self.assertEqual(seen["ssid"], "home")
+        self.assertEqual(seen["password"], "secret")
+        self.assertIsNone(seen["security"])
+        self.assertTrue(seen["active"])
+
     def test_join_uses_wpa2_psk(self):
         seen = {}
 
@@ -237,26 +310,78 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(seen["password"], "secret")
         self.assertIsNone(seen["security"])
 
-    def test_join_does_not_call_the_gateway(self):
+    def test_join_saves_the_users_code(self):
         wifi, reader, calls = [], [], []
-
-        def ntp():
-            raise OSError("clock")
 
         def pair(*_args):
             calls.append("pair")
-            return 200, "abc"
 
         outcome = setup_ap.apply(
-            {"ssid": "home", "password": "secret", "gateway": "https://gateway.example:8443", "code": "1234"},
-            ntp, lambda *_a: None, pair,
+            {"ssid": "home", "password": "secret", "gateway": "https://gateway.example:10443", "code": "mine"},
+            lambda: None, lambda *_a: None, pair,
             wifi.append, reader.append, "r-aa",
         )
         self.assertEqual(outcome, "joined")
         self.assertEqual(calls, [])
         self.assertEqual(reader, [])
+        self.assertEqual(wifi[-1]["code"], "mine")
         self.assertEqual(wifi[-1]["password"], "secret")
         self.assertTrue(wifi[-1]["joined"])
+
+    def test_tls_connects_to_the_resolved_address(self):
+        import sys
+        seen = {}
+
+        class _Reader:
+            def __init__(self):
+                self._sent = False
+
+            def write(self, _data):
+                return None
+
+            def read(self, _size):
+                if self._sent:
+                    return b""
+                self._sent = True
+                return b"HTTP/1.0 200 OK\r\n\r\n"
+
+            def close(self):
+                return None
+
+        class _Sock:
+            def connect(self, addr):
+                seen["addr"] = addr
+
+            def close(self):
+                return None
+
+        class _Ctx:
+            def wrap_socket(self, _sock, server_hostname=None):
+                seen["name"] = server_hostname
+                return _Reader()
+
+        class _Socket:
+            def getaddrinfo(self, host, port):
+                seen["lookup"] = (host, port)
+                return [(2, 1, 0, "", ("192.0.2.10", port))]
+
+            def socket(self, _family, _kind, _proto=0):
+                return _Sock()
+
+        previous = sys.modules.get("socket")
+        sys.modules["socket"] = _Socket()
+        try:
+            status, body = tlsclient._finish(_Ctx(), "gateway.example", 10443, b"GET / HTTP/1.0\r\n\r\n")
+        finally:
+            if previous is None:
+                sys.modules.pop("socket", None)
+            else:
+                sys.modules["socket"] = previous
+        self.assertEqual(seen["lookup"], ("gateway.example", 10443))
+        self.assertEqual(seen["addr"], ("192.0.2.10", 10443))
+        self.assertEqual(seen["name"], "gateway.example")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b"")
 
     def test_tls_must_stay_verified(self):
         stuck = _Ssl(sticks=False)
