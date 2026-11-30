@@ -11,11 +11,13 @@ LINES = (
     "firmware/boot.py -> boot.py",
     "firmware/setup_ap.py -> setup_ap.py",
     "firmware/tlsclient.py -> tlsclient.py",
+    "firmware/update.py -> update.py",
     "firmware/certs/isrgrootx1.pem -> isrgrootx1.pem",
     "firmware/certs/isrgrootx2.pem -> isrgrootx2.pem",
     "firmware/epd.py -> epd.py",
     "firmware/sdcard.py -> sdcard.py",
     "firmware/link.py -> link.py",
+    "firmware/home.py -> home.py",
     "firmware/main.py -> main.py",
 )
 

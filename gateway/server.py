@@ -2,6 +2,8 @@
 # drops in. There is no ACME client here. The context is rebuilt when those
 # files change, and also on SIGHUP. HMAC is required on top of TLS.
 
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -14,7 +16,7 @@ import gateway.store as store
 
 log = logging.getLogger("gateway")
 
-OPEN = {"/health", "/pair", "/pair/mint"}
+OPEN = {"/health"}
 
 
 def _safe(root, rel):
@@ -43,6 +45,37 @@ class Gateway:
         with open(path, "rb") as handle:
             return handle.read()
 
+    def accepts_code(self, header):
+        """True when the header is the user code. The code is not logged."""
+        saved = store.user_code(self.data_dir)
+        if not saved or not header:
+            return False
+        got = header.strip().encode("utf-8")
+        return hmac.compare_digest(
+            hashlib.sha256(got).digest(), hashlib.sha256(saved).digest())
+
+    def book_names(self):
+        folder = os.path.join(self.publish_dir, "books")
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return []
+        found = []
+        for name in names:
+            if name.endswith(".epbk") and os.path.isfile(os.path.join(folder, name)):
+                found.append(name)
+        found.sort()
+        return found
+
+    def book(self, name):
+        if "/" in name or "\\" in name or not name.endswith(".epbk"):
+            return None
+        path = _safe(os.path.join(self.publish_dir, "books"), name)
+        if path is None or not os.path.isfile(path):
+            return None
+        with open(path, "rb") as handle:
+            return handle.read()
+
     def file(self, rel):
         path = _safe(os.path.join(self.publish_dir, "files"), rel)
         if path is None or not os.path.isfile(path):
@@ -51,13 +84,8 @@ class Gateway:
             return handle.read()
 
     def key_for(self, device_id):
-        text = store.load_readers(self.data_dir).get(device_id or "")
-        if not text:
-            return None
-        try:
-            return bytes.fromhex(text)
-        except ValueError:
-            return None
+        del device_id
+        return store.user_code(self.data_dir)
 
     def authorized(self, device_id, method, path, body, signature):
         key = self.key_for(device_id)
@@ -101,6 +129,28 @@ def make_handler(gateway):
             if path == "/health":
                 self._send(200, b"", "text/plain")
                 return
+            if path.startswith("/files/") and path.endswith(".py"):
+                body = gateway.file(path[len("/files/"):])
+                if body is None:
+                    self._send(404, b"", "text/plain")
+                    return
+                self._send(200, body, "application/octet-stream")
+                return
+            if path == "/books" or path.startswith("/books/"):
+                if not gateway.accepts_code(self.headers.get("X-Code")):
+                    self._send(401, b"", "text/plain")
+                    return
+                if path == "/books":
+                    body = json.dumps(gateway.book_names()).encode("utf-8")
+                    self._send(200, body, "application/json")
+                    return
+                name = path[len("/books/"):]
+                body = gateway.book(name)
+                if body is None:
+                    self._send(404, b"", "text/plain")
+                    return
+                self._send(200, body, "application/octet-stream")
+                return
             if not self._guard("GET", b""):
                 return
             if path == "/manifest.json":
@@ -128,36 +178,6 @@ def make_handler(gateway):
             body = self.rfile.read(length) if length else b""
             path = self._path()
             if path not in OPEN and not self._guard("POST", body):
-                return
-            if path == "/pair/mint":
-                code, expires = store.mint(gateway.data_dir, now=gateway.now())
-                payload = json.dumps({"code": code, "expires": expires}).encode("utf-8")
-                log.info("minted a pairing code")
-                self._send(200, payload, "application/json")
-                return
-            if path == "/pair":
-                try:
-                    incoming = json.loads(body.decode("utf-8"))
-                except (ValueError, UnicodeError):
-                    self._send(400, b"", "text/plain")
-                    return
-                key, status = store.redeem(
-                    gateway.data_dir,
-                    str(incoming.get("code") or ""),
-                    str(incoming.get("device_id") or ""),
-                    now=gateway.now(),
-                )
-                if status == "expired":
-                    self._send(410, b"", "text/plain")
-                    return
-                if status == "used":
-                    self._send(409, b"", "text/plain")
-                    return
-                if status != "ok" or not key:
-                    self._send(404, b"", "text/plain")
-                    return
-                log.info("paired %s", incoming.get("device_id") or "")
-                self._send(200, json.dumps({"key": key}).encode("utf-8"), "application/json")
                 return
             if path != "/report":
                 self._send(404, b"", "text/plain")
@@ -226,7 +246,7 @@ def install_sighup(httpd):
     return handler
 
 
-def serve(publish_dir, data_dir, cert_file, key_file, host="0.0.0.0", port=8443, now=None):
+def serve(publish_dir, data_dir, cert_file, key_file, host="0.0.0.0", port=10443, now=None):
     gateway = Gateway(publish_dir, data_dir, now=now)
     httpd = TlsServer((host, port), make_handler(gateway), cert_file, key_file)
     httpd.gateway = gateway

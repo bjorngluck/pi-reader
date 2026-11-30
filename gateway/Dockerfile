@@ -11,9 +11,9 @@ RUN groupadd --gid 10001 gateway \
 
 WORKDIR /opt/gateway
 
-COPY gateway/__init__.py gateway/__main__.py gateway/cli.py gateway/config.py gateway/server.py gateway/sign.py gateway/store.py /opt/gateway/gateway/
+COPY gateway/__init__.py gateway/__main__.py gateway/books.py gateway/cli.py gateway/config.py gateway/server.py gateway/sign.py gateway/store.py /opt/gateway/gateway/
 
 USER 10001:10001
-EXPOSE 8443
+EXPOSE 10443
 ENTRYPOINT ["python", "-m", "gateway"]
 CMD ["serve"]

@@ -6,7 +6,7 @@ The certificate is a wildcard (or any other certificate) dropped into `/certs` b
 
 Books are not in this milestone. The closed case has no SD slot and no USB, so this service is the field update path. USB flash (`./flash.sh`) is only for an open board, and it does not copy credentials.
 
-Placeholder name: `gateway.example`. Default listen port: `8443`.
+Name: `pi-reader.hacknow.info`. Default listen port: `10443`.
 
 HMAC stays on top of TLS. `GET /manifest.json`, `GET /files/<name>`, and `POST /report` need `X-Device` and `X-Signature`. Unsigned calls get 401. `GET /health` and `POST /pair` are the exceptions: health carries no data, and pair is how a reader obtains its key.
 
@@ -56,7 +56,7 @@ docker compose ps
 docker compose logs --tail 50 gateway
 ```
 
-`.env` is only for Compose substitution of the bind address and the published port (`192.0.2.10` and `8443` in the example). It is not passed in as an env file. The container still listens on `GATEWAY_PORT` (default 8443).
+`.env` is only for Compose substitution of the bind address and the published port (`192.0.2.10` and `10443` in the example). It is not passed in as an env file. The container still listens on `GATEWAY_PORT` (default 10443).
 
 The container runs as uid 10001, with a read-only root filesystem, `cap_drop: ALL`, and `no-new-privileges`. `/tmp` is a tmpfs. The image is `python:3.12-slim` and has no certificates or keys in its layers.
 
@@ -68,7 +68,7 @@ To stop: `docker compose down`
 
 ## Reverse proxy
 
-The process always speaks TLS. A proxy in front of it can forward `gateway.example:8443` to the published port, or it can present the same wildcard and connect onward to the gateway. Point the reader's gateway URL at `https://gateway.example:8443` (or whichever port the proxy publishes). The reader checks the hostname without the port, against one of the two roots in its protected core (ISRG Root X1, then ISRG Root X2, unless those files have been swapped).
+The process always speaks TLS. A proxy in front of it can forward `pi-reader.hacknow.info:10443` to the published port, or it can present the same certificate and connect onward to the gateway. Point the reader's gateway URL at `https://pi-reader.hacknow.info:10443`. The reader checks the hostname without the port, against one of the two roots in its protected core (ISRG Root X1, then ISRG Root X2, unless those files have been swapped).
 
 ## systemd
 
@@ -81,7 +81,7 @@ Description=Pi Reader gateway
 [Service]
 ExecStart=/usr/bin/python3 -m gateway serve
 WorkingDirectory=/srv/pi-reader
-Environment=GATEWAY_PORT=8443
+Environment=GATEWAY_PORT=10443
 Environment=GATEWAY_CERT_FILE=/srv/pi-reader/certs/fullchain.pem
 Environment=GATEWAY_KEY_FILE=/srv/pi-reader/certs/tls.key
 Environment=GATEWAY_PUBLISH=/srv/pi-reader/releases

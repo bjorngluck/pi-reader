@@ -339,34 +339,26 @@ class ReaderTests(unittest.TestCase):
             screens = []
             presses = [
                 "next", "prev", "menu", "menu", "next", "prev",
-                "home", "next", "menu", "menu",
+                "home", "next", "menu", "next", "menu", "menu",
             ]
             main.run(root=tmp, presses=presses, screens=screens, panel=panel)
         self.assertEqual(screens, [
             ("a", None),
             ("b", None),
             ("a", None),
-            ("a", 17),
             ("a.s17.epbk", 0),
             ("a.s17.epbk", 1),
             ("a.s17.epbk", 0),
+            ("Continue reading", None),
+            ("Books", None),
             ("a", None),
             ("b", None),
-            ("b", 17),
             ("b.s17.epbk", 0),
         ])
         kinds = [call if call == "init" else call[0] for call in panel.calls]
-        self.assertEqual(kinds, [
-            "init", "display",
-            "display_partial", "display_partial", "display_partial",
-            "display_partial",
-            "display_partial", "display_partial",
-            "display_partial",
-            "display_partial", "display_partial",
-            "display_partial",
-        ])
+        self.assertEqual(kinds, ["init", "display"] + ["display_partial"] * 10)
         opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
-        self.assertEqual(opened[3][1], b"\x5f")
+        self.assertEqual(opened[2][1], b"\x5f")
         self.assertEqual(opened[9][1], b"\x4f")
 
     def _two_books(self, tmp):
@@ -382,14 +374,12 @@ class ReaderTests(unittest.TestCase):
     def test_saved_page_survives_reopen(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._two_books(tmp)
-            first = self._run(tmp, ["menu", "menu", "next", "home", "menu", "menu"])
+            first = self._run(tmp, ["menu", "menu", "next", "home", "menu"])
             self.assertEqual(first, [
                 ("a", None),
-                ("a", 17),
                 ("a.s17.epbk", 0),
                 ("a.s17.epbk", 1),
-                ("a", None),
-                ("a", 17),
+                ("Continue reading", None),
                 ("a.s17.epbk", 1),
             ])
             second = self._run(tmp, [])
@@ -408,16 +398,17 @@ class ReaderTests(unittest.TestCase):
             self._two_books(tmp)
             with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
                 json.dump({"book": "a.s17.epbk", "page": 1, "extra": 9}, handle)
-            screens = self._run(tmp, ["home", "next", "menu", "menu"])
+            screens = self._run(tmp, ["home", "next", "menu", "next", "menu", "menu"])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
             got_a = _entry(tmp, "a")["offset"]
             got_b = _entry(tmp, "b")["offset"]
         self.assertEqual(screens, [
             ("a.s17.epbk", 1),
+            ("Continue reading", None),
+            ("Books", None),
             ("a", None),
             ("b", None),
-            ("b", 17),
             ("b.s17.epbk", 0),
         ])
         self.assertEqual(saved, {"profile": "default", "book": "b.s17.epbk", "page": 0})
@@ -438,7 +429,7 @@ class ReaderTests(unittest.TestCase):
                 screens = self._run(tmp, ["menu", "menu"])
             with open(config, "rb") as handle:
                 self.assertEqual(handle.read(), raw)
-        self.assertEqual(screens, [("a", None), ("a", 17), ("a.s17.epbk", 0)])
+        self.assertEqual(screens, [("a", None), ("a.s17.epbk", 0)])
         self.assertIn("state ignored", out.getvalue())
 
     def test_list_move_and_stuck_page_do_not_save(self):
@@ -536,7 +527,43 @@ class ReaderTests(unittest.TestCase):
         machine.Pin = _Pin
         sys.modules["machine"] = machine
         try:
+            boxes = main.menu_layout(
+                ["Continue reading", "Books", "Settings"], 1
+            )
+            self.assertEqual(len(boxes), 3)
+            self.assertTrue(boxes[1][5])
+            self.assertFalse(boxes[0][5])
+            self.assertEqual(boxes[0][0], boxes[1][0])
+            self.assertEqual(boxes[0][2], boxes[2][2])
+            self.assertGreater(boxes[0][1], 80)
+            self.assertLess(boxes[2][1] + boxes[2][3], 720)
+            self.assertEqual(boxes[0][0], (main.PORTRAIT_W - boxes[0][2]) // 2)
+            wide = main.menu_layout(["a"] * 40, 30)
+            self.assertLessEqual(len(wide), 20)
+            self.assertTrue(any(box[5] for box in wide))
             armed = main.make_pins()
+            self.assertEqual(dict(main.BUTTONS)["next"], 15)
+            letter, boxes = main.shelf_layout(["Apple", "Ant", "Zebra"], 0)
+            self.assertEqual(letter, "A")
+            self.assertEqual(len(boxes), 2)
+            self.assertTrue(boxes[0][5])
+            self.assertFalse(boxes[1][5])
+            letter, boxes = main.shelf_layout(["Apple", "Ant", "Zebra"], 2)
+            self.assertEqual(letter, "Z")
+            self.assertEqual(len(boxes), 1)
+            self.assertTrue(boxes[0][5])
+            one = main._press(
+                ["default"], 0, ["a"], {"a": [(17, "a.s17.epbk")]},
+                0, 0, "titles", "", 0, 0, "menu", {}, False,
+            )
+            self.assertEqual(one[3], "page")
+            self.assertEqual(one[4], "a.s17.epbk")
+            two = main._press(
+                ["default"], 0, ["a"],
+                {"a": [(17, "a.s17.epbk"), (24, "a.s24.epbk")]},
+                0, 0, "titles", "", 0, 0, "menu", {}, False,
+            )
+            self.assertEqual(two[3], "sizes")
             self.assertEqual([name for name, _pin in armed], ["next", "prev", "menu", "home"])
             for _name, pin in armed:
                 self.assertEqual(pin.trigger, machine.Pin.IRQ_FALLING)
@@ -637,17 +664,14 @@ class ReaderTests(unittest.TestCase):
             mask = 1 << (7 - (nx & 7))
             return (image[index] & mask) != 0
 
-        image = bytearray(main.PAGE)
-        main.stamp(image, "", "83%", 0, "up")
-        batt_x = main.PORTRAIT_W - main.LABEL_MARGIN - main.GLYPH * len("83%")
-        mark_x = batt_x - main.LABEL_GAP - main.MARK_W
-        # Polarity 0 clears ink. Row 0 of the arc mark has ink at x+1.
-        self.assertFalse(native_set(image, mark_x + 1, main.LABEL_Y))
-        self.assertTrue(native_set(image, mark_x, main.LABEL_Y))
-        ring = bytearray(main.PAGE)
-        main.stamp(ring, "", "83%", 0, "ap")
-        self.assertFalse(native_set(ring, mark_x + 2, main.LABEL_Y))
-        self.assertNotEqual(image, ring)
+        self.assertEqual(main.MARK_TEXT["up"], "Wi-Fi")
+        self.assertEqual(main.MARK_TEXT["wait"], "...")
+        if main._glyph_ink("A"):
+            plain = bytearray(b"\xff" * main.PAGE)
+            main.stamp(plain, "", "83%", 0, "")
+            image = bytearray(b"\xff" * main.PAGE)
+            main.stamp(image, "", "83%", 0, "up")
+            self.assertGreater(sum(a != b for a, b in zip(image, plain)), 0)
 
     def test_link_mode_names_the_radio(self):
         import sys
@@ -678,16 +702,22 @@ class ReaderTests(unittest.TestCase):
         sta = _Nic()
         net.AP_IF = 1
         net.STA_IF = 0
-        net.WLAN = lambda kind: ap if kind == 1 else sta
+        net.WLAN = lambda kind=0: ap if kind == 1 else sta
         sys.modules["network"] = net
         try:
             self.assertEqual(link.mode(), "")
             sta.on = True
+            sta.code = 1
+            self.assertEqual(link.mode(), "wait")
             sta.joined = True
             self.assertEqual(link.mode(), "up")
             sta.joined = False
             sta.code = 2
             self.assertEqual(link.mode(), "up")
+            sta.code = -2
+            self.assertEqual(link.mode(), "down")
+            self.assertEqual(main.MARK_TEXT["down"], "No")
+            sta.on = False
             ap.on = True
             self.assertEqual(link.mode(), "ap")
             self.assertEqual(main.link_mark(), "ap")
@@ -734,14 +764,12 @@ class ReaderTests(unittest.TestCase):
             screens = _drive(tmp, panel, reed=1, usb=1, waits=None, polls=["menu", "menu", "next"])
         self.assertEqual(screens, [
             ("a", None),
-            ("a", 17),
             ("a.s17.epbk", 0),
             ("a.s17.epbk", 1),
         ])
         kinds = [call if call == "init" or call == "sleep" else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
             "init", "display",
-            "display_partial",
             "display_partial",
             "display_partial",
         ])
@@ -917,7 +945,7 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(saves, [("a.s17.epbk", 0), ("a.s17.epbk", 1), ("a.s17.epbk", 2)])
         self.assertEqual(screens, [
             ("a", None),
-            ("a", 17),
+            ("a.s17.epbk", 0),
             ("a.s17.epbk", 0),
             ("a.s17.epbk", 1),
             ("a.s17.epbk", 1),
@@ -926,7 +954,7 @@ class ReaderTests(unittest.TestCase):
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
             "init", "display",
-            "sleep", "init", "display",
+            "sleep", "display_partial",
             "sleep", "display_partial",
             "sleep", "display_partial",
             "sleep", "display_partial",
@@ -953,7 +981,7 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(saves, [("a.s17.epbk", 0)])
         self.assertEqual(screens, [
             ("a", None),
-            ("a", 17),
+            ("a.s17.epbk", 0),
             ("a.s17.epbk", 0),
             ("a.s17.epbk", 0),
         ])
@@ -1012,6 +1040,12 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(used, [])
         self.assertEqual(main.battery_from(missing, vsys), "4.65V")
         self.assertEqual(main.battery_from(missing, missing), "")
+        with open(os.path.join(ROOT, "firmware", "main.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        body = source.split("def battery_text():", 1)[1].split("\ndef ", 1)[0]
+        self.assertNotIn("sample_vsys", body)
+        self.assertNotIn("Pin(25)", body)
+        self.assertNotIn("ADC(29)", body)
 
     def test_book_caption_and_clip(self):
         self.assertEqual(main.book_caption("Title.epbk"), "Title")
@@ -1073,20 +1107,17 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(title_entry, {"offset": 100, "size_px": 17, "page": 1, "last_read": 0})
         self.assertEqual(screens, [
             ("Title", None),
-            ("Title", 17),
             ("Title.s17.epbk", 0),
             ("Title.s17.epbk", 1),
         ])
         self.assertEqual(seen[0][0], "")
-        self.assertEqual(seen[1][0], "")
+        self.assertEqual(seen[1][0], "Title")
         self.assertEqual(seen[2][0], "Title")
-        self.assertEqual(seen[3][0], "Title")
-        self.assertEqual(seen[2][3], 0xA0)
-        self.assertEqual(seen[2][2], 1)
+        self.assertEqual(seen[1][3], 0xA0)
+        self.assertEqual(seen[1][2], 1)
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
             "init", "display",
-            "display_partial",
             "display_partial",
             "display_partial",
         ])
@@ -1120,7 +1151,10 @@ class LibraryTests(unittest.TestCase):
             panel = Panel()
             main.run(
                 root=tmp,
-                presses=["next", "menu", "menu", "next", "home", "menu", "next", "menu"],
+                presses=[
+                    "next", "menu", "menu", "next",
+                    "home", "next", "menu", "menu", "next", "menu",
+                ],
                 screens=screens,
                 panel=panel,
             )
@@ -1145,6 +1179,76 @@ class LibraryTests(unittest.TestCase):
             main.run(root=tmp, presses=[], screens=screens, panel=Panel())
         self.assertEqual(screens, [("a.s17.epbk", 1)])
 
+    def _screens(self, tmp, presses):
+        screens = []
+        main.run(root=tmp, presses=presses, screens=screens, panel=Panel())
+        return screens
+
+    def test_refresh_keeps_other_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0,))
+            path = os.path.join(tmp, "config.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({"full_every": 10, "other": 1}, handle)
+            self._screens(tmp, ["home", "next", "next", "menu", "menu", "next", "menu"])
+            with open(path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+            self.assertFalse(main.save_full_every(tmp, 0))
+            with open(path, encoding="utf-8") as handle:
+                again = json.load(handle)
+        self.assertEqual(saved["full_every"], 11)
+        self.assertEqual(saved["other"], 1)
+        self.assertEqual(again["full_every"], 11)
+
+    def test_later_rows_do_not_start_setup(self):
+        called = []
+        real = main.home.offer
+        main.home.offer = lambda: called.append("offer")
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _lib(tmp, "a", (0xA0,))
+                screens = self._screens(tmp, [
+                    "home", "next", "next", "menu", "next", "next", "menu", "menu",
+                ])
+        finally:
+            main.home.offer = real
+        self.assertEqual(called, [])
+        self.assertEqual(screens[-2], ("Not joined", None))
+        self.assertEqual(screens[-1][0], "Sync books")
+
+    def test_wifi_row_opens_the_confirm_screen(self):
+        called = []
+        real = main.home.offer
+        main.home.offer = lambda: called.append("offer")
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _lib(tmp, "a", (0xA0,))
+                screens = self._screens(tmp, ["home", "next", "next", "menu", "next", "menu"])
+        finally:
+            main.home.offer = real
+        self.assertEqual(called, ["offer"])
+        self.assertTrue(screens[-1][0].startswith("Wi-Fi"))
+
+    def test_check_row_shows_the_result(self):
+        seen = []
+        real = main.home.check
+
+        def fake(root):
+            seen.append(root)
+            return ["Up to date"]
+
+        main.home.check = fake
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _lib(tmp, "a", (0xA0,))
+                screens = self._screens(tmp, [
+                    "home", "next", "next", "menu", "next", "next", "next", "menu",
+                ])
+        finally:
+            main.home.check = real
+        self.assertEqual(seen, [tmp])
+        self.assertEqual(screens[-1], ("Up to date", None))
+
     def test_home_on_a_page_opens_the_top_list(self):
         files = {"a": [(17, "a.s17.epbk")]}
         stayed = main._press(
@@ -1155,7 +1259,7 @@ class LibraryTests(unittest.TestCase):
         titles = main._press(
             ["default"], 0, ["a"], files, 0, 0, "page", "a.s17.epbk", 1, 2,
             "home", {}, False)
-        self.assertEqual(titles[3], "titles")
+        self.assertEqual(titles[3], "shelf")
         profiles = main._press(
             ["ann", "bo"], 0, ["a"], files, 0, 0, "page", "a.s17.epbk", 1, 2,
             "home", {}, True)
@@ -1169,7 +1273,7 @@ class LibraryTests(unittest.TestCase):
                 json.dump({"book": "a.s17.epbk", "page": 1}, handle)
             screens = []
             main.run(
-                root=tmp, presses=["home", "home", "next", "menu", "menu"],
+                root=tmp, presses=["home", "next", "menu", "next", "menu", "menu"],
                 screens=screens, panel=Panel(),
             )
         self.assertEqual(screens[0], ("a.s17.epbk", 1))
@@ -1223,8 +1327,8 @@ class LibraryTests(unittest.TestCase):
             main.run(
                 root=tmp,
                 presses=[
-                    "menu", "menu", "menu", "next",
-                    "home", "home", "home", "prev", "menu", "menu", "menu",
+                    "menu", "next", "menu", "menu", "menu", "next",
+                    "home", "prev", "menu", "next", "menu", "menu", "menu",
                 ],
                 screens=screens,
                 panel=Panel(),
@@ -1234,7 +1338,7 @@ class LibraryTests(unittest.TestCase):
             ada = _entry(tmp, "a", "ada")
             default = _entry(tmp, "a", "default")
         self.assertEqual(screens[0], ("default", None))
-        self.assertEqual(screens[4], ("a.s17.epbk", 1))
+        self.assertEqual(screens[5], ("a.s17.epbk", 1))
         self.assertEqual(screens[-1], ("a.s17.epbk", 0))
         self.assertEqual(default, {"offset": 100, "size_px": 17, "page": 1, "last_read": 0})
         self.assertEqual(ada, {"offset": 0, "size_px": 17, "page": 0, "last_read": 0})

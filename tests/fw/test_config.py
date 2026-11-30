@@ -75,19 +75,16 @@ def _run(root, presses):
 
 class ConfigTests(unittest.TestCase):
     def _presses(self, turns):
-        keys = ["menu", "menu"]
+        keys = ["menu"]
         for i in range(turns):
             keys.append("next" if i % 2 == 0 else "prev")
         return keys
 
     def _after_open(self, calls):
-        """Turns after the open. Open is the second partial: list, sizes, page."""
-        seen = 0
+        """Turns after the open. One text size opens on the first menu press."""
         for i, call in enumerate(calls):
             if isinstance(call, tuple) and call[0] == "display_partial":
-                seen += 1
-                if seen == 2:
-                    return calls[i + 1:]
+                return calls[i + 1:]
         self.fail("book did not open")
 
     def test_missing_file_is_every_10(self):
@@ -101,7 +98,7 @@ class ConfigTests(unittest.TestCase):
         self.assertTrue(all(call[0] == "display_partial" for call in rest[:10]))
         self.assertEqual(rest[10], "init")
         self.assertEqual(rest[11][0], "display_epbk")
-        self.assertEqual(text.strip(), "full_every 10")
+        self.assertEqual(text.strip(), "full_every 10\nmark none")
 
     def test_full_every_3_is_full_on_the_fourth_turn(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -115,7 +112,7 @@ class ConfigTests(unittest.TestCase):
         self.assertTrue(all(call[0] == "display_partial" for call in rest[:3]))
         self.assertEqual(rest[3], "init")
         self.assertEqual(rest[4][0], "display_epbk")
-        self.assertEqual(text, "")
+        self.assertEqual(text.strip(), "mark none")
 
     def test_bad_json_is_every_10(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -129,7 +126,7 @@ class ConfigTests(unittest.TestCase):
         self.assertTrue(all(call[0] == "display_partial" for call in rest[:10]))
         self.assertEqual(rest[10], "init")
         self.assertEqual(rest[11][0], "display_epbk")
-        self.assertEqual(text.strip(), "full_every 10")
+        self.assertEqual(text.strip(), "full_every 10\nmark none")
 
     def test_rotated_list_matches_pil(self):
         portrait = bytearray(PAGE)
@@ -145,7 +142,9 @@ class ConfigTests(unittest.TestCase):
         self.assertNotEqual(expect.tobytes(), rot90.tobytes())
         self.assertEqual(bytes(main.rotate270(portrait)), expect.tobytes())
         saved = main.portrait_text
+        saved_menu = main.menu_portrait
         main.portrait_text = lambda lines: portrait
+        main.menu_portrait = lambda names, cursor: portrait
         try:
             screens = (
                 main.list_image(["a.epbk", "b.epbk"], 0),
@@ -154,6 +153,7 @@ class ConfigTests(unittest.TestCase):
             )
         finally:
             main.portrait_text = saved
+            main.menu_portrait = saved_menu
         for got in screens:
             self.assertEqual(bytes(got), expect.tobytes())
             turned = Image.frombytes("1", (800, 480), bytes(got)).transpose(

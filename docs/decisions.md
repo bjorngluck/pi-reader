@@ -8,6 +8,7 @@ All entries dated 2026-11-01 (design sessions v0.1 to v0.3). Status of every ent
 - Decision: 4 tactile 6 x 6 buttons on the spine at x=133.5, pitch 16 mm (y = 66.5, 82.5, 98.5, 114.5). Pins prev GP14, next GP26 (physical pin 31), menu GP20, back GP21. Next moved off GP15 after that pin read high with the pull-up on while shorted to GND. GP22 is taken, so next is GP26.
 - Why: thumb reach along the grip, four wake pins on the Pico are enough for page turn, menu and back, internal pull-ups need no extra parts.
 - Consequences: caps are 10 x 12, symbols are chevrons, menu bars and a house.
+- Update: next is GP15, physical pin 20. GP26 was used because GP15 read stuck high on the bench Pico. The spare uses GP15.
 
 ## 2. Clear PETG shell with a black bezel and backer
 

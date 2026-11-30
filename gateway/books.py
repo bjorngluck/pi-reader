@@ -1,0 +1,69 @@
+# Turn a text file, an EPUB, or a PDF into a reader book and store it.
+
+import os
+import subprocess
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+RENDER = os.path.join(ROOT, "renderer", "render.py")
+
+
+def safe_title(text):
+    """A title that can sit in `<title>.s<px>.epbk`."""
+    kept = []
+    for ch in str(text).strip():
+        if ch.isalnum() or ch in " -_'":
+            kept.append(ch)
+    title = " ".join("".join(kept).split())
+    if not title or title in (".", ".."):
+        raise SystemExit("title")
+    return title
+
+
+def book_filename(title, size):
+    pixels = int(size)
+    if pixels < 1:
+        raise SystemExit("size")
+    return "%s.s%d.epbk" % (safe_title(title), pixels)
+
+
+def books_dir(cfg):
+    publish = cfg.get("publish") or ""
+    if publish and os.path.isdir(publish):
+        return os.path.join(publish, "books")
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(here, "deploy", "local", "releases", "books")
+
+
+def _python():
+    venv = os.path.join(ROOT, "renderer", ".venv", "bin", "python")
+    if os.path.isfile(venv):
+        return venv
+    return sys.executable
+
+
+def render_book(src, dest, size):
+    """Build one PackBits book with the reader page format."""
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    cmd = [
+        _python(), RENDER, "build", src,
+        "-o", dest,
+        "--size", str(int(size)),
+        "--codec", "packbits",
+    ]
+    subprocess.run(cmd, check=True)
+
+
+def add_book(src, dest_dir, size, title=None, render=None):
+    """Convert `src` and write `<title>.s<px>.epbk` into `dest_dir`."""
+    if not os.path.isfile(src):
+        raise SystemExit("input")
+    name = book_filename(title or os.path.splitext(os.path.basename(src))[0], size)
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = os.path.join(dest_dir, name)
+    if render is None:
+        render = render_book
+    render(src, dest, size)
+    if not os.path.isfile(dest):
+        raise SystemExit("render")
+    return dest
