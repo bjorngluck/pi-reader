@@ -39,14 +39,22 @@ def tls_get(gateway, path, headers, ssl_module=None, opener=None):
     return opener(ctx, gateway, path, headers or {})
 
 
-def tls_save(gateway, path, headers, dest, ssl_module=None, opener=None):
-    """GET path and write the body to dest. Returns the HTTP status."""
+# One write is many SD sectors, so the card stays in a multi-block write.
+_SAVE_CHUNK = 32768
+
+
+def tls_save(gateway, path, headers, dest, ssl_module=None, opener=None, progress=None):
+    """GET path and write the body to dest. Returns the HTTP status.
+
+    progress(got, total) is the body so far and Content-Length, or 0 when
+    the length is missing. It is not called for a failed status.
+    """
     if ssl_module is None:
         import ssl as ssl_module
     ctx = context(ssl_module)
     if opener is None:
         opener = _socket_save
-    return opener(ctx, gateway, path, headers or {}, dest)
+    return opener(ctx, gateway, path, headers or {}, dest, progress)
 
 
 def pair(gateway, code, device_id, post):
@@ -78,6 +86,22 @@ def _split(url):
     return rest, 443
 
 
+def _quote_path(path):
+    """Encode a request path. A space in a title must not split the GET line."""
+    parts = []
+    for b in path.encode("utf-8"):
+        if (
+            48 <= b <= 57
+            or 65 <= b <= 90
+            or 97 <= b <= 122
+            or b in b"-._~/"
+        ):
+            parts.append(chr(b))
+        else:
+            parts.append("%%%02X" % b)
+    return "".join(parts)
+
+
 def _socket_get(ctx, gateway, path, headers):
     host, port = _split(gateway)
     extra = ""
@@ -85,24 +109,34 @@ def _socket_get(ctx, gateway, path, headers):
         extra += "%s: %s\r\n" % (name, headers[name])
     request = (
         "GET %s HTTP/1.0\r\nHost: %s\r\n%sConnection: close\r\n\r\n"
-        % (path, host, extra)
+        % (_quote_path(path), host, extra)
     ).encode("utf-8")
     return _finish(ctx, host, port, request)
 
 
-def _socket_save(ctx, gateway, path, headers, dest):
+def _socket_save(ctx, gateway, path, headers, dest, progress=None):
     host, port = _split(gateway)
     extra = ""
     for name in headers:
         extra += "%s: %s\r\n" % (name, headers[name])
     request = (
         "GET %s HTTP/1.0\r\nHost: %s\r\n%sConnection: close\r\n\r\n"
-        % (path, host, extra)
+        % (_quote_path(path), host, extra)
     ).encode("utf-8")
-    return _save(ctx, host, port, request, dest)
+    return _save(ctx, host, port, request, dest, progress)
 
 
-def _save(ctx, host, port, request, dest):
+def _length(head):
+    for line in head.split(b"\r\n"):
+        if line.lower().startswith(b"content-length:"):
+            try:
+                return int(line.split(b":", 1)[1].strip())
+            except ValueError:
+                return 0
+    return 0
+
+
+def _save(ctx, host, port, request, dest, progress=None):
     """Stream a response body to dest. A failed status leaves no file."""
     import os
     import socket
@@ -118,6 +152,8 @@ def _save(ctx, host, port, request, dest):
         buf = b""
         started = False
         handle = None
+        stash = bytearray(_SAVE_CHUNK)
+        used = 0
         while True:
             part = secured.read(1024)
             if not part:
@@ -134,12 +170,30 @@ def _save(ctx, host, port, request, dest):
                 if status != 200:
                     continue
                 handle = open(tmp, "wb")
-                if rest:
-                    handle.write(rest)
-                continue
-            if status == 200 and handle is not None:
-                handle.write(part)
+                total = _length(head)
+                got = 0
+                if progress is not None:
+                    progress(0, total)
+                part = rest
+            if status == 200 and handle is not None and part:
+                view = part
+                while view:
+                    room = _SAVE_CHUNK - used
+                    n = len(view) if len(view) < room else room
+                    stash[used:used + n] = view[:n]
+                    used += n
+                    got += n
+                    view = view[n:]
+                    if used == _SAVE_CHUNK:
+                        handle.write(stash)
+                        used = 0
+                        if progress is not None:
+                            progress(got, total)
         if handle is not None:
+            if status == 200 and used:
+                handle.write(stash[:used])
+                if progress is not None:
+                    progress(got, total)
             handle.close()
             handle = None
             if status == 200:

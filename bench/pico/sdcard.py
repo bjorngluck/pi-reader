@@ -184,16 +184,23 @@ class SDCard:
     def readinto(self, buf, release):
         self.cs(0)
 
-        # Poll the data token. A 1 ms sleep here costs a millisecond per
-        # sector and dominates a page read. A few hundred clocks is enough
-        # for the card to leave busy.
+        # A page read finds the token in the first few clocks. After a long
+        # write the card can stay busy for a fraction of a second, so the
+        # fast poll falls through to a slower wait. The slow wait yields so
+        # the network stack still runs during a book download.
         for i in range(2048):
             self.spi.readinto(self.tokenbuf, 0xFF)
             if self.tokenbuf[0] == _TOKEN_DATA:
                 break
         else:
-            self.cs(1)
-            raise OSError("timeout waiting for response")
+            for i in range(500):
+                time.sleep_ms(1)
+                self.spi.readinto(self.tokenbuf, 0xFF)
+                if self.tokenbuf[0] == _TOKEN_DATA:
+                    break
+            else:
+                self.cs(1)
+                raise OSError("timeout waiting for response")
 
         # read data
         mv = self.dummybuf_memoryview
@@ -209,6 +216,25 @@ class SDCard:
             self.cs(1)
             self.spi.write(b"\xff")
 
+    def _wait_ready(self):
+        """Clock until the card leaves busy.
+
+        One Python call per byte makes a book-sized write take minutes.
+        A ready card answers on the first byte. A busy card is clocked a
+        sector at a time, the same way a page read avoids a sleep per sector.
+        """
+        self.spi.readinto(self.tokenbuf, 0xFF)
+        if self.tokenbuf[0] != 0:
+            return
+        buf = self.dummybuf
+        for _ in range(1000):
+            self.spi.readinto(buf, 0xFF)
+            if buf[0] != 0:
+                return
+        self.cs(1)
+        self.spi.write(b"\xff")
+        raise OSError("timeout waiting for response")
+
     def write(self, token, buf, release):
         self.cs(0)
 
@@ -219,14 +245,13 @@ class SDCard:
         self.spi.write(b"\xff")
 
         # check the response
-        if (self.spi.read(1, 0xFF)[0] & 0x1F) != 0x05:
+        self.spi.readinto(self.tokenbuf, 0xFF)
+        if (self.tokenbuf[0] & 0x1F) != 0x05:
             self.cs(1)
             self.spi.write(b"\xff")
             return
 
-        # wait for write to finish
-        while self.spi.read(1, 0xFF)[0] == 0:
-            pass
+        self._wait_ready()
 
         if release:
             self.cs(1)
@@ -236,9 +261,7 @@ class SDCard:
         self.cs(0)
         self.spi.read(1, token)
         self.spi.write(b"\xff")
-        # wait for write to finish
-        while self.spi.read(1, 0xFF)[0] == 0x00:
-            pass
+        self._wait_ready()
 
         self.cs(1)
         self.spi.write(b"\xff")

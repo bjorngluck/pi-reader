@@ -187,9 +187,10 @@ class InstallTests(unittest.TestCase):
                 sd, flash, self._manifest("wifi.json", data, core=True), lambda _rel: data)
             self.assertEqual(lines, ["Refused a protected file"])
 
-    def test_pull_books_saves_the_profile_size(self):
+    def test_pull_books_saves_every_size(self):
         import tlsclient
         real = (tlsclient.tls_get, tlsclient.tls_save, update._wait_joined, update._set_clock)
+        saved = []
 
         def fake_get(_gateway, path, headers):
             self.assertEqual(path, "/books")
@@ -197,11 +198,11 @@ class InstallTests(unittest.TestCase):
             body = json.dumps(["Pride.s17.epbk", "Pride.s24.epbk", "bad"]).encode()
             return 200, body
 
-        def fake_save(_gateway, path, _headers, dest):
+        def fake_save(_gateway, path, _headers, dest, progress=None):
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             with open(dest, "wb") as handle:
                 handle.write(b"EPBK")
-            self.assertTrue(path.endswith("Pride.s17.epbk"))
+            saved.append(path)
             return 200
 
         tlsclient.tls_get = fake_get
@@ -216,12 +217,28 @@ class InstallTests(unittest.TestCase):
                 _write(tmp, "profiles/default.json", {
                     "abc": {"offset": 1, "size_px": 17, "last_read": 0},
                 })
-                self.assertEqual(update.pull_books(tmp), ["Synced", "1"])
+                self.assertEqual(update.pull_books(tmp), ["Synced", "2"])
+                self.assertEqual(sorted(os.path.basename(path) for path in saved), [
+                    "Pride.s17.epbk", "Pride.s24.epbk"])
                 self.assertTrue(os.path.isfile(os.path.join(tmp, "books", "Pride.s17.epbk")))
-                self.assertFalse(os.path.isfile(os.path.join(tmp, "books", "Pride.s24.epbk")))
+                self.assertTrue(os.path.isfile(os.path.join(tmp, "books", "Pride.s24.epbk")))
                 self.assertEqual(update.pull_books(tmp), ["Up to date"])
         finally:
             tlsclient.tls_get, tlsclient.tls_save, update._wait_joined, update._set_clock = real
+
+    def test_progress_lines_fill_the_bar(self):
+        start = update.progress_lines("Pride.s17.epbk", 0, 100, 1, 2)
+        self.assertEqual(start[0], "Pride.s17")
+        self.assertEqual(start[1], "1 of 2")
+        self.assertIn("0%", start[2])
+        self.assertTrue(start[2].startswith("----------------"))
+        half = update.progress_lines("Pride.s17.epbk", 50, 100, 1, 2)
+        self.assertTrue(half[2].startswith("########"))
+        self.assertIn("50%", half[2])
+        done = update.progress_lines("Pride.s17.epbk", 100, 100, 2, 2)
+        self.assertTrue(done[2].startswith("################"))
+        self.assertIn("100%", done[2])
+        self.assertEqual(update.progress_lines("Pride.s17.epbk", 0, 0, 1, 1)[2], "Starting")
 
 
 if __name__ == "__main__":

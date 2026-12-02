@@ -1,5 +1,5 @@
-# Join the saved network when one is stored. Otherwise wait for a button.
-# The short pause lets a USB flash interrupt before the radio starts.
+# The radio stays off. A saved network is joined only for a sync or an update.
+# The short pause lets a USB flash interrupt boot.
 
 import time
 time.sleep(8)

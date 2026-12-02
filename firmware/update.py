@@ -16,7 +16,16 @@ SCRIPTS = (
 
 
 def run(root="/sd", flash="/"):
-    """Download the Python files and write them. No signature."""
+    """Download the Python files and write them. The radio is off again when this returns."""
+    try:
+        return _copy_files(root, flash)
+    finally:
+        import setup_ap
+        setup_ap.radio_off()
+
+
+def _copy_files(root, flash):
+    """No signature. run turns the radio off afterwards."""
     import setup_ap
 
     reason = _wait_joined(root, setup_ap)
@@ -198,8 +207,59 @@ def _secret(root):
     return text.encode("utf-8")
 
 
-def pull_books(root="/sd"):
-    """Download missing books for this profile's text size."""
+def progress_lines(name, got, total, index, count):
+    """Panel lines for one file. The bar has 16 marks."""
+    title = name[:-5] if name.lower().endswith(".epbk") else name
+    lines = [title, "%d of %d" % (index, count)]
+    if total > 0:
+        if got > total:
+            got = total
+        pct = got * 100 // total
+        filled = pct * 16 // 100
+        bar = ("#" * filled) + ("-" * (16 - filled))
+        lines.append("%s %d%%" % (bar, pct))
+    elif got <= 0:
+        lines.append("Starting")
+    else:
+        lines.append("%d KB" % (got // 1024))
+    return lines
+
+
+def _progress(show, name, index, count):
+    """Tell the panel when the bar moves, not on every chunk."""
+    last = [-1]
+
+    def tick(got, total):
+        if show is None:
+            return
+        if total > 0:
+            if got > total:
+                got = total
+            mark = got * 16 // total
+        else:
+            mark = -1 if got <= 0 else got // (256 * 1024)
+        if mark == last[0]:
+            return
+        last[0] = mark
+        try:
+            show(progress_lines(name, got, total, index, count))
+        except Exception:
+            pass
+
+    return tick
+
+
+def pull_books(root="/sd", show=None):
+    """Download every missing book. The radio is off again when this returns."""
+    try:
+        return _pull_books(root, show)
+    finally:
+        import setup_ap
+        setup_ap.radio_off()
+
+
+def _pull_books(root, show=None):
+    """The profile size does not filter the list. pull_books turns the radio off."""
     import os
     import setup_ap
     import tlsclient
@@ -229,15 +289,14 @@ def pull_books(root="/sd"):
         return ["Could not reach the gateway"]
     if not isinstance(names, list):
         return ["Could not reach the gateway"]
-    sizes = _profile_sizes(root)
     folder = _path(root, "books")
     try:
         os.mkdir(folder)
     except OSError:
         pass
-    added = 0
+    todo = []
     for name in names:
-        if not isinstance(name, str) or not _wanted(name, sizes):
+        if not isinstance(name, str) or not _wanted(name):
             continue
         dest = _path(folder, name)
         try:
@@ -245,8 +304,20 @@ def pull_books(root="/sd"):
                 continue
         except OSError:
             pass
+        todo.append(name)
+    added = 0
+    count = len(todo)
+    for index, name in enumerate(todo):
+        dest = _path(folder, name)
+        if show is not None:
+            try:
+                show(progress_lines(name, 0, 0, index + 1, count))
+            except Exception:
+                pass
         try:
-            got = tlsclient.tls_save(gateway, "/books/" + name, headers, dest)
+            got = tlsclient.tls_save(
+                gateway, "/books/" + name, headers, dest,
+                progress=_progress(show, name, index + 1, count))
         except OSError as exc:
             errno = exc.args[0] if exc.args else ""
             return ["Gateway error %s" % errno]
@@ -258,37 +329,11 @@ def pull_books(root="/sd"):
     return ["Synced", str(added)]
 
 
-def _profile_sizes(root):
-    """Body sizes this profile already reads. Empty means every size."""
-    state = _read(root, "state.json")
-    name = "default"
-    if isinstance(state, dict) and state.get("profile"):
-        name = str(state.get("profile"))
-    profile = _read(root, "profiles/" + name + ".json")
-    sizes = []
-    if not isinstance(profile, dict):
-        return sizes
-    for entry in profile.values():
-        if not isinstance(entry, dict):
-            continue
-        size = entry.get("size_px")
-        if isinstance(size, bool) or not isinstance(size, int):
-            continue
-        if size not in sizes:
-            sizes.append(size)
-    return sizes
-
-
-def _wanted(name, sizes):
+def _wanted(name):
+    """A book file. Size is part of the name, and every size is kept."""
     if "/" in name or "\\" in name or not name.lower().endswith(".epbk"):
         return False
-    if not sizes:
-        return True
-    stem = name[:-5]
-    mark = stem.rfind(".s")
-    if mark <= 0 or not stem[mark + 2:].isdigit():
-        return False
-    return int(stem[mark + 2:]) in sizes
+    return True
 
 
 def _path(root, name):
