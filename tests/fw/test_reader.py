@@ -17,7 +17,7 @@ import main
 PAGE = 48000
 
 
-class _Stop(Exception):
+class _Stop(BaseException):
     pass
 
 
@@ -355,8 +355,8 @@ class ReaderTests(unittest.TestCase):
             ("b", None),
             ("b.s17.epbk", 0),
         ])
-        kinds = [call if call == "init" else call[0] for call in panel.calls]
-        self.assertEqual(kinds, ["init", "display"] + ["display_partial"] * 10)
+        kinds = [call if call in ("init", "sleep") else call[0] for call in panel.calls]
+        self.assertEqual(kinds, ["init", "display", "sleep"] + ["display_partial", "sleep"] * 10)
         opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
         self.assertEqual(opened[2][1], b"\x5f")
         self.assertEqual(opened[9][1], b"\x4f")
@@ -544,14 +544,16 @@ class ReaderTests(unittest.TestCase):
             armed = main.make_pins()
             self.assertEqual(dict(main.BUTTONS)["next"], 15)
             letter, boxes = main.shelf_layout(["Apple", "Ant", "Zebra"], 0)
-            self.assertEqual(letter, "A")
-            self.assertEqual(len(boxes), 2)
+            self.assertEqual(letter, "1/3")
+            self.assertEqual(len(boxes), 3)
             self.assertTrue(boxes[0][5])
             self.assertFalse(boxes[1][5])
+            self.assertFalse(boxes[2][5])
             letter, boxes = main.shelf_layout(["Apple", "Ant", "Zebra"], 2)
-            self.assertEqual(letter, "Z")
-            self.assertEqual(len(boxes), 1)
-            self.assertTrue(boxes[0][5])
+            self.assertEqual(letter, "3/3")
+            self.assertEqual(len(boxes), 3)
+            self.assertTrue(boxes[2][5])
+            self.assertEqual(boxes[2][4], ["Zebra"])
             one = main._press(
                 ["default"], 0, ["a"], {"a": [(17, "a.s17.epbk")]},
                 0, 0, "titles", "", 0, 0, "menu", {}, False,
@@ -597,6 +599,9 @@ class ReaderTests(unittest.TestCase):
 
                 def display_epbk(self, image):
                     self.paints += 1
+
+                def sleep(self):
+                    return None
 
             with tempfile.TemporaryDirectory() as tmp:
                 for name in ("a", "b", "c"):
@@ -769,11 +774,10 @@ class ReaderTests(unittest.TestCase):
         ])
         kinds = [call if call == "init" or call == "sleep" else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display",
-            "display_partial",
-            "display_partial",
+            "init", "display", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
         ])
-        self.assertNotIn("sleep", kinds)
 
     def test_cover_closed_sleeps_the_panel_once_per_wake(self):
         calls = []
@@ -910,12 +914,11 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(after, raw)
         self.assertEqual(saves, [])
         self.assertEqual(screens, [("a", None), ("a", None)])
-        self.assertEqual(panel.calls.count("sleep"), 1)
+        self.assertEqual(panel.calls.count("sleep"), 2)
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display",
-            "sleep",
-            "display_partial",
+            "init", "display", "sleep",
+            "display_partial", "sleep",
         ])
 
     def test_button_under_the_cover_is_a_full_then_partials_resume(self):
@@ -953,14 +956,15 @@ class ReaderTests(unittest.TestCase):
         ])
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display",
-            "sleep", "display_partial",
-            "sleep", "display_partial",
-            "sleep", "display_partial",
-            "sleep", "display_partial",
-            "display_partial",
+            "init", "display", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
         ])
-        self.assertEqual(panel.calls[-1][1], b"\x5d")
+        partials = [call for call in panel.calls if isinstance(call, tuple)]
+        self.assertEqual(partials[-1][1], b"\x5d")
 
     def test_prev_on_the_first_page_resends_without_saving(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1117,9 +1121,9 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(seen[1][2], 1)
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display",
-            "display_partial",
-            "display_partial",
+            "init", "display", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
         ])
 
 
@@ -1248,6 +1252,26 @@ class LibraryTests(unittest.TestCase):
             main.home.check = real
         self.assertEqual(seen, [tmp])
         self.assertEqual(screens[-1], ("Up to date", None))
+
+    def test_sync_reloads_the_shelf(self):
+        real = main.home.fetch_books
+
+        def fake(root):
+            _lib(root, "New", (0xB0,), size=16)
+            return ["Synced", "1"]
+
+        main.home.fetch_books = fake
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _lib(tmp, "Old", (0xA0,))
+                screens = self._screens(tmp, [
+                    "home", "next", "next", "menu",
+                    "next", "next", "menu",
+                    "home", "prev", "menu",
+                ])
+        finally:
+            main.home.fetch_books = real
+        self.assertIn(("New", None), screens)
 
     def test_home_on_a_page_opens_the_top_list(self):
         files = {"a": [(17, "a.s17.epbk")]}
