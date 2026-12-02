@@ -64,6 +64,9 @@ class Panel:
     def display_partial(self, image, x, y, w, h):
         self.calls.append(("display_partial", bytes(image[:1])))
 
+    def sleep(self):
+        self.calls.append("sleep")
+
 
 def _run(root, presses):
     panel = Panel()
@@ -82,9 +85,10 @@ class ConfigTests(unittest.TestCase):
 
     def _after_open(self, calls):
         """Turns after the open. One text size opens on the first menu press."""
-        for i, call in enumerate(calls):
+        paints = [call for call in calls if call != "sleep"]
+        for i, call in enumerate(paints):
             if isinstance(call, tuple) and call[0] == "display_partial":
-                return calls[i + 1:]
+                return paints[i + 1:]
         self.fail("book did not open")
 
     def test_missing_file_is_every_10(self):

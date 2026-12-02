@@ -81,15 +81,12 @@ class EPD:
         t0 = time.ticks_ms()
         self.send_command(0x12)
         time.sleep_ms(100)
-        while self.busy.value() == 0:
-            self.send_command(0x71)
-            time.sleep_ms(20)
-        ms = time.ticks_diff(time.ticks_ms(), t0)
-        time.sleep_ms(20)
-        return ms
+        self._wait_busy(15000)
+        return time.ticks_diff(time.ticks_ms(), t0)
 
     def init(self):
         self.partial_on = False
+        self.alive = False
         self.reset()
         self.send_command(0x06)
         self.send_data(0x17)
@@ -105,7 +102,12 @@ class EPD:
 
         self.send_command(0x04)
         time.sleep_ms(100)
-        self._wait_ready()
+        # A stuck BUSY line ignores later commands, and those commands keep
+        # it stuck. Stop here. The controller needs its power removed.
+        if not self._wait_ready():
+            self.alive = False
+            return 0
+        self.alive = True
 
         self.send_command(0x00)
         self.send_data(0x1F)
@@ -130,11 +132,15 @@ class EPD:
     def init_part(self):
         """Partial mode. Only on panels sold after 2023-10-24."""
         self.reset()
+        self.alive = False
         self.send_command(0x00)
         self.send_data(0x1F)
         self.send_command(0x04)
         time.sleep_ms(100)
-        self._wait_ready()
+        if not self._wait_ready():
+            self.alive = False
+            return 0
+        self.alive = True
         self.send_command(0xE0)
         self.send_data(0x02)
         self.send_command(0xE5)
@@ -143,10 +149,21 @@ class EPD:
         return 0
 
     def _wait_ready(self):
+        return self._wait_busy(5000)
+
+    def _wait_busy(self, timeout_ms):
+        """True when BUSY releases. OSError when the panel stays busy too long."""
+        if self.busy.value() != 0:
+            time.sleep_ms(20)
+            return True
+        t0 = time.ticks_ms()
         while self.busy.value() == 0:
+            if time.ticks_diff(time.ticks_ms(), t0) >= timeout_ms:
+                raise OSError("busy timeout")
             self.send_command(0x71)
             time.sleep_ms(20)
         time.sleep_ms(20)
+        return True
 
     def _rows(self, image, invert):
         row = self.row_bytes
@@ -158,6 +175,8 @@ class EPD:
 
     def display(self, image):
         """Full refresh. image is 48000 bytes, 1 = white."""
+        if not self.alive:
+            return 0
         if len(image) != self.buf_bytes:
             raise ValueError("need %d bytes" % self.buf_bytes)
         self.send_command(0x10)
@@ -168,6 +187,8 @@ class EPD:
 
     def display_epbk(self, image):
         """Full refresh of an EPBK page, 1 = black. 0x13 gets the bytes as stored."""
+        if not self.alive:
+            return 0
         if len(image) != self.buf_bytes:
             raise ValueError("need %d bytes" % self.buf_bytes)
         self.send_command(0x10)
@@ -191,6 +212,8 @@ class EPD:
         wb = w // 8
         if len(image) != wb * h:
             raise ValueError("window buffer length")
+        if not self.alive:
+            return 0
         if not self.partial_on:
             self.init_part()
         xend = x + w
@@ -216,10 +239,15 @@ class EPD:
         return self.refresh()
 
     def sleep(self):
+        """Deep sleep. A stuck BUSY line must not skip the power-off command."""
         self.send_command(0x50)
         self.send_data(0xF7)
         self.send_command(0x02)
-        self._wait_ready()
+        try:
+            self._wait_ready()
+        except OSError as exc:
+            if not exc.args or exc.args[0] != "busy timeout":
+                raise
         self.send_command(0x07)
         self.send_data(0xA5)
         self.partial_on = False

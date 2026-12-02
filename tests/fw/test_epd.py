@@ -1,0 +1,218 @@
+"""Busy waits time out, and every refresh ends in deep sleep."""
+import io
+import os
+import sys
+import types
+import unittest
+from contextlib import redirect_stdout
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "firmware"))
+
+machine = types.ModuleType("machine")
+machine.Pin = object
+machine.SPI = object
+sys.modules["machine"] = machine
+
+import epd
+import main
+
+PAGE = epd.BUF_BYTES
+
+
+class _Pin:
+    def __init__(self, level=1):
+        self.level = level
+
+    def value(self, level=None):
+        if level is None:
+            return self.level
+        self.level = level
+
+
+class _Busy:
+    def __init__(self, low):
+        self.low = low
+
+    def value(self):
+        return 0 if self.low else 1
+
+
+class _Panel:
+    """Real driver methods, with the wires recorded."""
+
+    def __init__(self, low=False):
+        self.width = epd.WIDTH
+        self.height = epd.HEIGHT
+        self.row_bytes = epd.ROW_BYTES
+        self.buf_bytes = epd.BUF_BYTES
+        self.partial_on = False
+        self.alive = False
+        self.busy = _Busy(low)
+        self.rst = _Pin(1)
+        self.commands = []
+        for name in (
+            "reset", "init", "init_part", "refresh", "_wait_ready", "_wait_busy",
+            "_rows", "display", "display_epbk", "display_partial", "sleep",
+        ):
+            setattr(self, name, getattr(epd.EPD, name).__get__(self))
+
+    def send_command(self, command):
+        self.commands.append(("c", command))
+
+    def send_data(self, data):
+        self.commands.append(("d", data))
+
+    def send_bytes(self, buf):
+        self.commands.append(("b", len(buf)))
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 0
+        self.real = (
+            getattr(epd.time, "ticks_ms", None),
+            getattr(epd.time, "ticks_diff", None),
+            getattr(epd.time, "sleep_ms", None),
+        )
+        epd.time.ticks_ms = lambda: self.t
+        epd.time.ticks_diff = lambda a, b: a - b
+
+        def sleep_ms(ms):
+            self.t += ms
+
+        epd.time.sleep_ms = sleep_ms
+
+    def close(self):
+        ticks, diff, sleep = self.real
+        if ticks is None:
+            del epd.time.ticks_ms
+        else:
+            epd.time.ticks_ms = ticks
+        if diff is None:
+            del epd.time.ticks_diff
+        else:
+            epd.time.ticks_diff = diff
+        if sleep is None:
+            del epd.time.sleep_ms
+        else:
+            epd.time.sleep_ms = sleep
+
+
+def _tail(commands):
+    return commands[-2:]
+
+
+class BusyWaitTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = _Clock()
+
+    def tearDown(self):
+        self.clock.close()
+
+    def test_a_ready_panel_does_not_poll(self):
+        panel = _Panel(False)
+        self.assertTrue(epd.EPD._wait_busy(panel, epd.BUSY_READY_MS))
+        self.assertEqual(panel.commands, [])
+        self.assertLess(self.clock.t, 100)
+
+    def test_stuck_busy_raises_within_the_timeout_and_still_sleeps(self):
+        panel = _Panel(True)
+        started = self.clock.t
+        with self.assertRaises(OSError) as caught:
+            epd.EPD._wait_ready(panel)
+        self.assertEqual(str(caught.exception), "busy timeout")
+        waited = self.clock.t - started
+        self.assertGreaterEqual(waited, epd.BUSY_READY_MS)
+        self.assertLessEqual(waited, epd.BUSY_READY_MS)
+        self.assertIn(("c", 0x71), panel.commands)
+
+        started = self.clock.t
+        with self.assertRaises(OSError) as caught:
+            epd.EPD.refresh(panel)
+        self.assertEqual(str(caught.exception), "busy timeout")
+        waited = self.clock.t - started
+        self.assertGreaterEqual(waited, epd.BUSY_REFRESH_MS)
+        self.assertLessEqual(waited, epd.BUSY_REFRESH_MS + 100)
+
+        panel.partial_on = True
+        started = self.clock.t
+        epd.EPD.sleep(panel)
+        self.assertLessEqual(self.clock.t - started, epd.BUSY_READY_MS)
+        self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertFalse(panel.partial_on)
+
+    def test_a_dead_panel_is_not_sent_a_frame(self):
+        panel = _Panel(False)
+        panel.alive = False
+        self.assertEqual(epd.EPD.display(panel, bytearray(PAGE)), 0)
+        self.assertEqual(epd.EPD.display_epbk(panel, bytearray(PAGE)), 0)
+        self.assertEqual(panel.commands, [])
+
+
+class SleepAfterPaintTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = _Clock()
+
+    def tearDown(self):
+        self.clock.close()
+
+    def test_full_partial_and_no_sd_end_in_deep_sleep(self):
+        page = bytearray(PAGE)
+        page[0] = 0xA0
+        full = _Panel(False)
+        main.draw(full, page, 0, "full")
+        self.assertEqual(_tail(full.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertFalse(full.partial_on)
+
+        partial = _Panel(False)
+        main.draw(partial, page, 0, "partial")
+        self.assertEqual(_tail(partial.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertFalse(partial.partial_on)
+
+        missing = _Panel(False)
+        saved = main.mount_sd
+        main.mount_sd = lambda: "sd missing"
+        try:
+            out = io.StringIO()
+            with redirect_stdout(out):
+                main.run(panel=missing)
+        finally:
+            main.mount_sd = saved
+        self.assertIn("sd missing", out.getvalue())
+        self.assertEqual(_tail(missing.commands), [("c", 0x07), ("d", 0xA5)])
+
+    def test_display_raise_still_ends_in_deep_sleep(self):
+        panel = _Panel(False)
+
+        def display(_image):
+            panel.commands.append(("c", 0x13))
+            raise OSError("mid")
+
+        panel.display = display
+        with self.assertRaises(OSError) as caught:
+            main.draw(panel, bytearray(PAGE), 0, "full")
+        self.assertEqual(str(caught.exception), "mid")
+        self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
+
+    def test_refresh_timeout_still_ends_in_deep_sleep(self):
+        panel = _Panel(False)
+
+        def send_command(command):
+            panel.commands.append(("c", command))
+            if command == 0x12:
+                panel.busy.low = True
+
+        panel.send_command = send_command
+        started = self.clock.t
+        with self.assertRaises(OSError) as caught:
+            main.draw(panel, bytearray(PAGE), 0, "full")
+        self.assertEqual(str(caught.exception), "busy timeout")
+        waited = self.clock.t - started
+        self.assertGreaterEqual(waited, epd.BUSY_REFRESH_MS)
+        self.assertLess(waited, epd.BUSY_REFRESH_MS + epd.BUSY_READY_MS + 2000)
+        self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertFalse(panel.partial_on)
+
+
+if __name__ == "__main__":
+    unittest.main()
