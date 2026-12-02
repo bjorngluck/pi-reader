@@ -112,6 +112,9 @@ class GatewayTests(unittest.TestCase):
             os.makedirs(data)
             with open(os.path.join(publish, "books", "Pride.s17.epbk"), "wb") as handle:
                 handle.write(b"EPBKpage")
+            spaced = "GOT - 01.s14.epbk"
+            with open(os.path.join(publish, "books", spaced), "wb") as handle:
+                handle.write(b"EPBKgot")
             with open(os.path.join(data, "code"), "wb") as handle:
                 handle.write(b"home-code")
             httpd = server.serve(publish, data, cert, key, host="127.0.0.1", port=0)
@@ -124,7 +127,8 @@ class GatewayTests(unittest.TestCase):
                 status, body = self._open(
                     port, "GET", "/books", b"", {"X-Code": "home-code"})
                 self.assertEqual(status, 200)
-                self.assertEqual(json.loads(body.decode("utf-8")), ["Pride.s17.epbk"])
+                self.assertEqual(json.loads(body.decode("utf-8")), [
+                    "GOT - 01.s14.epbk", "Pride.s17.epbk"])
                 status, body = self._open(
                     port, "GET", "/books/Pride.s17.epbk", b"", {"X-Code": "nope"})
                 self.assertEqual(status, 401)
@@ -132,6 +136,11 @@ class GatewayTests(unittest.TestCase):
                     port, "GET", "/books/Pride.s17.epbk", b"", {"X-Code": "home-code"})
                 self.assertEqual(status, 200)
                 self.assertEqual(body, b"EPBKpage")
+                status, body = self._open(
+                    port, "GET", "/books/GOT%20-%2001.s14.epbk", b"",
+                    {"X-Code": "home-code"})
+                self.assertEqual(status, 200)
+                self.assertEqual(body, b"EPBKgot")
                 self.assertEqual(
                     self._status(port, "GET", "/books/../code", ), 401)
             finally:

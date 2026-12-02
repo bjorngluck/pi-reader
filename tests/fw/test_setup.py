@@ -45,6 +45,11 @@ class _Ssl:
 
 
 class SetupTests(unittest.TestCase):
+    def test_quote_path_encodes_spaces(self):
+        quoted = tlsclient._quote_path("/books/GOT - 01.s14.epbk")
+        self.assertEqual(quoted, "/books/GOT%20-%2001.s14.epbk")
+        self.assertNotIn(" ", quoted)
+
     def test_missing_file_needs_setup(self):
         wifi = {"ssid": "home", "password": "secret", "joined": True}
         reader = {"device_id": "r-ab", "gateway": "https://gateway.example:10443", "key": "aa"}
@@ -223,6 +228,56 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(reader, [])
         self.assertEqual(calls, [])
 
+    def test_saved_boot_leaves_the_radio_off(self):
+        import json
+        import tempfile
+        joined = []
+        real = setup_ap.start_saved
+        setup_ap.start_saved = lambda *_a, **_k: joined.append("join")
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                with open(os.path.join(tmp, "wifi.json"), "w", encoding="utf-8") as handle:
+                    json.dump({"ssid": "home", "password": "secret"}, handle)
+                setup_ap.run(tmp)
+        finally:
+            setup_ap.start_saved = real
+        self.assertEqual(joined, [])
+
+    def test_radio_off_powers_down_an_active_station(self):
+        import sys
+        seen = {}
+
+        class Sta:
+            def active(self, on=None):
+                if on is None:
+                    return True
+                seen["active"] = on
+                return None
+
+            def isconnected(self):
+                return True
+
+            def disconnect(self):
+                seen["disconnect"] = True
+
+            def deinit(self):
+                seen["deinit"] = True
+
+        class Net:
+            STA_IF = 0
+
+            def WLAN(self, _which=0):
+                return Sta()
+
+        sys.modules["network"] = Net()
+        try:
+            setup_ap.radio_off()
+        finally:
+            sys.modules.pop("network", None)
+        self.assertTrue(seen.get("disconnect"))
+        self.assertFalse(seen.get("active"))
+        self.assertTrue(seen.get("deinit"))
+
     def test_saved_join_does_not_hold_the_book(self):
         import time
         shown = []
@@ -382,6 +437,124 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(seen["name"], "gateway.example")
         self.assertEqual(status, 200)
         self.assertEqual(body, b"")
+
+    def test_tls_save_writes_past_one_chunk(self):
+        import sys
+        import tempfile
+
+        body = b"EPBK" + (b"x" * (tlsclient._SAVE_CHUNK + 100))
+
+        class _Reader:
+            def __init__(self):
+                self.payload = b"HTTP/1.0 200 OK\r\n\r\n" + body
+
+            def write(self, _data):
+                return None
+
+            def read(self, size):
+                part = self.payload[:size]
+                self.payload = self.payload[size:]
+                return part
+
+            def close(self):
+                return None
+
+        class _Sock:
+            def connect(self, _addr):
+                return None
+
+            def close(self):
+                return None
+
+        class _Ctx:
+            def wrap_socket(self, _sock, server_hostname=None):
+                return _Reader()
+
+        class _Socket:
+            def getaddrinfo(self, host, port):
+                return [(2, 1, 0, "", ("192.0.2.10", port))]
+
+            def socket(self, _family, _kind, _proto=0):
+                return _Sock()
+
+        previous = sys.modules.get("socket")
+        sys.modules["socket"] = _Socket()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                dest = os.path.join(tmp, "book.epbk")
+                status = tlsclient._save(
+                    _Ctx(), "gateway.example", 10443, b"GET / HTTP/1.0\r\n\r\n", dest)
+                self.assertEqual(status, 200)
+                with open(dest, "rb") as handle:
+                    self.assertEqual(handle.read(), body)
+                self.assertFalse(os.path.exists(dest + ".tmp"))
+        finally:
+            if previous is None:
+                sys.modules.pop("socket", None)
+            else:
+                sys.modules["socket"] = previous
+
+    def test_tls_save_reports_content_length(self):
+        import sys
+        import tempfile
+
+        body = b"EPBK-body"
+        seen = []
+
+        def note(got, total):
+            seen.append((got, total))
+
+        class _Reader:
+            def __init__(self):
+                self.payload = (
+                    b"HTTP/1.0 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body)
+                ) + body
+
+            def write(self, _data):
+                return None
+
+            def read(self, size):
+                part = self.payload[:size]
+                self.payload = self.payload[size:]
+                return part
+
+            def close(self):
+                return None
+
+        class _Sock:
+            def connect(self, _addr):
+                return None
+
+            def close(self):
+                return None
+
+        class _Ctx:
+            def wrap_socket(self, _sock, server_hostname=None):
+                return _Reader()
+
+        class _Socket:
+            def getaddrinfo(self, host, port):
+                return [(2, 1, 0, "", ("192.0.2.10", port))]
+
+            def socket(self, _family, _kind, _proto=0):
+                return _Sock()
+
+        previous = sys.modules.get("socket")
+        sys.modules["socket"] = _Socket()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                dest = os.path.join(tmp, "book.epbk")
+                status = tlsclient._save(
+                    _Ctx(), "gateway.example", 10443, b"GET / HTTP/1.0\r\n\r\n",
+                    dest, note)
+                self.assertEqual(status, 200)
+        finally:
+            if previous is None:
+                sys.modules.pop("socket", None)
+            else:
+                sys.modules["socket"] = previous
+        self.assertEqual(seen[0], (0, len(body)))
+        self.assertEqual(seen[-1], (len(body), len(body)))
 
     def test_tls_must_stay_verified(self):
         stuck = _Ssl(sticks=False)

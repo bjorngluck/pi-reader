@@ -10,6 +10,7 @@ import os
 import signal
 import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 
 import gateway.sign as sign
 import gateway.store as store
@@ -67,11 +68,17 @@ class Gateway:
         found.sort()
         return found
 
-    def book(self, name):
+    def book_path(self, name):
         if "/" in name or "\\" in name or not name.endswith(".epbk"):
             return None
         path = _safe(os.path.join(self.publish_dir, "books"), name)
         if path is None or not os.path.isfile(path):
+            return None
+        return path
+
+    def book(self, name):
+        path = self.book_path(name)
+        if path is None:
             return None
         with open(path, "rb") as handle:
             return handle.read()
@@ -109,7 +116,20 @@ def make_handler(gateway):
                 self.wfile.write(data)
 
         def _path(self):
-            return self.path.split("?", 1)[0]
+            return unquote(self.path.split("?", 1)[0])
+
+        def _send_file(self, path):
+            size = os.path.getsize(path)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            with open(path, "rb") as handle:
+                while True:
+                    chunk = handle.read(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
 
         def _guard(self, method, body):
             path = self._path()
@@ -145,11 +165,11 @@ def make_handler(gateway):
                     self._send(200, body, "application/json")
                     return
                 name = path[len("/books/"):]
-                body = gateway.book(name)
-                if body is None:
+                file_path = gateway.book_path(name)
+                if file_path is None:
                     self._send(404, b"", "text/plain")
                     return
-                self._send(200, body, "application/octet-stream")
+                self._send_file(file_path)
                 return
             if not self._guard("GET", b""):
                 return

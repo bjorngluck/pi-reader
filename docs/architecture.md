@@ -42,7 +42,7 @@ Every paint stamps the MAX17048 charge at the portrait top right. A joined stati
 
 ### Onboard
 
-When `/sd/wifi.json` or `/sd/config.json` has an `ssid` and a `password`, boot starts that station join and returns. The book is not held for the link, and the panel does not say that it is joining. The arc appears on a later paint once the station is up. The gateway is not contacted. A failed join leaves the arc off and does not open the setup access point.
+When `/sd/wifi.json` or `/sd/config.json` has an `ssid` and a `password`, boot leaves the radio off and opens the book. The gateway is not contacted. Sync books and Check for updates turn the station on for that step and turn it off again when the step finishes. The corner stays blank while the radio is off. It shows the join only during that step. A failed join does not open the setup access point.
 
 A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1`. Menu on that screen opens the book and leaves the radio off. The phone submits the home network, the gateway URL, and a pairing code. A successful join writes `wifi.json` with `joined` set. It does not set the clock and it does not post `/pair`. `wifi.json` and `reader.json` stay on the card. USB flash does not copy them.
 
@@ -59,9 +59,9 @@ Settings rows, in order:
 | Row | Confirm |
 | --- | --- |
 | Refresh | Next and prev change how many partial page turns run before a full refresh. The range is 1 through 99. Three bars save that number as `full_every`. A value under 1 is rejected. Other keys in `config.json` stay as they are. |
-| Wi-Fi | Shows joined or not. Confirm starts the existing setup screen. The setup network still starts only after house is pressed there. |
-| Sync books | One manual sync. No timer. If the station is already up, use it. If not, try the saved network once. A failed join stays on the panel and does not open the setup network. The gateway being down fails the sync only. Missing books are written under `/books/`. |
-| Check for updates | One manual check, with the same join rule. NTP runs first. If NTP fails, that check is skipped. A stored pairing code is redeemed when the reader has no key. A new signed version is installed as a trial. Close the cover once. Three boots without that sleep restore the previous files. |
+| Wi-Fi | Shows saved or not set. The radio is off on this screen. Confirm starts the existing setup screen. The setup network still starts only after house is pressed there. |
+| Sync books | One manual sync. No timer. The station turns on for this step and turns off when it finishes. The panel names the file and fills a bar while the bytes arrive. A failed join stays on the panel and does not open the setup network. The gateway being down fails the sync only. Missing books are written under `/books/`. |
+| Check for updates | One manual check. The station turns on for this step and turns off when it finishes. NTP runs first. If NTP fails, that check is skipped. A stored pairing code is redeemed when the reader has no key. A new signed version is installed as a trial. Close the cover once. Three boots without that sleep restore the previous files. |
 
 ## Later
 
@@ -80,4 +80,4 @@ The gateway listen port stays 10443. Set `GATEWAY_PORT` in `gateway/deploy/.env`
 
 ### 9. Book sync
 
-After field update works. The sync runs only when Settings, Sync books is confirmed. It does not run on boot and it does not run on a timer. The join rule is the same as Check for updates. The gateway stores books as `<title>.s<px>.epbk` under the publish directory `books/`. `python -m gateway books add FILE --size 17` converts a text file, an EPUB, or a PDF and writes that name. A PDF must contain a text layer. A scan of pages is not redrawn. `GET /books` and `GET /books/<name>.epbk` require the user code in `X-Code`. Settings, Sync books downloads each missing file for the sizes this profile already reads. A profile with no saved size downloads every file. A file already on the card is left as it is. The body is written to the card as it arrives. Profiles merge by newest last-read time. The reader sets its clock from the gateway on that sync.
+After field update works. The sync runs only when Settings, Sync books is confirmed. It does not run on boot and it does not run on a timer. The join rule is the same as Check for updates. The gateway stores books as `<title>.s<px>.epbk` under the publish directory `books/`. `python -m gateway books add FILE --size 17` converts a text file, an EPUB, or a PDF and writes that name. A PDF must contain a text layer. A scan of pages is not redrawn. `GET /books` and `GET /books/<name>.epbk` require the user code in `X-Code`. Settings, Sync books downloads every missing file, including each text size of one title. A file already on the card is left as it is. The body is written to the card as it arrives. Profiles merge by newest last-read time. The reader sets its clock from the gateway on that sync.

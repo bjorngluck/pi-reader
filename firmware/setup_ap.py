@@ -9,7 +9,7 @@ _ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
 
 
 def need_setup(wifi, reader, config=None):
-    """True only when no network is saved. A saved network is joined directly."""
+    """True only when no network is saved. A saved network leaves the radio off."""
     return wifi_credentials(wifi, config) is None
 
 
@@ -398,27 +398,63 @@ def result_html(outcome):
     return _page("<h1>%s</h1>" % outcome)
 
 
-def run():
-    """On the device: setup when needed, then return so the book can start."""
+def radio_off():
+    """Power the station down. Reading leaves the radio off."""
+    try:
+        import network
+    except ImportError:
+        return
+    try:
+        sta = network.WLAN(network.STA_IF)
+        if not sta.active():
+            return
+    except Exception:
+        return
+    try:
+        if sta.isconnected():
+            sta.disconnect()
+    except Exception:
+        pass
+    try:
+        sta.active(False)
+    except Exception:
+        pass
+    try:
+        sta.deinit()
+    except Exception:
+        pass
+
+
+def run(root="/sd"):
+    """Setup when no network is saved. A saved network leaves the radio off."""
     import os
     try:
-        os.listdir("/sd")
+        os.listdir(root)
     except OSError:
+        if root != "/sd":
+            print("setup failed")
+            return
         import main
         if main.mount_sd() is not True:
             print("setup failed")
             return
-    wifi = _read_json("/sd/wifi.json")
-    config = _read_json("/sd/config.json")
-    creds = wifi_credentials(wifi, config)
-    if creds:
-        _join_saved(wifi, creds)
+    slash = "" if root.endswith("/") else "/"
+    wifi = _read_json(root + slash + "wifi.json")
+    config = _read_json(root + slash + "config.json")
+    if wifi_credentials(wifi, config):
         return
     offer()
 
 
 def offer():
     """Confirm screen. House starts setup. Menu returns to the book."""
+    try:
+        _offer()
+    finally:
+        radio_off()
+
+
+def _offer():
     import os
     while True:
         _show(confirm_lines())
@@ -574,11 +610,21 @@ def _error_lines(exc):
     return [type(exc).__name__, text]
 
 
-def _show(lines):
+def show_lines(lines, held):
+    """Draw lines. The first call builds the panel. Later calls reuse it.
+
+    A new panel resets the controller. Progress must not do that each time
+    the bar moves.
+    """
     import main
-    import epd
-    panel = epd.EPD(10, 11, 9, 8, 12, 13)
-    main.draw(panel, main.rotate270(portrait_setup(lines)), 0, "partial")
+    if held[0] is None:
+        import epd
+        held[0] = epd.EPD(10, 11, 9, 8, 12, 13)
+    main.draw(held[0], main.rotate270(portrait_setup(lines)), 0, "partial")
+
+
+def _show(lines):
+    show_lines(lines, [None])
 
 
 # Chip command for "set iovar". scan() itself always asks for the short default.

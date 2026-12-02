@@ -5,8 +5,8 @@ REFRESH_MIN = 1
 REFRESH_MAX = 99
 
 
-def settings_rows(joined):
-    state = "joined" if joined else "not joined"
+def settings_rows(saved):
+    state = "saved" if saved else "not set"
     return ("Refresh", "Wi-Fi, " + state, "Sync books", "Check for updates")
 
 
@@ -15,22 +15,31 @@ def later_line():
 
 
 def fetch_books(root="/sd"):
-    """Download missing books. The panel says Syncing while that runs."""
+    """Download missing books. The panel names each file and fills a bar."""
     import setup_ap
     import update
+    held = [None]
+
+    def show(lines):
+        try:
+            setup_ap.show_lines(lines, held)
+        except Exception:
+            pass
+
+    show(["Syncing"])
     try:
-        setup_ap._show(["Syncing"])
-    except Exception:
-        pass
-    try:
-        return update.pull_books(root)
+        return update.pull_books(root, show)
     except Exception:
         return ["Sync failed"]
 
 
-def station_up():
-    import link
-    return link.mode() == "up"
+def station_saved(root="/sd"):
+    """True when a network is stored. The radio can still be off."""
+    import setup_ap
+    slash = "" if str(root).endswith("/") else "/"
+    wifi = setup_ap._read_json(root + slash + "wifi.json")
+    config = setup_ap._read_json(root + slash + "config.json")
+    return setup_ap.wifi_credentials(wifi, config) is not None
 
 
 def offer():
