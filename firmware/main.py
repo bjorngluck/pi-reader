@@ -740,21 +740,41 @@ def stamp(image, caption, battery, polarity, mark=""):
         _paint_label(image, label, x, LABEL_Y, polarity)
 
 
+def _cold(epd):
+    """True when the rail is off or the panel still needs a full frame."""
+    return getattr(epd, "needs_full", False) or not getattr(epd, "rail_on", True)
+
+
 def draw(epd, page, polarity, kind, caption=""):
     """Same calls as 02_sd_stream.show_page. The returned ms is refresh() only.
 
     display_epbk and display do not call init(). display_partial leaves the
     controller in partial mode (partial LUT, CDI 0xA9, partial_on set). A
     later full has to call init() first, or 0x12 is a partial refresh and
-    0x13 is read as 1 = white.
+    0x13 is read as 1 = white. sleep() sends deep sleep and leaves the rail
+    on. A power cycle is a full init and a full refresh before any partial.
     """
+    if _cold(epd):
+        kind = "full"
+    just = getattr(epd, "fresh", False)
+    if hasattr(epd, "fresh"):
+        epd.fresh = False
     stamp(page, caption, battery_text(), polarity, link_mark())
     try:
         if kind == "full":
-            epd.init()
+            if not getattr(epd, "rail_on", True) and hasattr(epd, "power_on"):
+                epd.power_on()
+                if hasattr(epd, "fresh"):
+                    epd.fresh = False
+            elif not just:
+                epd.init()
             if polarity == 1:
-                return epd.display_epbk(page)
-            return epd.display(page)
+                shown = epd.display_epbk(page)
+            else:
+                shown = epd.display(page)
+            if hasattr(epd, "needs_full"):
+                epd.needs_full = False
+            return shown
         return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
     finally:
         epd.sleep()
@@ -1762,6 +1782,22 @@ def _report(exc):
 
 
 def run(root="/sd", presses=None, screens=None, panel=None):
+    try:
+        return _run(root, presses, screens, panel)
+    except KeyboardInterrupt:
+        raise
+    except Exception as exc:
+        _report(exc)
+        try:
+            if panel is not None and hasattr(panel, "power_off"):
+                panel.power_off()
+            elif panel is not None:
+                panel.sleep()
+        except Exception:
+            pass
+
+
+def _run(root="/sd", presses=None, screens=None, panel=None):
     if panel is None:
         import epd
         panel = epd.EPD(10, 11, 9, 8, 12, 13)
@@ -1770,6 +1806,8 @@ def run(root="/sd", presses=None, screens=None, panel=None):
         if mounted is not True:
             print(mounted)
             show_text(panel, "no sd card")
+            if hasattr(panel, "power_off"):
+                panel.power_off()
             return
         pressed["name"] = None
         pins = make_pins()
@@ -1848,97 +1886,93 @@ def run(root="/sd", presses=None, screens=None, panel=None):
     paint("full")
     nav["mark"] = link_mark()
     print("mark", nav["mark"] or "none")
-    try:
-        while True:
-            from_sleep = False
-            if presses is not None:
-                if not presses:
-                    return
-                key = presses.pop(0)
-            elif reed.value() == 0 and pressed["name"] is None and _fresh_low(pins, last) is None:
-                # draw() already put the controller to sleep.
-                if not panel_asleep:
-                    panel.sleep()
-                    panel_asleep = True
-                reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
-                if reason == "timeout":
-                    continue
-                if reason == "cover":
-                    paint("partial")
-                    continue
-                from_sleep = True
-            else:
-                key = poll(pins, last)
-                if key is None:
-                    mark = link_mark()
-                    if mark != nav.get("mark"):
-                        nav["mark"] = mark
-                        paint("partial")
-                    continue
-            prev_view = view
-            profile_i, title_i, size_i, view, book, page, count, changed = _press(
-                profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key,
-                places, many, nav)
-            if nav.pop("rescan", False):
-                titles, files = list_library(root)
-                ids = _title_ids(root, files)
-                if titles and title_i >= len(titles):
-                    title_i = len(titles) - 1
-                if titles and size_i >= len(files[titles[title_i]]):
-                    size_i = 0
-            every = nav["every"]
-            if not changed:
-                if from_sleep:
+    while True:
+        from_sleep = False
+        if presses is not None:
+            if not presses:
+                return
+            key = presses.pop(0)
+        elif reed.value() == 0 and pressed["name"] is None and _fresh_low(pins, last) is None:
+            # draw() already sent deep sleep. Cut the rail for the long idle.
+            if not panel_asleep:
+                panel.sleep()
+                panel_asleep = True
+            if hasattr(panel, "power_off"):
+                panel.power_off()
+            reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
+            if reason == "timeout":
+                continue
+            if reason == "cover":
+                paint("partial")
+                continue
+            from_sleep = True
+        else:
+            key = poll(pins, last)
+            if key is None:
+                mark = link_mark()
+                if mark != nav.get("mark"):
+                    nav["mark"] = mark
                     paint("partial")
                 continue
-            if prev_view == "profiles" and view == "shelf":
-                active = profiles[profile_i]
-                save_active(root, active)
-                profile = load_profile(root, active)
-                places = _places(profile, ids)
-                nav["resume"] = nav["last"].get(active, "")
-            if view == "page" and prev_view != "page":
-                path = _book_path(root, book)
-                place = places.get(titles[title_i]) if titles else None
-                opening_size = files[titles[title_i]][size_i][0]
-                page = 0
-                if (
-                    place is not None
-                    and place[0] == opening_size
-                    and len(place) > 2
-                    and isinstance(place[2], int)
-                    and not isinstance(place[2], bool)
-                ):
-                    page = place[2]
-                elif place is not None:
-                    try:
-                        page = page_for_char(path, place[1])
-                    except KeyboardInterrupt:
-                        raise
-                    except Exception:
-                        page = 0
-                count = page_count(path)
-                if page < 0 or page >= count:
+        prev_view = view
+        profile_i, title_i, size_i, view, book, page, count, changed = _press(
+            profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key,
+            places, many, nav)
+        if nav.pop("rescan", False):
+            titles, files = list_library(root)
+            ids = _title_ids(root, files)
+            if titles and title_i >= len(titles):
+                title_i = len(titles) - 1
+            if titles and size_i >= len(files[titles[title_i]]):
+                size_i = 0
+        every = nav["every"]
+        if not changed:
+            if from_sleep:
+                paint("partial")
+            continue
+        if prev_view == "profiles" and view == "shelf":
+            active = profiles[profile_i]
+            save_active(root, active)
+            profile = load_profile(root, active)
+            places = _places(profile, ids)
+            nav["resume"] = nav["last"].get(active, "")
+        if view == "page" and prev_view != "page":
+            path = _book_path(root, book)
+            place = places.get(titles[title_i]) if titles else None
+            opening_size = files[titles[title_i]][size_i][0]
+            page = 0
+            if (
+                place is not None
+                and place[0] == opening_size
+                and len(place) > 2
+                and isinstance(place[2], int)
+                and not isinstance(place[2], bool)
+            ):
+                page = place[2]
+            elif place is not None:
+                try:
+                    page = page_for_char(path, place[1])
+                except KeyboardInterrupt:
+                    raise
+                except Exception:
                     page = 0
-                paint("partial")
-                remember()
-            elif prev_view == "page" and view != "page":
-                paint("partial")
-            elif view == "page":
-                kind, partials = plan(partials, every)
-                paint(kind)
-                remember()
+            count = page_count(path)
+            if page < 0 or page >= count:
+                page = 0
+            paint("partial")
+            remember()
+        elif prev_view == "page" and view != "page":
+            paint("partial")
+        elif view == "page":
+            if _cold(panel):
+                kind = "full"
             else:
-                kind = "full" if from_sleep else "partial"
-                paint(kind)
-    except KeyboardInterrupt:
-        raise
-    except Exception as exc:
-        _report(exc)
-        try:
-            panel.sleep()
-        except Exception:
-            pass
+                kind, partials = plan(partials, every)
+            paint(kind)
+            remember()
+        else:
+            kind = "full" if from_sleep else "partial"
+            paint(kind)
 
 
 def main():

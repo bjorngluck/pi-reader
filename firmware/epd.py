@@ -28,24 +28,117 @@ BUF_BYTES = ROW_BYTES * HEIGHT
 # the buttons. refresh() waits longer than the power-on wait in _wait_ready().
 BUSY_READY_MS = 5000
 BUSY_REFRESH_MS = 15000
+# GP1, active low. High or floating keeps the HAT rail off.
+EPD_PWR = 1
+EPD_ON_MS = 50
 
 
 class EPD:
-    def __init__(self, clk=10, din=11, cs=9, dc=8, rst=12, busy=13):
+    def __init__(self, clk=10, din=11, cs=9, dc=8, rst=12, busy=13, pwr=EPD_PWR):
         self.width = WIDTH
         self.height = HEIGHT
         self.row_bytes = ROW_BYTES
         self.buf_bytes = BUF_BYTES
         self.partial_on = False
-        self.cs = Pin(cs, Pin.OUT, value=1)
-        self.rst = Pin(rst, Pin.OUT, value=1)
-        self.busy = Pin(busy, Pin.IN, Pin.PULL_UP)
-        # SPI(1) defaults MISO to GP8, which is DC. Pass miso=None, then
-        # claim GP8 as an output. Creating DC first lets SPI take the pin back.
-        self.spi = SPI(1, baudrate=4000000, polarity=0, phase=0,
-                       sck=Pin(clk), mosi=Pin(din), miso=None)
+        self.alive = False
+        self.asleep = True
+        self.rail_on = False
+        self.needs_full = True
+        self.fresh = False
+        self.spi = None
+        self._clk = clk
+        self._din = din
+        self._cs_n = cs
+        self._dc_n = dc
+        self._rst_n = rst
+        # Low until the rail is on. A high signal pin back-feeds the HAT.
         self.dc = Pin(dc, Pin.OUT, value=0)
+        self.cs = Pin(cs, Pin.OUT, value=0)
+        self.rst = Pin(rst, Pin.OUT, value=0)
+        self.clk_pin = Pin(clk, Pin.OUT, value=0)
+        self.din_pin = Pin(din, Pin.OUT, value=0)
+        self.busy = Pin(busy, Pin.IN, Pin.PULL_UP)
+        self.pwr = Pin(pwr, Pin.OUT, value=1)
+        self._open()
+
+    def _open(self):
+        """Turn the rail on. A stuck BUSY line still ends asleep, then the rail goes off."""
+        try:
+            self.power_on()
+        except Exception:
+            try:
+                self.power_off()
+            except Exception:
+                pass
+            raise
+
+    def power_on(self):
+        """GP1 low, wait for the rail, then reset and a full init."""
+        if getattr(self, "rail_on", False) and not getattr(self, "asleep", True):
+            return
+        self._lines_low()
+        if getattr(self, "pwr", None) is not None:
+            self.pwr.value(0)
+            time.sleep_ms(EPD_ON_MS)
+            self._spi_on()
+        self.rail_on = True
+        self.asleep = False
+        self.needs_full = True
         self.init()
+        self.fresh = True
+
+    def power_off(self):
+        """Deep sleep, wait until BUSY is idle, drop the signal pins, then GP1 high.
+
+        Never cuts the rail during a refresh. sleep() owns that wait.
+        A panel that is already in deep sleep is not sent another command.
+        """
+        if getattr(self, "rail_on", False) and not getattr(self, "asleep", False):
+            self.sleep()
+        self._lines_low()
+        if getattr(self, "pwr", None) is not None:
+            self.pwr.value(1)
+        self.rail_on = False
+        self.asleep = True
+        self.needs_full = True
+        self.fresh = False
+        self.partial_on = False
+
+    def _spi_on(self):
+        # SPI(1) defaults MISO to GP8, which is DC. Pass miso=None, then
+        # claim GP8 as an output.
+        self.spi = SPI(1, baudrate=4000000, polarity=0, phase=0,
+                       sck=Pin(self._clk), mosi=Pin(self._din), miso=None)
+        self.dc = Pin(self._dc_n, Pin.OUT, value=0)
+        self.cs = Pin(self._cs_n, Pin.OUT, value=1)
+
+    def _drive_low(self, pin):
+        if pin is None:
+            return
+        init = getattr(pin, "init", None)
+        if init is not None:
+            try:
+                init(Pin.OUT, value=0)
+                return
+            except Exception:
+                pass
+        pin.value(0)
+
+    def _lines_low(self):
+        spi = getattr(self, "spi", None)
+        if spi is not None:
+            deinit = getattr(spi, "deinit", None)
+            if deinit is not None:
+                try:
+                    deinit()
+                except Exception:
+                    pass
+            self.spi = None
+            if getattr(self, "_clk", None) is not None:
+                self.clk_pin = Pin(self._clk, Pin.OUT, value=0)
+                self.din_pin = Pin(self._din, Pin.OUT, value=0)
+        for name in ("dc", "cs", "rst", "clk_pin", "din_pin"):
+            self._drive_low(getattr(self, name, None))
 
     def send_command(self, command):
         self.dc.value(0)
@@ -84,6 +177,7 @@ class EPD:
     def init(self):
         self.partial_on = False
         self.alive = False
+        self.asleep = False
         self.reset()
         self.send_command(0x06)
         self.send_data(0x17)
@@ -130,6 +224,7 @@ class EPD:
         """Partial mode. Only on panels sold after 2023-10-24."""
         self.reset()
         self.alive = False
+        self.asleep = False
         self.send_command(0x00)
         self.send_data(0x1F)
         self.send_command(0x04)
@@ -197,11 +292,16 @@ class EPD:
     def display_partial(self, image, x, y, w, h):
         """Partial window. image is the window only, row-major, 1 = white.
 
+        A power cycle clears the controller, so this refuses until a full
+        refresh has run.
+
         Those are the bytes Waveshare's Python display_Partial stores in 0x13
         after inverting getbuffer. This method does not invert again.
         x and w are pixels and must be multiples of 8. The first call switches
         the controller into partial mode (init_part).
         """
+        if getattr(self, "needs_full", False) or not getattr(self, "rail_on", True):
+            raise OSError("full refresh required")
         if x % 8 or w % 8:
             raise ValueError("x and w must be multiples of 8")
         if x < 0 or y < 0 or x + w > self.width or y + h > self.height:
@@ -248,3 +348,5 @@ class EPD:
         self.send_command(0x07)
         self.send_data(0xA5)
         self.partial_on = False
+        self.asleep = True
+        self.fresh = False

@@ -20,13 +20,21 @@ PAGE = epd.BUF_BYTES
 
 
 class _Pin:
-    def __init__(self, level=1):
+    def __init__(self, level=1, log=None, name=""):
         self.level = level
+        self.log = log
+        self.name = name
 
     def value(self, level=None):
         if level is None:
             return self.level
         self.level = level
+        if self.log is not None:
+            self.log.append((self.name, level))
+
+    def init(self, mode=None, value=None):
+        if value is not None:
+            self.value(value)
 
 
 class _Busy:
@@ -47,12 +55,18 @@ class _Panel:
         self.buf_bytes = epd.BUF_BYTES
         self.partial_on = False
         self.alive = False
+        self.asleep = True
+        self.needs_full = False
+        self.fresh = False
+        self.spi = None
+        self.pwr = None
         self.busy = _Busy(low)
         self.rst = _Pin(1)
         self.commands = []
         for name in (
             "reset", "init", "init_part", "refresh", "_wait_ready", "_wait_busy",
             "_rows", "display", "display_epbk", "display_partial", "sleep",
+            "power_on", "power_off", "_lines_low", "_drive_low", "_spi_on",
         ):
             setattr(self, name, getattr(epd.EPD, name).__get__(self))
 
@@ -141,6 +155,79 @@ class BusyWaitTests(unittest.TestCase):
         self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
         self.assertFalse(panel.partial_on)
 
+    def test_power_on_timeout_still_ends_in_deep_sleep(self):
+        panel = _Panel(True)
+
+        def init():
+            raise OSError("busy timeout")
+
+        panel.init = init
+        with self.assertRaises(OSError) as caught:
+            epd.EPD._open(panel)
+        self.assertEqual(str(caught.exception), "busy timeout")
+        self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertFalse(panel.partial_on)
+        self.assertFalse(panel.rail_on)
+
+    def test_power_on_waits_then_inits(self):
+        panel = _Panel(False)
+        panel.pwr = _Pin(1)
+        panel.rail_on = False
+        panel.asleep = True
+        seen = []
+        panel._spi_on = lambda: seen.append("spi")
+        panel.init = lambda: seen.append("init")
+        epd.EPD.power_on(panel)
+        self.assertEqual(panel.pwr.level, 0)
+        self.assertGreaterEqual(self.clock.t, epd.EPD_ON_MS)
+        self.assertEqual(seen, ["spi", "init"])
+        self.assertTrue(panel.rail_on)
+        self.assertTrue(panel.fresh)
+        self.assertTrue(panel.needs_full)
+
+    def test_power_off_drops_pins_before_the_rail(self):
+        panel = _Panel(False)
+        log = []
+        panel.rail_on = True
+        panel.asleep = False
+        panel.pwr = _Pin(0, log, "pwr")
+        panel.dc = _Pin(1, log, "dc")
+        panel.cs = _Pin(1, log, "cs")
+        panel.rst = _Pin(1, log, "rst")
+        panel.clk_pin = _Pin(1, log, "clk")
+        panel.din_pin = _Pin(1, log, "din")
+        epd.EPD.power_off(panel)
+        self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertEqual(log[-1], ("pwr", 1))
+        self.assertTrue(all(level == 0 for _name, level in log[:-1]))
+        self.assertEqual(
+            [pin.level for pin in (panel.dc, panel.cs, panel.rst, panel.clk_pin, panel.din_pin)],
+            [0, 0, 0, 0, 0],
+        )
+        self.assertFalse(panel.rail_on)
+        self.assertTrue(panel.needs_full)
+
+    def test_power_off_after_deep_sleep_sends_nothing(self):
+        panel = _Panel(False)
+        panel.rail_on = True
+        panel.asleep = True
+        panel.commands = []
+        panel.pwr = _Pin(0)
+        epd.EPD.power_off(panel)
+        self.assertEqual(panel.commands, [])
+        self.assertEqual(panel.pwr.level, 1)
+        self.assertTrue(panel.needs_full)
+
+    def test_partial_refuses_until_a_full_refresh(self):
+        panel = _Panel(False)
+        panel.needs_full = True
+        panel.rail_on = True
+        panel.alive = True
+        with self.assertRaises(OSError) as caught:
+            epd.EPD.display_partial(panel, b"\x00", 0, 0, 8, 1)
+        self.assertEqual(str(caught.exception), "full refresh required")
+        self.assertEqual(panel.commands, [])
+
     def test_a_dead_panel_is_not_sent_a_frame(self):
         panel = _Panel(False)
         panel.alive = False
@@ -212,6 +299,18 @@ class SleepAfterPaintTests(unittest.TestCase):
         self.assertLess(waited, epd.BUSY_REFRESH_MS + epd.BUSY_READY_MS + 2000)
         self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
         self.assertFalse(panel.partial_on)
+
+    def test_a_cold_panel_paints_full_before_another_partial(self):
+        panel = _Panel(False)
+        panel.needs_full = True
+        panel.rail_on = True
+        seen = []
+        panel.init = lambda: seen.append("init")
+        main.draw(panel, bytearray(PAGE), 0, "partial")
+        self.assertEqual(seen, ["init"])
+        self.assertFalse(panel.needs_full)
+        self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertNotIn(("c", 0x91), panel.commands)
 
 
 if __name__ == "__main__":

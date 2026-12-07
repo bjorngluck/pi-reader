@@ -156,6 +156,10 @@ class Panel:
     def sleep(self):
         self.calls.append("sleep")
 
+    def power_off(self):
+        self.calls.append("power_off")
+        self.needs_full = True
+
 
 class LevelPin:
     def __init__(self, level=1):
@@ -800,6 +804,7 @@ class ReaderTests(unittest.TestCase):
                 profile = json.load(handle)
         self.assertEqual(screens, [("a", None)])
         self.assertEqual(panel.calls.count("sleep"), 1)
+        self.assertEqual(panel.calls.count("power_off"), 2)
         self.assertGreaterEqual(len(calls), 1)
         self.assertTrue(all(ms > 0 for ms in calls))
         self.assertEqual(state, {"profile": "default"})
@@ -918,7 +923,9 @@ class ReaderTests(unittest.TestCase):
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
             "init", "display", "sleep",
-            "display_partial", "sleep",
+            "power_off",
+            "power_off",
+            "init", "display", "sleep",
         ])
 
     def test_button_under_the_cover_is_a_full_then_partials_resume(self):
@@ -957,10 +964,15 @@ class ReaderTests(unittest.TestCase):
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
             "init", "display", "sleep",
-            "display_partial", "sleep",
-            "display_partial", "sleep",
-            "display_partial", "sleep",
-            "display_partial", "sleep",
+            "power_off",
+            "init", "display_epbk", "sleep",
+            "power_off",
+            "init", "display_epbk", "sleep",
+            "power_off",
+            "init", "display_epbk", "sleep",
+            "power_off",
+            "power_off",
+            "init", "display_epbk", "sleep",
             "display_partial", "sleep",
         ])
         partials = [call for call in panel.calls if isinstance(call, tuple)]
@@ -989,9 +1001,10 @@ class ReaderTests(unittest.TestCase):
             ("a.s17.epbk", 0),
             ("a.s17.epbk", 0),
         ])
-        pages = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
+        pages = [call for call in panel.calls if isinstance(call, tuple)]
+        self.assertEqual(pages[-1][0], "display_epbk")
         self.assertEqual(pages[-1][1], pages[-2][1])
-        self.assertEqual(pages[-1][1], b"\x5f")
+        self.assertEqual(pages[-1][1], b"\xa0")
 
 
 class LabelTests(unittest.TestCase):
