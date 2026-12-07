@@ -12,7 +12,7 @@ The reader is a Pico 2 W on a 1S LiPo through the LiPo Amigo Pro. The MAX17048 i
 
 Waveshare 7.5in V2, 800x480, 1-bit. Partial refresh needs a panel sold after 2023-10-24. The bench confirmed that.
 
-Measured on the Pico 2 W ([bench.md](bench.md)): a full BUSY is about 2.6 s, a partial BUSY is about 0.4 s. The controller stays awake between turns while the cover is open. Closing the cover calls `epd.sleep()`. A full refresh that follows partials calls `init()` first, and so does the wake paint. Without that `init()` the next full is not a full refresh.
+Measured on the Pico 2 W ([bench.md](bench.md)): a full BUSY is about 2.6 s, a partial BUSY is about 0.4 s. The controller stays awake between turns while the cover is open. Closing the cover sends deep sleep, waits until BUSY is idle, drives CLK, DIN, DC, CS, and RST low, then drives GP1 high. GP1 is EPD_PWR, active low. The next paint turns it low, waits 50 ms, and does a full init and a full refresh before any partial. A full refresh that follows partials calls `init()` first. Without that `init()` the next full is not a full refresh.
 
 List screens are drawn portrait 480x800 and turned into the panel in one pass (renderer default: `ROTATE_90` then 180, which is `ROTATE_270`) with a viper loop. Stored pages are not rotated.
 
