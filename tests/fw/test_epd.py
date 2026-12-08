@@ -2,6 +2,7 @@
 import io
 import os
 import sys
+import time
 import types
 import unittest
 from contextlib import redirect_stdout
@@ -320,15 +321,20 @@ class SleepAfterPaintTests(unittest.TestCase):
         page[0] = 0xA0
         full = _Panel(False)
         main.draw(full, page, 0, "full")
-        self.assertEqual(_tail(full.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertNotIn(("c", 0x07), full.commands)
         self.assertFalse(full.partial_on)
 
         partial = _Panel(False)
+        partial.asleep = False
+        partial.rail_on = True
+        partial.alive = True
+        partial.needs_full = False
         main.draw(partial, page, 0, "partial")
-        self.assertEqual(_tail(partial.commands), [("c", 0x07), ("d", 0xA5)])
-        self.assertFalse(partial.partial_on)
+        self.assertNotIn(("c", 0x07), partial.commands)
+        self.assertTrue(partial.partial_on)
 
         missing = _Panel(False)
+        missing.rail_on = True
         saved = main.mount_sd
         main.mount_sd = lambda: "sd missing"
         try:
@@ -351,7 +357,7 @@ class SleepAfterPaintTests(unittest.TestCase):
         with self.assertRaises(OSError) as caught:
             main.draw(panel, bytearray(PAGE), 0, "full")
         self.assertEqual(str(caught.exception), "mid")
-        self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertNotIn(("c", 0x07), panel.commands)
 
     def test_refresh_timeout_still_ends_in_deep_sleep(self):
         panel = _Panel(False)
@@ -369,7 +375,7 @@ class SleepAfterPaintTests(unittest.TestCase):
         waited = self.clock.t - started
         self.assertGreaterEqual(waited, epd.BUSY_REFRESH_MS)
         self.assertLess(waited, epd.BUSY_REFRESH_MS + epd.BUSY_READY_MS + 2000)
-        self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertNotIn(("c", 0x07), panel.commands)
         self.assertFalse(panel.partial_on)
 
     def test_a_cold_panel_paints_full_before_another_partial(self):
@@ -381,8 +387,111 @@ class SleepAfterPaintTests(unittest.TestCase):
         main.draw(panel, bytearray(PAGE), 0, "partial")
         self.assertEqual(seen, ["init"])
         self.assertFalse(panel.needs_full)
-        self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
+        self.assertNotIn(("c", 0x07), panel.commands)
         self.assertNotIn(("c", 0x91), panel.commands)
+
+
+    def test_init_uses_the_waveshare_soft_start(self):
+        def phases(commands):
+            start = commands.index(("c", 0x06))
+            return [data for kind, data in commands[start:start + 5] if kind == "d"]
+
+        full = _Panel(False)
+        full.rst = _Pin(1)
+        epd.EPD.init(full)
+        self.assertEqual(phases(full.commands), [0x17, 0x17, 0x28, 0x17])
+        self.assertLess(full.commands.index(("c", 0x06)), full.commands.index(("c", 0x04)))
+
+        part = _Panel(False)
+        part.rst = _Pin(1)
+        epd.EPD.init_part(part)
+        self.assertEqual(
+            part.commands[:8],
+            [
+                ("c", 0x00), ("d", 0x1F), ("c", 0x04),
+                ("c", 0xE0), ("d", 0x02), ("c", 0xE5), ("d", 0x6E),
+            ],
+        )
+        self.assertNotIn(("c", 0x06), part.commands)
+        self.assertNotIn(("c", 0x01), part.commands)
+
+    def test_three_pages_do_not_sleep_between_refreshes(self):
+        page = bytearray(PAGE)
+        panel = _Panel(False)
+        panel.alive = True
+        panel.fresh = True
+        panel.asleep = False
+        panel.rail_on = True
+        panel.needs_full = False
+        panel.partial_on = False
+        panel.rst = _Pin(1)
+        main.draw(panel, page, 0, "full")
+        main.draw(panel, page, 0, "partial")
+        main.draw(panel, page, 0, "partial")
+        commands = [data for kind, data in panel.commands if kind == "c"]
+        self.assertEqual(commands[:3], [0x10, 0x13, 0x12])
+        rest = commands[3:]
+        first = rest.index(0x50)
+        self.assertEqual(rest[:first], [0x00, 0x04, 0xE0, 0xE5])
+        self.assertEqual(rest[first:first + 5], [0x50, 0x91, 0x90, 0x13, 0x12])
+        second = rest[first + 5:]
+        self.assertEqual(second[:5], [0x50, 0x91, 0x90, 0x13, 0x12])
+        self.assertNotIn(0x02, commands)
+        self.assertNotIn(0x07, commands)
+
+    def test_five_minutes_without_a_key_cuts_the_rail_once(self):
+        import tempfile
+        clock = {"now": 0}
+        previous = (
+            getattr(time, "ticks_ms", None),
+            getattr(time, "ticks_diff", None),
+        )
+        time.ticks_ms = lambda: clock["now"]
+        time.ticks_diff = lambda a, b: a - b
+        polls = [300000, 600000]
+        saved = (main.mount_sd, main.make_pins, main.make_cover, main.poll)
+
+        def poll(_pins, _last):
+            if not polls:
+                raise RuntimeError("stop")
+            clock["now"] = polls.pop(0)
+            if not polls:
+                raise BaseException("stop")
+            return None
+
+        panel = _Panel(False)
+        panel.rail_on = True
+        panel.pwr = _Pin(0)
+        panel.rst = _Pin(1)
+        main.mount_sd = lambda: True
+        main.make_pins = lambda: []
+        main.make_cover = lambda: (_Pin(1), _Pin(0))
+        main.poll = poll
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(BaseException):
+                    main.run(root=tmp, panel=panel)
+        finally:
+            main.mount_sd, main.make_pins, main.make_cover, main.poll = saved
+            if previous[0] is None:
+                del time.ticks_ms
+            else:
+                time.ticks_ms = previous[0]
+            if previous[1] is None:
+                del time.ticks_diff
+            else:
+                time.ticks_diff = previous[1]
+        sleep = [("c", 0x50), ("d", 0xF7), ("c", 0x02), ("c", 0x07), ("d", 0xA5)]
+        found = 0
+        commands = panel.commands
+        for index in range(len(commands) - len(sleep) + 1):
+            if commands[index:index + len(sleep)] == sleep:
+                found += 1
+                end = index + len(sleep)
+        self.assertEqual(found, 1)
+        self.assertEqual(commands[end:], [])
+        self.assertEqual(panel.pwr.level, 1)
+        self.assertFalse(panel.rail_on)
 
 
 if __name__ == "__main__":
