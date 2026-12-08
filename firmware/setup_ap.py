@@ -451,6 +451,7 @@ def offer():
     try:
         _offer()
     finally:
+        _panel_off()
         radio_off()
 
 
@@ -610,6 +611,25 @@ def _error_lines(exc):
     return [type(exc).__name__, text]
 
 
+_held = [None]
+
+
+def _panel_off():
+    """Drop the setup panel. GP1 goes high."""
+    panel = _held[0]
+    _held[0] = None
+    if panel is None:
+        return
+    try:
+        power = getattr(panel, "power_off", None)
+        if power is not None:
+            power()
+        else:
+            panel.sleep()
+    except Exception:
+        pass
+
+
 def show_lines(lines, held):
     """Draw lines. The first call builds the panel. Later calls reuse it.
 
@@ -624,7 +644,7 @@ def show_lines(lines, held):
 
 
 def _show(lines):
-    show_lines(lines, [None])
+    show_lines(lines, _held)
 
 
 # Chip command for "set iovar". scan() itself always asks for the short default.
