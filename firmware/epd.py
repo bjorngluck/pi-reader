@@ -77,9 +77,10 @@ class EPD:
         time.sleep_ms(EPD_RECOVER_MS)
         try:
             self.power_on()
-        except Exception:
+        except Exception as exc:
+            print(exc)
             self._fail_closed()
-            raise
+            return
 
     def _fail_closed(self):
         """Rail off with the signal pins low. No SPI."""
@@ -209,9 +210,9 @@ class EPD:
         self.asleep = False
         self.reset()
         self.send_command(0x06)
-        self.send_data(0x17)
-        self.send_data(0x17)
-        self.send_data(0x28)
+        self.send_data(0x27)
+        self.send_data(0x27)
+        self.send_data(0x27)
         self.send_data(0x17)
 
         self.send_command(0x01)

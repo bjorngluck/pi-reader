@@ -177,13 +177,12 @@ class BusyWaitTests(unittest.TestCase):
 
         panel.init = init
         started = self.clock.t
-        with self.assertRaises(OSError) as caught:
-            epd.EPD._open(panel)
-        self.assertEqual(str(caught.exception), "busy timeout")
+        epd.EPD._open(panel)
         self.assertEqual(tries, ["init", "init"])
         self.assertGreaterEqual(self.clock.t - started, epd.EPD_RECOVER_MS)
         self.assertEqual(panel.commands, [])
         self.assertFalse(panel.rail_on)
+        self.assertTrue(panel.needs_full)
 
     def test_power_on_waits_then_inits(self):
         panel = _Panel(False)
@@ -399,7 +398,7 @@ class SleepAfterPaintTests(unittest.TestCase):
         full = _Panel(False)
         full.rst = _Pin(1)
         epd.EPD.init(full)
-        self.assertEqual(phases(full.commands), [0x17, 0x17, 0x28, 0x17])
+        self.assertEqual(phases(full.commands), [0x27, 0x27, 0x27, 0x17])
         self.assertLess(full.commands.index(("c", 0x06)), full.commands.index(("c", 0x04)))
 
         part = _Panel(False)
