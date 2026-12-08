@@ -53,20 +53,23 @@ def check(root="/sd"):
     import setup_ap
     import update
     try:
-        setup_ap._show(["Checking"])
-    except Exception:
-        pass
-    try:
-        result = update.run(root)
-    except Exception:
-        return ["Check failed"]
-    if result and result[0] == "Updated":
         try:
-            setup_ap._show(["Updated"])
+            setup_ap._show(["Checking"])
         except Exception:
             pass
         try:
-            update.reset()
+            result = update.run(root)
         except Exception:
-            pass
-    return result
+            return ["Check failed"]
+        if result and result[0] == "Updated":
+            try:
+                setup_ap._show(["Updated"])
+            except Exception:
+                pass
+            try:
+                update.reset()
+            except Exception:
+                pass
+        return result
+    finally:
+        setup_ap._panel_off()
