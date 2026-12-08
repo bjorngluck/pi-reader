@@ -2,6 +2,9 @@
 # The short pause lets a USB flash interrupt boot.
 
 import time
+from machine import Pin
+# GP1 low turns the panel rail on before anything draws.
+Pin(1, Pin.OUT, value=0)
 time.sleep(8)
 
 try:

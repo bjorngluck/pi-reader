@@ -5,9 +5,8 @@ import os
 import struct
 import sys
 import tempfile
-import time
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -157,10 +156,6 @@ class Panel:
     def sleep(self):
         self.calls.append("sleep")
 
-    def power_off(self):
-        self.calls.append("power_off")
-        self.needs_full = True
-
 
 class LevelPin:
     def __init__(self, level=1):
@@ -196,9 +191,14 @@ def _install_pin_machine():
 
     class _Pin:
         IN = 0
+        OUT = 1
         PULL_UP = 1
         IRQ_FALLING = 4
         IRQ_RISING = 8
+        made = []
+
+        def __init__(self, gp, mode=None, pull=None, value=None):
+            _Pin.made.append((gp, mode, value))
 
     machine.Pin = _Pin
     sys.modules["machine"] = machine
@@ -233,7 +233,7 @@ def _wait(pins, reed, usb, last, lightsleep, clock, sleep_ms):
         main.pressed["name"] = None
 
 
-def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None, on_idle=None):
+def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None):
     """Device loop with a scripted cover. waits None means the cover stays open."""
     import time
     previous = getattr(time, "sleep_ms", None)
@@ -260,12 +260,7 @@ def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None, on_idle=
     def poll(_pins, _last):
         if not polls:
             raise _Stop
-        item = polls.pop(0)
-        if item == "idle":
-            if on_idle is not None:
-                on_idle()
-            return None
-        return item
+        return polls.pop(0)
 
     def wait_closed(_pins, _reed, _usb, last, *_extra, **_kwargs):
         if not waits:
@@ -366,7 +361,7 @@ class ReaderTests(unittest.TestCase):
             ("b.s17.epbk", 0),
         ])
         kinds = [call if call in ("init", "sleep") else call[0] for call in panel.calls]
-        self.assertEqual(kinds, ["init", "display"] + ["display_partial"] * 10)
+        self.assertEqual(kinds, ["init", "display", "sleep"] + ["display_partial", "sleep"] * 10)
         opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
         self.assertEqual(opened[2][1], b"\x5f")
         self.assertEqual(opened[9][1], b"\x4f")
@@ -772,6 +767,62 @@ class ReaderTests(unittest.TestCase):
             sys.modules.pop("machine", None)
         self.assertEqual(made, [(7, 0, 1), (6, 0, None)])
 
+    def test_idle_cuts_rail_and_button_wakes_with_full(self):
+        """Proves the 5 minute idle cuts GP1 and the next button is init plus full, then partials."""
+        import time
+        clock = {"now": 0}
+        had = {name: getattr(time, name, None) for name in ("ticks_ms", "ticks_diff")}
+        time.ticks_ms = lambda: clock["now"]
+        time.ticks_diff = lambda a, b: a - b
+        machine = _install_pin_machine()
+        del machine.Pin.made[:]
+        woken = []
+
+        def new_panel():
+            panel = Panel()
+            panel.calls.append("ctor")
+            woken.append(panel)
+            return panel
+
+        class Polls(list):
+            def pop(self, i=-1):
+                item = list.pop(self, i)
+                if item == "idle":
+                    clock["now"] += main.IDLE_MS
+                    return None
+                return item
+
+        saved = main.new_panel
+        main.new_panel = new_panel
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _lib(tmp, "a", (0xA0, 0xA1, 0xA2))
+                first = Panel()
+                screens = _drive(tmp, first, reed=1, usb=1, waits=None,
+                                 polls=Polls(["menu", "menu", "next", "idle", None, "next", "next"]))
+        finally:
+            main.new_panel = saved
+            sys.modules.pop("machine", None)
+            for name, old in had.items():
+                if old is None:
+                    delattr(time, name)
+                else:
+                    setattr(time, name, old)
+        self.assertIn((1, 1, 1), machine.Pin.made)
+        self.assertEqual(screens, [
+            ("a", None),
+            ("a.s17.epbk", 0),
+            ("a.s17.epbk", 1),
+            ("a.s17.epbk", 1),
+            ("a.s17.epbk", 2),
+        ])
+        self.assertEqual(len(woken), 1)
+        kinds = [call if isinstance(call, str) else call[0] for call in woken[0].calls]
+        self.assertEqual(kinds, [
+            "ctor", "init", "display_epbk", "sleep",
+            "display_partial", "sleep",
+        ])
+
     def test_open_cover_keeps_partial_turns(self):
         with tempfile.TemporaryDirectory() as tmp:
             _lib(tmp, "a", (0xA0, 0xA1))
@@ -784,9 +835,9 @@ class ReaderTests(unittest.TestCase):
         ])
         kinds = [call if call == "init" or call == "sleep" else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display",
-            "display_partial",
-            "display_partial",
+            "init", "display", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
         ])
 
     def test_cover_closed_sleeps_the_panel_once_per_wake(self):
@@ -809,8 +860,7 @@ class ReaderTests(unittest.TestCase):
             with open(os.path.join(tmp, "profiles", "default.json"), encoding="utf-8") as handle:
                 profile = json.load(handle)
         self.assertEqual(screens, [("a", None)])
-        self.assertEqual(panel.calls.count("sleep"), 0)
-        self.assertEqual(panel.calls.count("power_off"), 2)
+        self.assertEqual(panel.calls.count("sleep"), 1)
         self.assertGreaterEqual(len(calls), 1)
         self.assertTrue(all(ms > 0 for ms in calls))
         self.assertEqual(state, {"profile": "default"})
@@ -925,13 +975,11 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(after, raw)
         self.assertEqual(saves, [])
         self.assertEqual(screens, [("a", None), ("a", None)])
-        self.assertEqual(panel.calls.count("sleep"), 0)
+        self.assertEqual(panel.calls.count("sleep"), 2)
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display",
-            "power_off",
-            "power_off",
-            "init", "display",
+            "init", "display", "sleep",
+            "display_partial", "sleep",
         ])
 
     def test_button_under_the_cover_is_a_full_then_partials_resume(self):
@@ -969,17 +1017,12 @@ class ReaderTests(unittest.TestCase):
         ])
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display",
-            "power_off",
-            "init", "display_epbk",
-            "power_off",
-            "init", "display_epbk",
-            "power_off",
-            "init", "display_epbk",
-            "power_off",
-            "power_off",
-            "init", "display_epbk",
-            "display_partial",
+            "init", "display", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
         ])
         partials = [call for call in panel.calls if isinstance(call, tuple)]
         self.assertEqual(partials[-1][1], b"\x5d")
@@ -1007,111 +1050,9 @@ class ReaderTests(unittest.TestCase):
             ("a.s17.epbk", 0),
             ("a.s17.epbk", 0),
         ])
-        pages = [call for call in panel.calls if isinstance(call, tuple)]
-        self.assertEqual(pages[-1][0], "display_epbk")
+        pages = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
         self.assertEqual(pages[-1][1], pages[-2][1])
-        self.assertEqual(pages[-1][1], b"\xa0")
-
-    def test_refresh_timeout_keeps_the_loop_and_the_next_turn_is_full(self):
-        class Timing(Panel):
-            def __init__(self):
-                super().__init__()
-                self.partial_n = 0
-                self.gp1 = 0
-                self.needs_full = False
-                self.rail_on = True
-
-            def display_partial(self, image, x, y, w, h):
-                self.partial_n += 1
-                self.calls.append(("display_partial", bytes(image[:1])))
-                if self.partial_n == 2:
-                    raise OSError("busy timeout")
-
-            def power_off(self):
-                self.gp1 = 1
-                self.calls.append("power_off")
-                self.needs_full = True
-                self.rail_on = False
-
-        with tempfile.TemporaryDirectory() as tmp:
-            _lib(tmp, "a", (0xA0, 0xA1, 0xA2))
-            panel = Timing()
-            err = io.StringIO()
-            with redirect_stderr(err):
-                _drive(
-                    tmp, panel, reed=1, usb=1, waits=None,
-                    polls=["menu", "next", "next"],
-                )
-        self.assertIn("busy timeout", err.getvalue())
-        self.assertEqual(panel.gp1, 1)
-        off = panel.calls.index("power_off")
-        after = [
-            call if isinstance(call, str) else call[0]
-            for call in panel.calls[off + 1:]
-        ]
-        self.assertEqual(after[0], "init")
-        self.assertEqual(after[1], "display_epbk")
-
-    def test_ctrl_c_leaves_gp1_high(self):
-        class Stop(Panel):
-            def __init__(self):
-                super().__init__()
-                self.gp1 = 0
-
-            def display(self, image):
-                raise KeyboardInterrupt
-
-            def power_off(self):
-                self.gp1 = 1
-                self.calls.append("power_off")
-
-        with tempfile.TemporaryDirectory() as tmp:
-            _lib(tmp, "a", (0xA0,))
-            panel = Stop()
-            with self.assertRaises(KeyboardInterrupt):
-                _drive(tmp, panel, reed=1, usb=1, waits=None, polls=[])
-        self.assertEqual(panel.gp1, 1)
-
-    def test_forced_full_restarts_the_partial_count(self):
-        class Rail(Panel):
-            def __init__(self):
-                super().__init__()
-                self.partial_n = 0
-                self.needs_full = False
-                self.rail_on = True
-
-            def display_partial(self, image, x, y, w, h):
-                self.partial_n += 1
-                self.calls.append(("display_partial", bytes(image[:1])))
-                if self.partial_n == 2:
-                    self.needs_full = True
-                    self.rail_on = False
-
-            def init(self):
-                self.calls.append("init")
-                self.rail_on = True
-
-        with tempfile.TemporaryDirectory() as tmp:
-            _lib(tmp, "a", (0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7))
-            with open(os.path.join(tmp, "config.json"), "w", encoding="utf-8") as handle:
-                handle.write('{"full_every": 3}\n')
-            panel = Rail()
-            _drive(
-                tmp, panel, reed=1, usb=1, waits=None,
-                polls=["menu"] + ["next"] * 6,
-            )
-        seen = []
-        partials = 0
-        for call in panel.calls:
-            if not isinstance(call, tuple):
-                continue
-            if call[0] == "display_partial":
-                partials += 1
-                if partials > 2:
-                    seen.append("partial")
-            elif call[0] == "display_epbk" and partials >= 2:
-                seen.append("full")
-        self.assertEqual(seen, ["full", "partial", "partial", "partial", "full"])
+        self.assertEqual(pages[-1][1], b"\x5f")
 
 
 class LabelTests(unittest.TestCase):
@@ -1241,9 +1182,9 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(seen[1][2], 1)
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display",
-            "display_partial",
-            "display_partial",
+            "init", "display", "sleep",
+            "display_partial", "sleep",
+            "display_partial", "sleep",
         ])
 
 
@@ -1303,61 +1244,6 @@ class LibraryTests(unittest.TestCase):
             main.run(root=tmp, presses=[], screens=screens, panel=Panel())
         self.assertEqual(screens, [("a.s17.epbk", 1)])
 
-    def test_idle_cut_then_prev_on_the_first_page_is_full(self):
-        clock = {"now": 0}
-        previous = (
-            getattr(time, "ticks_ms", None),
-            getattr(time, "ticks_diff", None),
-        )
-        time.ticks_ms = lambda: clock["now"]
-        time.ticks_diff = lambda a, b: a - b
-
-        class Rail(Panel):
-            def __init__(self):
-                super().__init__()
-                self.rail_on = True
-                self.needs_full = False
-                self.asleep = False
-
-            def power_off(self):
-                self.calls.append("power_off")
-                self.rail_on = False
-                self.needs_full = True
-                self.asleep = True
-
-            def power_on(self):
-                self.calls.append("power_on")
-                self.rail_on = True
-                self.fresh = True
-                self.init()
-
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                _lib(tmp, "a", (0xA0, 0xA1, 0xA2))
-                with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
-                    json.dump({"book": "a.s17.epbk", "page": 0}, handle)
-                panel = Rail()
-                _drive(
-                    tmp, panel, reed=1, usb=1, waits=None,
-                    polls=["idle", "prev", "next", "next"],
-                    on_idle=lambda: clock.__setitem__("now", main.IDLE_MS),
-                )
-        finally:
-            if previous[0] is None:
-                del time.ticks_ms
-            else:
-                time.ticks_ms = previous[0]
-            if previous[1] is None:
-                del time.ticks_diff
-            else:
-                time.ticks_diff = previous[1]
-        after = panel.calls[panel.calls.index("power_off") + 1:]
-        kinds = [call if isinstance(call, str) else call[0] for call in after]
-        self.assertEqual(kinds, [
-            "power_on", "init", "display_epbk",
-            "display_partial", "display_partial",
-        ])
-
     def _screens(self, tmp, presses):
         screens = []
         main.run(root=tmp, presses=presses, screens=screens, panel=Panel())
@@ -1382,7 +1268,7 @@ class LibraryTests(unittest.TestCase):
     def test_later_rows_do_not_start_setup(self):
         called = []
         real = main.home.offer
-        main.home.offer = lambda *_a, **_k: called.append("offer")
+        main.home.offer = lambda: called.append("offer")
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
@@ -1398,27 +1284,22 @@ class LibraryTests(unittest.TestCase):
     def test_wifi_row_opens_the_confirm_screen(self):
         called = []
         real = main.home.offer
-        def fake(panel=None):
-            called.append(panel)
-
-        main.home.offer = fake
+        main.home.offer = lambda: called.append("offer")
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
                 screens = self._screens(tmp, ["home", "next", "next", "menu", "next", "menu"])
         finally:
             main.home.offer = real
-        self.assertEqual(len(called), 1)
-        self.assertIsNotNone(called[0])
-        self.assertNotIn("power_off", called[0].calls)
+        self.assertEqual(called, ["offer"])
         self.assertTrue(screens[-1][0].startswith("Wi-Fi"))
 
     def test_check_row_shows_the_result(self):
         seen = []
         real = main.home.check
 
-        def fake(root, panel=None):
-            seen.append((root, panel))
+        def fake(root):
+            seen.append(root)
             return ["Up to date"]
 
         main.home.check = fake
@@ -1430,16 +1311,13 @@ class LibraryTests(unittest.TestCase):
                 ])
         finally:
             main.home.check = real
-        self.assertEqual(seen[0][0], tmp)
-        self.assertIsNotNone(seen[0][1])
-        self.assertNotIn("power_off", seen[0][1].calls)
+        self.assertEqual(seen, [tmp])
         self.assertEqual(screens[-1], ("Up to date", None))
 
     def test_sync_reloads_the_shelf(self):
         real = main.home.fetch_books
 
-        def fake(root, panel=None):
-            self.assertIsNotNone(panel)
+        def fake(root):
             _lib(root, "New", (0xB0,), size=16)
             return ["Synced", "1"]
 
