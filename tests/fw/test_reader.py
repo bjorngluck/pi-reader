@@ -6,7 +6,7 @@ import struct
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -1005,6 +1005,107 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(pages[-1][0], "display_epbk")
         self.assertEqual(pages[-1][1], pages[-2][1])
         self.assertEqual(pages[-1][1], b"\xa0")
+
+    def test_refresh_timeout_keeps_the_loop_and_the_next_turn_is_full(self):
+        class Timing(Panel):
+            def __init__(self):
+                super().__init__()
+                self.partial_n = 0
+                self.gp1 = 0
+                self.needs_full = False
+                self.rail_on = True
+
+            def display_partial(self, image, x, y, w, h):
+                self.partial_n += 1
+                self.calls.append(("display_partial", bytes(image[:1])))
+                if self.partial_n == 2:
+                    raise OSError("busy timeout")
+
+            def power_off(self):
+                self.gp1 = 1
+                self.calls.append("power_off")
+                self.needs_full = True
+                self.rail_on = False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0, 0xA1, 0xA2))
+            panel = Timing()
+            err = io.StringIO()
+            with redirect_stderr(err):
+                _drive(
+                    tmp, panel, reed=1, usb=1, waits=None,
+                    polls=["menu", "next", "next"],
+                )
+        self.assertIn("busy timeout", err.getvalue())
+        self.assertEqual(panel.gp1, 1)
+        off = panel.calls.index("power_off")
+        after = [
+            call if isinstance(call, str) else call[0]
+            for call in panel.calls[off + 1:]
+        ]
+        self.assertEqual(after[0], "init")
+        self.assertEqual(after[1], "display_epbk")
+
+    def test_ctrl_c_leaves_gp1_high(self):
+        class Stop(Panel):
+            def __init__(self):
+                super().__init__()
+                self.gp1 = 0
+
+            def display(self, image):
+                raise KeyboardInterrupt
+
+            def power_off(self):
+                self.gp1 = 1
+                self.calls.append("power_off")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0,))
+            panel = Stop()
+            with self.assertRaises(KeyboardInterrupt):
+                _drive(tmp, panel, reed=1, usb=1, waits=None, polls=[])
+        self.assertEqual(panel.gp1, 1)
+
+    def test_forced_full_restarts_the_partial_count(self):
+        class Rail(Panel):
+            def __init__(self):
+                super().__init__()
+                self.partial_n = 0
+                self.needs_full = False
+                self.rail_on = True
+
+            def display_partial(self, image, x, y, w, h):
+                self.partial_n += 1
+                self.calls.append(("display_partial", bytes(image[:1])))
+                if self.partial_n == 2:
+                    self.needs_full = True
+                    self.rail_on = False
+
+            def init(self):
+                self.calls.append("init")
+                self.rail_on = True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7))
+            with open(os.path.join(tmp, "config.json"), "w", encoding="utf-8") as handle:
+                handle.write('{"full_every": 3}\n')
+            panel = Rail()
+            _drive(
+                tmp, panel, reed=1, usb=1, waits=None,
+                polls=["menu"] + ["next"] * 6,
+            )
+        seen = []
+        partials = 0
+        for call in panel.calls:
+            if not isinstance(call, tuple):
+                continue
+            if call[0] == "display_partial":
+                partials += 1
+                if partials > 2:
+                    seen.append("partial")
+            elif call[0] == "display_epbk" and partials >= 2:
+                seen.append("full")
+        self.assertEqual(seen, ["full", "partial", "partial", "partial", "full"])
 
 
 class LabelTests(unittest.TestCase):
