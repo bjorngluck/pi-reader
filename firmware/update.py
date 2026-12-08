@@ -2,6 +2,7 @@
 
 import json
 
+PATH = "/manifest.json"
 SCRIPTS = (
     "boot.py",
     "main.py",
