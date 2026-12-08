@@ -28,10 +28,13 @@ BUF_BYTES = ROW_BYTES * HEIGHT
 # the buttons. refresh() waits longer than the power-on wait in _wait_ready().
 BUSY_READY_MS = 5000
 BUSY_REFRESH_MS = 15000
-# GP1, active low. Low keeps the HAT rail on. This driver leaves it low
-# until an idle or cover power-off.
+# GP1, active low. High or floating keeps the HAT rail off.
 EPD_PWR = 1
 EPD_ON_MS = 50
+# A cold start holds the rail off so the 220 uF cap can fall before any command.
+EPD_RECOVER_MS = 2000
+# Power-on polls 0x71 only briefly. A long poll while BUSY stays low latches the controller.
+READY_POLLS = 15
 
 
 class EPD:
@@ -59,58 +62,65 @@ class EPD:
         self.clk_pin = Pin(clk, Pin.OUT, value=0)
         self.din_pin = Pin(din, Pin.OUT, value=0)
         self.busy = Pin(busy, Pin.IN, Pin.PULL_UP)
-        self.pwr = Pin(pwr, Pin.OUT, value=0)
-        self.rail_on = True
-        self._spi_on()
-        self._start()
+        self.pwr = Pin(pwr, Pin.OUT, value=1)
+        self._open()
 
-    def _start(self):
-        """Full init with the rail already on. A failed init leaves the rail on.
+    def _open(self):
+        """Hold the rail off, then turn it on. A failed init leaves the rail off.
 
-        The book loop keeps running and tries again on the next paint.
+        The book loop keeps running and tries again on the next paint. The
+        failed attempt sends no further commands.
         """
+        self._lines_low()
+        self._busy_in(None)
+        if getattr(self, "pwr", None) is not None:
+            self.pwr.value(1)
+        self.rail_on = False
+        self.asleep = True
+        time.sleep_ms(EPD_RECOVER_MS)
         try:
-            self.init()
-            self.fresh = True
+            self.power_on()
         except Exception:
-            self.alive = False
-            self.asleep = True
-            self.needs_full = True
-            self.fresh = False
+            self._fail_closed()
+            now = time.ticks_ms()
+            add = getattr(time, "ticks_add", None)
+            self.cool_until = add(now, EPD_RECOVER_MS) if add else now + EPD_RECOVER_MS
+
+    def _fail_closed(self):
+        """Rail off with the signal pins low. No SPI."""
+        self.asleep = True
+        try:
+            self.power_off()
+        except Exception:
+            pass
 
     def power_on(self):
-        """GP1 low, wait for the rail, then a full init.
-
-        Used when the rail was cut. An awake panel that is already powered
-        is left alone.
-        """
+        """GP1 low, wait for the rail, then reset and a full init."""
         if getattr(self, "rail_on", False) and not getattr(self, "asleep", True):
             return
+        cool = getattr(self, "cool_until", None)
+        if cool is not None:
+            wait = time.ticks_diff(cool, time.ticks_ms())
+            if wait > 0:
+                time.sleep_ms(wait)
+            self.cool_until = None
+        self._lines_low()
         if getattr(self, "pwr", None) is not None:
             self.pwr.value(0)
             time.sleep_ms(EPD_ON_MS)
             self._spi_on()
         self.rail_on = True
-        self._busy_in(Pin.PULL_UP)
         self.asleep = False
         self.needs_full = True
+        self._busy_in(Pin.PULL_UP)
         self.init()
         self.fresh = True
 
     def power_off(self):
-        """Deep sleep. The rail stays on.
+        """Deep sleep, wait until BUSY is idle, drop the signal pins, then GP1 high.
 
+        Never cuts the rail during a refresh. sleep() owns that wait.
         A panel that is already in deep sleep is not sent another command.
-        """
-        if not getattr(self, "asleep", False):
-            self.sleep()
-        self.asleep = True
-        self.fresh = False
-
-    def rail_off(self):
-        """Cover close or idle. Deep sleep, then the signal pins, then GP1 high.
-
-        Never cuts the rail during a refresh. sleep() waits until BUSY is idle.
         """
         if getattr(self, "rail_on", False) and not getattr(self, "asleep", False):
             self.sleep()
@@ -210,9 +220,9 @@ class EPD:
         self.asleep = False
         self.reset()
         self.send_command(0x06)
-        self.send_data(0x27)
-        self.send_data(0x27)
-        self.send_data(0x27)
+        self.send_data(0x17)
+        self.send_data(0x17)
+        self.send_data(0x28)
         self.send_data(0x17)
 
         self.send_command(0x01)
@@ -223,7 +233,7 @@ class EPD:
 
         self.send_command(0x04)
         time.sleep_ms(100)
-        self._wait_ready()
+        self._wait_awake()
         self.alive = True
 
         self.send_command(0x00)
@@ -247,52 +257,44 @@ class EPD:
         return 0
 
     def init_part(self):
-        """Partial mode. Only on panels sold after 2023-10-24.
-
-        The short commands are the ones from before panel power saving.
-        Power-on without the booster sits on BUSY until the 5 second limit,
-        which is the multi-second button delay. The booster is the same one
-        the full page uses, so that wait finishes. Later short refreshes in
-        the same stretch skip this.
-        """
+        """Partial mode. Only on panels sold after 2023-10-24."""
         self.reset()
-        self.send_command(0x06)
-        self.send_data(0x27)
-        self.send_data(0x27)
-        self.send_data(0x27)
-        self.send_data(0x17)
-        self.send_command(0x01)
-        self.send_data(0x07)
-        self.send_data(0x07)
-        self.send_data(0x28)
-        self.send_data(0x17)
+        self.alive = False
+        self.asleep = False
         self.send_command(0x00)
         self.send_data(0x1F)
         self.send_command(0x04)
         time.sleep_ms(100)
-        self._wait_ready()
+        self._wait_awake()
+        self.alive = True
         self.send_command(0xE0)
         self.send_data(0x02)
         self.send_command(0xE5)
         self.send_data(0x6E)
         self.partial_on = True
-        self.alive = True
-        self.asleep = False
         return 0
 
     def _wait_ready(self):
         return self._wait_busy(BUSY_READY_MS)
 
-    def _wait_busy(self, timeout_ms):
+    def _wait_awake(self):
+        """Power-on busy wait. Stop after a few polls so a stuck line is not latched."""
+        return self._wait_busy(BUSY_READY_MS, READY_POLLS)
+
+    def _wait_busy(self, timeout_ms, max_polls=None):
         """True when BUSY releases. OSError when the panel stays busy too long."""
         if self.busy.value() != 0:
             time.sleep_ms(20)
             return True
         t0 = time.ticks_ms()
+        polls = 0
         while self.busy.value() == 0:
             if time.ticks_diff(time.ticks_ms(), t0) >= timeout_ms:
                 raise OSError("busy timeout")
+            if max_polls is not None and polls >= max_polls:
+                raise OSError("busy timeout")
             self.send_command(0x71)
+            polls += 1
             time.sleep_ms(20)
         time.sleep_ms(20)
         return True

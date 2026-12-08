@@ -3,14 +3,11 @@
 TOP = ("Continue reading", "Books", "Settings")
 REFRESH_MIN = 1
 REFRESH_MAX = 99
-IDLE_MIN = 5
-IDLE_LO = 1
-IDLE_HI = 60
 
 
 def settings_rows(saved):
     state = "saved" if saved else "not set"
-    return ("Refresh", "Idle", "Wi-Fi, " + state, "Sync books", "Check for updates")
+    return ("Refresh", "Wi-Fi, " + state, "Sync books", "Check for updates")
 
 
 def later_line():
