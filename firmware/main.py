@@ -1781,26 +1781,37 @@ def _report(exc):
     traceback.print_exception(type(exc), exc, exc.__traceback__)
 
 
-def run(root="/sd", presses=None, screens=None, panel=None):
+def _cut(panel):
+    """Deep sleep, then GP1 high. A second call is safe."""
+    if panel is None:
+        return
     try:
-        return _run(root, presses, screens, panel)
+        if hasattr(panel, "power_off"):
+            panel.power_off()
+        else:
+            panel.sleep()
+    except Exception:
+        pass
+
+
+def run(root="/sd", presses=None, screens=None, panel=None):
+    live = [panel]
+    try:
+        return _run(root, presses, screens, panel, live)
     except KeyboardInterrupt:
+        _cut(live[0])
         raise
     except Exception as exc:
         _report(exc)
-        try:
-            if panel is not None and hasattr(panel, "power_off"):
-                panel.power_off()
-            elif panel is not None:
-                panel.sleep()
-        except Exception:
-            pass
+        _cut(live[0])
 
 
-def _run(root="/sd", presses=None, screens=None, panel=None):
+def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
     if panel is None:
         import epd
         panel = epd.EPD(10, 11, 9, 8, 12, 13)
+    if live is not None:
+        live[0] = panel
     if presses is None:
         mounted = mount_sd()
         if mounted is not True:
@@ -1858,11 +1869,22 @@ def _run(root="/sd", presses=None, screens=None, panel=None):
     }
 
     def paint(kind):
-        nonlocal panel_asleep
-        _paint(
-            panel, root, profiles, profile_i, titles, files, title_i, size_i,
-            view, book, page, screens, kind, nav)
-        panel_asleep = True
+        nonlocal panel_asleep, partials
+        if _cold(panel):
+            partials = 0
+        try:
+            _paint(
+                panel, root, profiles, profile_i, titles, files, title_i, size_i,
+                view, book, page, screens, kind, nav)
+            panel_asleep = True
+        except KeyboardInterrupt:
+            raise
+        except Exception as exc:
+            _report(exc)
+            _cut(panel)
+            if hasattr(panel, "needs_full"):
+                panel.needs_full = True
+            panel_asleep = True
 
     def remember():
         path = _book_path(root, book)
