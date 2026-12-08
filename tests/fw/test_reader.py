@@ -232,7 +232,7 @@ def _wait(pins, reed, usb, last, lightsleep, clock, sleep_ms):
         main.pressed["name"] = None
 
 
-def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None):
+def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None, on_idle=None):
     """Device loop with a scripted cover. waits None means the cover stays open."""
     import time
     previous = getattr(time, "sleep_ms", None)
@@ -259,7 +259,12 @@ def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None):
     def poll(_pins, _last):
         if not polls:
             raise _Stop
-        return polls.pop(0)
+        item = polls.pop(0)
+        if item == "idle":
+            if on_idle is not None:
+                on_idle()
+            return None
+        return item
 
     def wait_closed(_pins, _reed, _usb, last, *_extra, **_kwargs):
         if not waits:
@@ -360,7 +365,7 @@ class ReaderTests(unittest.TestCase):
             ("b.s17.epbk", 0),
         ])
         kinds = [call if call in ("init", "sleep") else call[0] for call in panel.calls]
-        self.assertEqual(kinds, ["init", "display", "sleep"] + ["display_partial", "sleep"] * 10)
+        self.assertEqual(kinds, ["init", "display"] + ["display_partial"] * 10)
         opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
         self.assertEqual(opened[2][1], b"\x5f")
         self.assertEqual(opened[9][1], b"\x4f")
@@ -778,9 +783,9 @@ class ReaderTests(unittest.TestCase):
         ])
         kinds = [call if call == "init" or call == "sleep" else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display", "sleep",
-            "display_partial", "sleep",
-            "display_partial", "sleep",
+            "init", "display",
+            "display_partial",
+            "display_partial",
         ])
 
     def test_cover_closed_sleeps_the_panel_once_per_wake(self):
@@ -803,7 +808,7 @@ class ReaderTests(unittest.TestCase):
             with open(os.path.join(tmp, "profiles", "default.json"), encoding="utf-8") as handle:
                 profile = json.load(handle)
         self.assertEqual(screens, [("a", None)])
-        self.assertEqual(panel.calls.count("sleep"), 1)
+        self.assertEqual(panel.calls.count("sleep"), 0)
         self.assertEqual(panel.calls.count("power_off"), 2)
         self.assertGreaterEqual(len(calls), 1)
         self.assertTrue(all(ms > 0 for ms in calls))
@@ -919,13 +924,13 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(after, raw)
         self.assertEqual(saves, [])
         self.assertEqual(screens, [("a", None), ("a", None)])
-        self.assertEqual(panel.calls.count("sleep"), 2)
+        self.assertEqual(panel.calls.count("sleep"), 0)
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display", "sleep",
+            "init", "display",
             "power_off",
             "power_off",
-            "init", "display", "sleep",
+            "init", "display",
         ])
 
     def test_button_under_the_cover_is_a_full_then_partials_resume(self):
@@ -963,17 +968,17 @@ class ReaderTests(unittest.TestCase):
         ])
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display", "sleep",
+            "init", "display",
             "power_off",
-            "init", "display_epbk", "sleep",
+            "init", "display_epbk",
             "power_off",
-            "init", "display_epbk", "sleep",
+            "init", "display_epbk",
             "power_off",
-            "init", "display_epbk", "sleep",
+            "init", "display_epbk",
             "power_off",
             "power_off",
-            "init", "display_epbk", "sleep",
-            "display_partial", "sleep",
+            "init", "display_epbk",
+            "display_partial",
         ])
         partials = [call for call in panel.calls if isinstance(call, tuple)]
         self.assertEqual(partials[-1][1], b"\x5d")
@@ -1235,9 +1240,9 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(seen[1][2], 1)
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
-            "init", "display", "sleep",
-            "display_partial", "sleep",
-            "display_partial", "sleep",
+            "init", "display",
+            "display_partial",
+            "display_partial",
         ])
 
 
@@ -1318,6 +1323,144 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(saved["other"], 1)
         self.assertEqual(again["full_every"], 11)
 
+    def test_idle_minutes_save_beside_full_every(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "config.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({"full_every": 4, "other": 2}, handle)
+            self.assertEqual(main.load_idle_min(tmp), main.home.IDLE_MIN)
+            self.assertFalse(main.save_idle_min(tmp, 0))
+            self.assertFalse(main.save_idle_min(tmp, 61))
+            self.assertTrue(main.save_idle_min(tmp, 5))
+            with open(path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+            self.assertEqual(main.load_idle_min(tmp), 5)
+        self.assertEqual(saved["idle_min"], 5)
+        self.assertEqual(saved["full_every"], 4)
+        self.assertEqual(saved["other"], 2)
+
+    def test_idle_row_saves_the_minutes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _lib(tmp, "a", (0xA0,))
+            path = os.path.join(tmp, "config.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({"full_every": 10, "other": 1}, handle)
+            self._screens(tmp, [
+                "home", "next", "next", "menu",
+                "next", "menu",
+                "next", "menu",
+            ])
+            with open(path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+        self.assertEqual(saved["idle_min"], 6)
+        self.assertEqual(saved["full_every"], 10)
+        self.assertEqual(saved["other"], 1)
+
+    def test_idle_cut_then_the_next_page_is_full(self):
+        import time
+        clock = {"now": 0}
+        previous = (
+            getattr(time, "ticks_ms", None),
+            getattr(time, "ticks_diff", None),
+        )
+        time.ticks_ms = lambda: clock["now"]
+        time.ticks_diff = lambda a, b: a - b
+
+        class IdlePanel(Panel):
+            def __init__(self):
+                super().__init__()
+                self.rail_on = True
+                self.needs_full = False
+
+            def rail_off(self):
+                self.calls.append("rail_off")
+                self.rail_on = False
+                self.needs_full = True
+
+            def init(self):
+                self.calls.append("init")
+                self.rail_on = True
+                self.needs_full = False
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _lib(tmp, "a", (0xA0, 0xA1))
+                with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
+                    json.dump({"book": "a.s17.epbk", "page": 0}, handle)
+                panel = IdlePanel()
+                _drive(
+                    tmp, panel, reed=1, usb=1, waits=None,
+                    polls=["idle", "next"],
+                    on_idle=lambda: clock.__setitem__("now", 5 * 60 * 1000),
+                )
+        finally:
+            if previous[0] is None:
+                del time.ticks_ms
+            else:
+                time.ticks_ms = previous[0]
+            if previous[1] is None:
+                del time.ticks_diff
+            else:
+                time.ticks_diff = previous[1]
+        self.assertIn("rail_off", panel.calls)
+        after = panel.calls[panel.calls.index("rail_off") + 1:]
+        kinds = [call if isinstance(call, str) else call[0] for call in after]
+        self.assertEqual(kinds[0], "init")
+        self.assertEqual(kinds[1], "display_epbk")
+
+    def test_idle_cut_stays_off_when_the_mark_changes(self):
+        import time
+        clock = {"now": 0}
+        marks = {"value": ""}
+        previous = (
+            getattr(time, "ticks_ms", None),
+            getattr(time, "ticks_diff", None),
+            main.link_mark,
+        )
+        time.ticks_ms = lambda: clock["now"]
+        time.ticks_diff = lambda a, b: a - b
+        main.link_mark = lambda: marks["value"]
+
+        class IdlePanel(Panel):
+            def __init__(self):
+                super().__init__()
+                self.rail_on = True
+                self.needs_full = False
+
+            def rail_off(self):
+                self.calls.append("rail_off")
+                self.rail_on = False
+                self.needs_full = True
+
+        def move_mark():
+            clock["now"] = 5 * 60 * 1000
+            marks["value"] = "sta"
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _lib(tmp, "a", (0xA0, 0xA1))
+                with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
+                    json.dump({"book": "a.s17.epbk", "page": 0}, handle)
+                panel = IdlePanel()
+                _drive(
+                    tmp, panel, reed=1, usb=1, waits=None,
+                    polls=["idle", "idle"],
+                    on_idle=move_mark,
+                )
+        finally:
+            if previous[0] is None:
+                del time.ticks_ms
+            else:
+                time.ticks_ms = previous[0]
+            if previous[1] is None:
+                del time.ticks_diff
+            else:
+                time.ticks_diff = previous[1]
+            main.link_mark = previous[2]
+        self.assertIn("rail_off", panel.calls)
+        after = panel.calls[panel.calls.index("rail_off") + 1:]
+        self.assertEqual(after, [])
+
     def test_later_rows_do_not_start_setup(self):
         called = []
         real = main.home.offer
@@ -1326,7 +1469,7 @@ class LibraryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
                 screens = self._screens(tmp, [
-                    "home", "next", "next", "menu", "next", "next", "menu", "menu",
+                    "home", "next", "next", "menu", "next", "next", "next", "menu", "menu",
                 ])
         finally:
             main.home.offer = real
@@ -1344,7 +1487,7 @@ class LibraryTests(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
-                screens = self._screens(tmp, ["home", "next", "next", "menu", "next", "menu"])
+                screens = self._screens(tmp, ["home", "next", "next", "menu", "next", "next", "menu"])
         finally:
             main.home.offer = real
         self.assertEqual(len(called), 1)
@@ -1365,7 +1508,7 @@ class LibraryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
                 screens = self._screens(tmp, [
-                    "home", "next", "next", "menu", "next", "next", "next", "menu",
+                    "home", "next", "next", "menu", "next", "next", "next", "next", "menu",
                 ])
         finally:
             main.home.check = real
@@ -1388,7 +1531,7 @@ class LibraryTests(unittest.TestCase):
                 _lib(tmp, "Old", (0xA0,))
                 screens = self._screens(tmp, [
                     "home", "next", "next", "menu",
-                    "next", "next", "menu",
+                    "next", "next", "next", "menu",
                     "home", "prev", "menu",
                 ])
         finally:

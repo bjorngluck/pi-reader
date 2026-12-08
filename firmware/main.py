@@ -222,6 +222,61 @@ def _join(root, name):
     return root + "/" + name
 
 
+def save_idle_min(root, value):
+    """Write idle_min and keep every other key. Reject a value outside 1 to 60."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return False
+    if value < home.IDLE_LO or value > home.IDLE_HI:
+        return False
+    path = _join(root, "config.json")
+    data = _read_json(path)
+    if not isinstance(data, dict):
+        data = {}
+    data["idle_min"] = value
+    _replace_json(path, data)
+    return True
+
+
+def _now_ms():
+    """Milliseconds. Host tests have no ticks_ms, so idle stays at zero there."""
+    import time
+    ticks = getattr(time, "ticks_ms", None)
+    if ticks is None:
+        return 0
+    return ticks()
+
+
+def _since_ms(now, then):
+    import time
+    diff = getattr(time, "ticks_diff", None)
+    if diff is None:
+        return now - then
+    return diff(now, then)
+
+
+def load_idle_min(root):
+    """idle_min from /sd/config.json. Missing or bad uses 5."""
+    try:
+        handle = open(_join(root, "config.json"), "rb")
+        try:
+            data = json.loads(handle.read().decode("utf-8"))
+        finally:
+            handle.close()
+        if isinstance(data, dict) and "idle_min" in data:
+            value = data["idle_min"]
+            if (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and home.IDLE_LO <= value <= home.IDLE_HI
+            ):
+                return value
+    except KeyboardInterrupt:
+        raise
+    except Exception:
+        pass
+    return home.IDLE_MIN
+
+
 def save_full_every(root, value):
     """Write full_every and keep every other key. Reject a value under 1."""
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -741,8 +796,16 @@ def stamp(image, caption, battery, polarity, mark=""):
 
 
 def _cold(epd):
-    """True when the rail is off or the panel still needs a full frame."""
-    return getattr(epd, "needs_full", False) or not getattr(epd, "rail_on", True)
+    """True when the next paint has to be a full page.
+
+    The rail was cut, the chip is asleep, or a full was requested. A short
+    turn is only valid while the chip is awake and still holds the last page.
+    """
+    return (
+        getattr(epd, "needs_full", False)
+        or not getattr(epd, "rail_on", True)
+        or getattr(epd, "asleep", False)
+    )
 
 
 def draw(epd, page, polarity, kind, caption=""):
@@ -760,24 +823,21 @@ def draw(epd, page, polarity, kind, caption=""):
     if hasattr(epd, "fresh"):
         epd.fresh = False
     stamp(page, caption, battery_text(), polarity, link_mark())
-    try:
-        if kind == "full":
-            if not getattr(epd, "rail_on", True) and hasattr(epd, "power_on"):
-                epd.power_on()
-                if hasattr(epd, "fresh"):
-                    epd.fresh = False
-            elif not just:
-                epd.init()
-            if polarity == 1:
-                shown = epd.display_epbk(page)
-            else:
-                shown = epd.display(page)
-            if hasattr(epd, "needs_full"):
-                epd.needs_full = False
-            return shown
-        return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
-    finally:
-        epd.sleep()
+    if kind == "full":
+        if not getattr(epd, "rail_on", True) and hasattr(epd, "power_on"):
+            epd.power_on()
+            if hasattr(epd, "fresh"):
+                epd.fresh = False
+        elif not just:
+            epd.init()
+        if polarity == 1:
+            shown = epd.display_epbk(page)
+        else:
+            shown = epd.display(page)
+        if hasattr(epd, "needs_full"):
+            epd.needs_full = False
+        return shown
+    return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
 
 
 def parse_book_name(name):
@@ -1530,6 +1590,11 @@ def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, vie
         image = list_image([label], 0)
         shown = (label, None)
         polarity = 0
+    elif view == "idle":
+        label = str(nav["idle_draft"])
+        image = list_image([label], 0)
+        shown = (label, None)
+        polarity = 0
     elif view == "note":
         lines = nav.get("lines") or [home.later_line()]
         image = text_image(lines)
@@ -1642,12 +1707,15 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
             draft = nav.get("every", FULL_EVERY)
             return go("refresh")
         if key == "menu" and set_i == 1:
+            nav["idle_draft"] = nav.get("idle_min", home.IDLE_MIN)
+            return go("idle")
+        if key == "menu" and set_i == 2:
             try:
                 home.offer(panel)
             except Exception as exc:
                 _report(exc)
             return go(view)
-        if key == "menu" and set_i == 2:
+        if key == "menu" and set_i == 3:
             try:
                 nav["lines"] = home.fetch_books(nav.get("root", "/sd"), panel)
             except Exception as exc:
@@ -1678,6 +1746,21 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
         if key == "menu":
             if save_full_every(nav.get("root", "/sd"), draft):
                 nav["every"] = draft
+            return go("settings")
+        return keep()
+    if view == "idle":
+        draft = nav.get("idle_draft", home.IDLE_MIN)
+        if key == "home":
+            return go(top)
+        if key == "next" and draft < home.IDLE_HI:
+            nav["idle_draft"] = draft + 1
+            return go(view)
+        if key == "prev" and draft > home.IDLE_LO:
+            nav["idle_draft"] = draft - 1
+            return go(view)
+        if key == "menu":
+            if save_idle_min(nav.get("root", "/sd"), draft):
+                nav["idle_min"] = draft
             return go("settings")
         return keep()
     if view == "note":
@@ -1793,7 +1876,7 @@ def _report(exc):
 
 
 def _cut(panel):
-    """Deep sleep, then GP1 high. A second call is safe."""
+    """Deep sleep. The rail stays on. A second call is safe."""
     if panel is None:
         return
     try:
@@ -1877,6 +1960,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         "root": root,
         "resume": resume if resume else "",
         "last": {active: resume} if resume else {},
+        "idle_min": load_idle_min(root),
     }
 
     def paint(kind):
@@ -1887,7 +1971,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             _paint(
                 panel, root, profiles, profile_i, titles, files, title_i, size_i,
                 view, book, page, screens, kind, nav)
-            panel_asleep = True
+            panel_asleep = False
         except KeyboardInterrupt:
             raise
         except Exception as exc:
@@ -1919,34 +2003,51 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
     paint("full")
     nav["mark"] = link_mark()
     print("mark", nav["mark"] or "none")
+    acted = _now_ms()
     while True:
         from_sleep = False
         if presses is not None:
             if not presses:
                 return
             key = presses.pop(0)
+            acted = _now_ms()
         elif reed.value() == 0 and pressed["name"] is None and _fresh_low(pins, last) is None:
-            # draw() already sent deep sleep. Cut the rail for the long idle.
-            if not panel_asleep:
-                panel.sleep()
-                panel_asleep = True
-            if hasattr(panel, "power_off"):
+            # Cover closed. Cut panel power now. Do not wait for the idle timer.
+            if hasattr(panel, "rail_off"):
+                panel.rail_off()
+            elif hasattr(panel, "power_off"):
                 panel.power_off()
+            panel_asleep = True
+            partials = 0
             reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
             if reason == "timeout":
                 continue
             if reason == "cover":
-                paint("partial")
+                acted = _now_ms()
+                partials = 0
+                paint("full")
                 continue
             from_sleep = True
+            acted = _now_ms()
         else:
             key = poll(pins, last)
             if key is None:
-                mark = link_mark()
-                if mark != nav.get("mark"):
-                    nav["mark"] = mark
-                    paint("partial")
+                if not getattr(panel, "rail_on", True):
+                    continue
+                quiet = _since_ms(_now_ms(), acted)
+                limit = nav.get("idle_min", home.IDLE_MIN) * 60000
+                if quiet >= limit:
+                    if hasattr(panel, "rail_off"):
+                        panel.rail_off()
+                    partials = 0
+                    panel_asleep = True
+                else:
+                    mark = link_mark()
+                    if mark != nav.get("mark"):
+                        nav["mark"] = mark
+                        paint("partial")
                 continue
+            acted = _now_ms()
         prev_view = view
         profile_i, title_i, size_i, view, book, page, count, changed = _press(
             profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key,
