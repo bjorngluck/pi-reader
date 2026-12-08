@@ -1871,6 +1871,8 @@ def run(root="/sd", presses=None, screens=None, panel=None):
                 panel = new_panel()
                 powered = True
                 kind = "full"
+            if panel_asleep:
+                kind = "full"
             if kind == "full":
                 partials = 0
             _paint(
