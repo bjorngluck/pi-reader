@@ -31,10 +31,8 @@ BUSY_REFRESH_MS = 15000
 # GP1, active low. High or floating keeps the HAT rail off.
 EPD_PWR = 1
 EPD_ON_MS = 50
-# A cold start holds the rail off so the 220 uF cap can fall before any command.
-EPD_RECOVER_MS = 2000
-# Power-on polls 0x71 only briefly. A long poll while BUSY stays low latches the controller.
-READY_POLLS = 15
+# After a failed init the 220 uF rail has to fall before the retry.
+EPD_RECOVER_MS = 1000
 
 
 class EPD:
@@ -66,25 +64,22 @@ class EPD:
         self._open()
 
     def _open(self):
-        """Hold the rail off, then turn it on. A failed init leaves the rail off.
+        """Turn the rail on. A failed init drops the rail and tries once more.
 
-        The book loop keeps running and tries again on the next paint. The
-        failed attempt sends no further commands.
+        The failed attempt sends no further commands. BUSY is already stuck,
+        and another command keeps it stuck.
         """
-        self._lines_low()
-        self._busy_in(None)
-        if getattr(self, "pwr", None) is not None:
-            self.pwr.value(1)
-        self.rail_on = False
-        self.asleep = True
+        try:
+            self.power_on()
+            return
+        except Exception:
+            self._fail_closed()
         time.sleep_ms(EPD_RECOVER_MS)
         try:
             self.power_on()
         except Exception:
             self._fail_closed()
-            now = time.ticks_ms()
-            add = getattr(time, "ticks_add", None)
-            self.cool_until = add(now, EPD_RECOVER_MS) if add else now + EPD_RECOVER_MS
+            raise
 
     def _fail_closed(self):
         """Rail off with the signal pins low. No SPI."""
@@ -98,12 +93,6 @@ class EPD:
         """GP1 low, wait for the rail, then reset and a full init."""
         if getattr(self, "rail_on", False) and not getattr(self, "asleep", True):
             return
-        cool = getattr(self, "cool_until", None)
-        if cool is not None:
-            wait = time.ticks_diff(cool, time.ticks_ms())
-            if wait > 0:
-                time.sleep_ms(wait)
-            self.cool_until = None
         self._lines_low()
         if getattr(self, "pwr", None) is not None:
             self.pwr.value(0)
@@ -233,7 +222,7 @@ class EPD:
 
         self.send_command(0x04)
         time.sleep_ms(100)
-        self._wait_awake()
+        self._wait_ready()
         self.alive = True
 
         self.send_command(0x00)
@@ -265,7 +254,7 @@ class EPD:
         self.send_data(0x1F)
         self.send_command(0x04)
         time.sleep_ms(100)
-        self._wait_awake()
+        self._wait_ready()
         self.alive = True
         self.send_command(0xE0)
         self.send_data(0x02)
@@ -277,24 +266,16 @@ class EPD:
     def _wait_ready(self):
         return self._wait_busy(BUSY_READY_MS)
 
-    def _wait_awake(self):
-        """Power-on busy wait. Stop after a few polls so a stuck line is not latched."""
-        return self._wait_busy(BUSY_READY_MS, READY_POLLS)
-
-    def _wait_busy(self, timeout_ms, max_polls=None):
+    def _wait_busy(self, timeout_ms):
         """True when BUSY releases. OSError when the panel stays busy too long."""
         if self.busy.value() != 0:
             time.sleep_ms(20)
             return True
         t0 = time.ticks_ms()
-        polls = 0
         while self.busy.value() == 0:
             if time.ticks_diff(time.ticks_ms(), t0) >= timeout_ms:
                 raise OSError("busy timeout")
-            if max_polls is not None and polls >= max_polls:
-                raise OSError("busy timeout")
             self.send_command(0x71)
-            polls += 1
             time.sleep_ms(20)
         time.sleep_ms(20)
         return True
