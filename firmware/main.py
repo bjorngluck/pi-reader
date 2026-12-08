@@ -13,7 +13,7 @@ PORTRAIT_W = 480
 PORTRAIT_H = 800
 PORTRAIT_ROW = PORTRAIT_W // 8
 FULL_EVERY = 10
-# GP1 drives the S8550 panel rail, active low. Five minutes with no button
+# GP1 is HAT PWR, active high, wired direct. Five minutes with no button
 # turns the rail off. The next button turns it on and paints a full refresh.
 RAIL_GP = 1
 RAIL_MS = 200
@@ -746,9 +746,6 @@ def stamp(image, caption, battery, polarity, mark=""):
         _paint_label(image, label, x, LABEL_Y, polarity)
 
 
-_previous_page = None
-
-
 def draw(epd, page, polarity, kind, caption=""):
     """Same calls as 02_sd_stream.show_page. The returned ms is refresh() only.
 
@@ -757,21 +754,14 @@ def draw(epd, page, polarity, kind, caption=""):
     later full has to call init() first, or 0x12 is a partial refresh and
     0x13 is read as 1 = white.
     """
-    global _previous_page
     stamp(page, caption, battery_text(), polarity, link_mark())
     try:
         if kind == "full":
             epd.init()
             if polarity == 1:
-                ms = epd.display_epbk(page)
-            else:
-                ms = epd.display(page)
-        else:
-            ms = epd.display_partial(
-                partial_image(page, polarity), 0, 0, epd.width, epd.height,
-                _previous_page)
-        _previous_page = page
-        return ms
+                return epd.display_epbk(page)
+            return epd.display(page)
+        return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
     finally:
         epd.sleep()
 
@@ -1778,15 +1768,15 @@ def _report(exc):
 
 
 def rail_on():
-    """GP1 low, then wait for the rail to settle."""
+    """GP1 high, then wait for the rail to settle."""
     import time
     from machine import Pin
-    Pin(RAIL_GP, Pin.OUT, value=0)
+    Pin(RAIL_GP, Pin.OUT, value=1)
     time.sleep_ms(RAIL_MS)
 
 
 def rail_off(panel):
-    """Signal pins low, BUSY without pull-up, then GP1 high. The panel is already asleep."""
+    """Signal pins low, BUSY without pull-up, then GP1 low. The panel is already asleep."""
     from machine import Pin
     try:
         panel.spi.deinit()
@@ -1795,7 +1785,7 @@ def rail_off(panel):
     for gp in (10, 11, 9, 8, 12):
         Pin(gp, Pin.OUT, value=0)
     Pin(13, Pin.IN, None)
-    Pin(RAIL_GP, Pin.OUT, value=1)
+    Pin(RAIL_GP, Pin.OUT, value=0)
 
 
 def new_panel():

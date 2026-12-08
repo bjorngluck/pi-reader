@@ -3,8 +3,8 @@
 
 import time
 from machine import Pin
-# GP1 low turns the panel rail on before anything draws.
-Pin(1, Pin.OUT, value=0)
+# GP1 high turns the panel on before anything draws.
+Pin(1, Pin.OUT, value=1)
 time.sleep(8)
 
 try:

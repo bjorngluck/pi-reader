@@ -15,7 +15,7 @@ Buttons are inputs with pull-ups, the other lead to ground. Level 0 is pressed. 
 | Back | GP21 |
 | USB present | GP6, no pull. High means USB is present |
 | Panel SPI1 | CLK GP10, DIN GP11, CS GP9, DC GP8, RST GP12, BUSY GP13. No MISO |
-| EPD power | GP1, EPD_PWR, active low. Low is on |
+| HAT PWR | GP1, active high. High is on. No transistor |
 | SD SPI0 | CLK GP18, MOSI GP19, MISO GP16, CS GP17 |
 | Gauge I2C0 | address 0x36, SDA GP4, SCL GP5 |
 
@@ -53,13 +53,13 @@ A missing file, a missing key, bad JSON, or a value under 1 uses the default and
 
 ## Panel session
 
-Known-good display code is `c33efd8` (2 Dec 2026), with one exception: on the switched rail the full-init booster soft-start must be `0x06 0x27 0x27 0x27 0x17`. Measured 8 Dec 2026: `4660db9` with the `c33efd8` value `0x06 0x17 0x17 0x28 0x17` left the panel blank, the init timed out on BUSY and the paint error handler turned the rail off. `27 27 27 17` drew page 1. Apart from those three bytes, `firmware/epd.py` is byte for byte `c33efd8`, and `draw()`, `plan()`, `partial_image()` and the page loop in `main.py` are that code. Do not change any other init, partial, or sleep byte. The `init_part` variants in `1e70447`, `a7be67a` and `fb7a10e` drew garbage or hung.
+Known-good display bytes are `c33efd8` (2 Dec 2026). `init()` sends soft-start `0x06 0x17 0x17 0x28 0x17`. `init_part()` is that commit's sequence and sends no `0x06`. Do not change any other init, partial, or sleep byte.
 
-The sequence: full init sends soft-start `0x06 0x27 0x27 0x27 0x17`, `0x01`, `0x04`, then `0x00 0x1F`, `0x61`, `0x15 0x00`, `0x50 0x10 0x07`, `0x60 0x22`. Every paint ends in deep sleep (`0x50 0xF7`, `0x02`, `0x07 0xA5`). A partial is a reset, `0x00 0x1F`, `0x04`, `0xE0 0x02`, `0xE5 0x6E`, then `0x50 0xA9 0x07`, `0x91`, `0x90` window, `0x13`, `0x12`. A full calls `init()` first. Busy waits time out (5 s ready, 15 s refresh).
+The sequence: full init sends soft-start `0x06 0x17 0x17 0x28 0x17`, `0x01`, `0x04`, then `0x00 0x1F`, `0x61`, `0x15 0x00`, `0x50 0x10 0x07`, `0x60 0x22`. Every paint ends in deep sleep (`0x50 0xF7`, `0x02`, `0x07 0xA5`). A partial is a reset, `0x00 0x1F`, `0x04`, `0xE0 0x02`, `0xE5 0x6E`, then `0x50 0xA9 0x07`, `0x91`, `0x90` window, `0x13`, `0x12`. A full calls `init()` first. Busy waits time out (5 s ready, 15 s refresh).
 
-Rail rule: GP1 is EPD_PWR, active low. `boot.py` drives GP1 low before anything else. `main.new_panel()` drives GP1 low, waits 200 ms, then builds `epd.EPD()`, which runs the full init. `epd.py` does not touch GP1.
+Rail rule: GP1 is HAT PWR, active high, wired direct, no transistor. `boot.py` drives GP1 high before anything else. `main.new_panel()` drives GP1 high, waits 200 ms, then builds `epd.EPD()`, which runs the full init. `epd.py` does not touch GP1.
 
-Idle timer: 5 minutes with no button while the cover is open, or a closed-cover lightsleep timeout after 5 minutes idle, calls `main.rail_off()`. The panel is already in deep sleep after every paint. `rail_off` deinits SPI, drives CLK, DIN, CS, DC and RST low, leaves BUSY as an input with no pull, then drives GP1 high. While the rail is off nothing draws. The next button only wakes: rail on, the full init, and one full refresh of the same screen. It does not turn the page. The partial count starts at 0 and the next turn is a `c33efd8` partial.
+Idle timer: 5 minutes with no button while the cover is open, or a closed-cover lightsleep timeout after 5 minutes idle, calls `main.rail_off()`. The panel is already in deep sleep after every paint. `rail_off` deinits SPI, drives CLK, DIN, CS, DC and RST low, leaves BUSY as an input with no pull, then drives GP1 low. While the rail is off nothing draws. The next button only wakes: rail on, the full init, and one full refresh of the same screen. It does not turn the page. The partial count starts at 0 and the next turn is a `c33efd8` partial.
 
 A busy timeout or any other error inside a paint is not fatal. It prints the error, turns the rail off, waits 1 s, and the next paint or button is a wake. If the first paint after boot fails, `paint` tries once more straight away after that rail cycle, before it waits for a button.
 
