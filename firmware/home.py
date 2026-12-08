@@ -14,11 +14,11 @@ def later_line():
     return "Not on this reader yet"
 
 
-def fetch_books(root="/sd", panel=None):
+def fetch_books(root="/sd"):
     """Download missing books. The panel names each file and fills a bar."""
     import setup_ap
     import update
-    held = [panel]
+    held = [None]
 
     def show(lines):
         try:
@@ -42,40 +42,31 @@ def station_saved(root="/sd"):
     return setup_ap.wifi_credentials(wifi, config) is not None
 
 
-def offer(panel=None):
+def offer():
     """Open the confirm screen. The setup radio starts only after house."""
     import setup_ap
-    setup_ap.offer(panel)
+    setup_ap.offer()
 
 
-def check(root="/sd", panel=None):
+def check(root="/sd"):
     """Download the Python files from the gateway and restart."""
     import setup_ap
     import update
-    shared = panel is not None
-    if shared:
-        setup_ap._held[0] = panel
     try:
+        setup_ap._show(["Checking"])
+    except Exception:
+        pass
+    try:
+        result = update.run(root)
+    except Exception:
+        return ["Check failed"]
+    if result and result[0] == "Updated":
         try:
-            setup_ap._show(["Checking"])
+            setup_ap._show(["Updated"])
         except Exception:
             pass
         try:
-            result = update.run(root)
+            update.reset()
         except Exception:
-            return ["Check failed"]
-        if result and result[0] == "Updated":
-            try:
-                setup_ap._show(["Updated"])
-            except Exception:
-                pass
-            try:
-                update.reset()
-            except Exception:
-                pass
-        return result
-    finally:
-        if shared:
-            setup_ap._held[0] = None
-        else:
-            setup_ap._panel_off()
+            pass
+    return result
