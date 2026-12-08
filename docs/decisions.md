@@ -502,3 +502,11 @@ Date: 2026-11-02. Everything below is a draft from the model only. No v0.4 part 
 - Colour split: `cap_black` / `print_caps_black` is the body. `cap_accent` / `print_caps_white` is the icon and the ring (the export name is unchanged; the second colour need not be white). `cap_white` is still symbol only, for the TPU strip, which is unchanged.
 - Print: pause at 1.6 mm, swap colour, last two layers are the icon and the ring. One nozzle.
 - Files: `case/pi_reader_case.scad` cap modules and `print_cap_place`, `case/stl/print/caps_black.stl`, `case/stl/print/caps_white.stl`, `case/stl/caps.stl`. Print-guide not changed.
+
+## 68. Button caps tighter in the lid holes and 2 layers taller (caps v2, 2026-12-08)
+
+- Why: the printed caps were loose in their lid holes and moved sideways. Björn also asked for the caps to be 1 to 2 layers higher.
+- Decision: the cap stem and face grow by `cap_grow` = 0.15 per side, 10.0 x 12.0 (r 2) to 10.3 x 12.3 (r 2.15). The lid holes stay 10.6 x 12.6, so the gap in the straight part of the hole drops from 0.3 to 0.15 per side. The caps grow `cap_taller` = 0.4 on top (2 layers of 0.2), height 2.0 to 2.4. The underside stays at z 12.0, the top is at z 14.4, 0.4 above the lid face (14.0). Flange 11.6 x 13.6 x 0.8, lid holes and funnel unchanged. The cone from the flange to the stem is no longer exactly 45 deg (0.65 run over 0.8 height).
+- Colour: same scheme. Body colour from the bed to 2.0 mm (was 1.6). Last 0.4 mm (2 layers of 0.2) is the icon and the 0.8 mm edge ring in the second colour. Pause at 2.0 mm (layer 10 at 0.2 mm layers), swap colour, last two layers are the icon and the ring.
+- Travel, from the model: the cap cone meets the lid funnel when the cap moves up 0.09 mm from the drawn flush position (was 0.20). Pre-travel from that funnel rest down to the tact plunger is 0.19 mm (was 0.30). The gap from the cap underside to the plunger top is unchanged at 0.1 mm in the drawn position.
+- Files: `case/pi_reader_case.scad` (`cap_grow`, `cap_taller`, `stem_w` / `stem_h` / `stem_r`, cap modules), `case/stl/print/caps_black.stl`, `case/stl/print/caps_white.stl`, `case/stl/caps.stl`, `docs/print-guide.md`.
