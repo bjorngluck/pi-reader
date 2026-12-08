@@ -1567,7 +1567,7 @@ def _size_cursor(pairs, size):
     return 0
 
 
-def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key, places, many, nav=None):
+def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key, places, many, nav=None, panel=None):
     """Return profile, title, size, view, book, page, count, changed."""
     if nav is None:
         nav = {}
@@ -1642,14 +1642,25 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
             draft = nav.get("every", FULL_EVERY)
             return go("refresh")
         if key == "menu" and set_i == 1:
-            home.offer()
+            try:
+                home.offer(panel)
+            except Exception as exc:
+                _report(exc)
             return go(view)
         if key == "menu" and set_i == 2:
-            nav["lines"] = home.fetch_books(nav.get("root", "/sd"))
+            try:
+                nav["lines"] = home.fetch_books(nav.get("root", "/sd"), panel)
+            except Exception as exc:
+                _report(exc)
+                nav["lines"] = ["Sync failed"]
             nav["rescan"] = True
             return go("note")
         if key == "menu" and set_i == len(rows) - 1:
-            nav["lines"] = home.check(nav.get("root", "/sd"))
+            try:
+                nav["lines"] = home.check(nav.get("root", "/sd"), panel)
+            except Exception as exc:
+                _report(exc)
+                nav["lines"] = ["Check failed"]
             return go("note")
         if key == "menu":
             nav["lines"] = [home.later_line()]
@@ -1939,7 +1950,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         prev_view = view
         profile_i, title_i, size_i, view, book, page, count, changed = _press(
             profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key,
-            places, many, nav)
+            places, many, nav, panel)
         if nav.pop("rescan", False):
             titles, files = list_library(root)
             ids = _title_ids(root, files)

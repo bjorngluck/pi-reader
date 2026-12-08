@@ -596,6 +596,45 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(len(panels), 1)
         self.assertEqual(panels[0].gp1, 1)
 
+    def test_menu_offer_leaves_the_reader_rail_on(self):
+        import epd
+        import main
+        built = []
+
+        class EPD:
+            def __init__(self, *_args):
+                built.append(self)
+
+        class Reader:
+            def __init__(self):
+                self.gp1 = 0
+                self.calls = []
+
+            def power_off(self):
+                self.gp1 = 1
+                self.calls.append("power_off")
+
+        panel = Reader()
+        real_epd = epd.EPD
+        real_draw = main.draw
+        real_wait = setup_ap._wait_choice
+        drawn = []
+        epd.EPD = EPD
+        main.draw = lambda held, *_a, **_k: drawn.append(held)
+        setup_ap._wait_choice = lambda: "read"
+        setup_ap._held[0] = None
+        try:
+            setup_ap.offer(panel)
+        finally:
+            epd.EPD = real_epd
+            main.draw = real_draw
+            setup_ap._wait_choice = real_wait
+            setup_ap._held[0] = None
+        self.assertEqual(built, [])
+        self.assertEqual(drawn, [panel])
+        self.assertEqual(panel.calls, [])
+        self.assertEqual(panel.gp1, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

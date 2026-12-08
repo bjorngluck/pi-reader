@@ -31,6 +31,8 @@ BUSY_REFRESH_MS = 15000
 # GP1, active low. High or floating keeps the HAT rail off.
 EPD_PWR = 1
 EPD_ON_MS = 50
+# After a failed init the 220 uF rail has to fall before the retry.
+EPD_RECOVER_MS = 1000
 
 
 class EPD:
@@ -62,15 +64,30 @@ class EPD:
         self._open()
 
     def _open(self):
-        """Turn the rail on. A stuck BUSY line still ends asleep, then the rail goes off."""
+        """Turn the rail on. A failed init drops the rail and tries once more.
+
+        The failed attempt sends no further commands. BUSY is already stuck,
+        and another command keeps it stuck.
+        """
+        try:
+            self.power_on()
+            return
+        except Exception:
+            self._fail_closed()
+        time.sleep_ms(EPD_RECOVER_MS)
         try:
             self.power_on()
         except Exception:
-            try:
-                self.power_off()
-            except Exception:
-                pass
+            self._fail_closed()
             raise
+
+    def _fail_closed(self):
+        """Rail off with the signal pins low. No SPI."""
+        self.asleep = True
+        try:
+            self.power_off()
+        except Exception:
+            pass
 
     def power_on(self):
         """GP1 low, wait for the rail, then reset and a full init."""

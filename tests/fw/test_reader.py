@@ -1321,7 +1321,7 @@ class LibraryTests(unittest.TestCase):
     def test_later_rows_do_not_start_setup(self):
         called = []
         real = main.home.offer
-        main.home.offer = lambda: called.append("offer")
+        main.home.offer = lambda *_a, **_k: called.append("offer")
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
@@ -1337,22 +1337,27 @@ class LibraryTests(unittest.TestCase):
     def test_wifi_row_opens_the_confirm_screen(self):
         called = []
         real = main.home.offer
-        main.home.offer = lambda: called.append("offer")
+        def fake(panel=None):
+            called.append(panel)
+
+        main.home.offer = fake
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
                 screens = self._screens(tmp, ["home", "next", "next", "menu", "next", "menu"])
         finally:
             main.home.offer = real
-        self.assertEqual(called, ["offer"])
+        self.assertEqual(len(called), 1)
+        self.assertIsNotNone(called[0])
+        self.assertNotIn("power_off", called[0].calls)
         self.assertTrue(screens[-1][0].startswith("Wi-Fi"))
 
     def test_check_row_shows_the_result(self):
         seen = []
         real = main.home.check
 
-        def fake(root):
-            seen.append(root)
+        def fake(root, panel=None):
+            seen.append((root, panel))
             return ["Up to date"]
 
         main.home.check = fake
@@ -1364,13 +1369,16 @@ class LibraryTests(unittest.TestCase):
                 ])
         finally:
             main.home.check = real
-        self.assertEqual(seen, [tmp])
+        self.assertEqual(seen[0][0], tmp)
+        self.assertIsNotNone(seen[0][1])
+        self.assertNotIn("power_off", seen[0][1].calls)
         self.assertEqual(screens[-1], ("Up to date", None))
 
     def test_sync_reloads_the_shelf(self):
         real = main.home.fetch_books
 
-        def fake(root):
+        def fake(root, panel=None):
+            self.assertIsNotNone(panel)
             _lib(root, "New", (0xB0,), size=16)
             return ["Synced", "1"]
 
