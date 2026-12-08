@@ -755,15 +755,12 @@ def draw(epd, page, polarity, kind, caption=""):
     0x13 is read as 1 = white.
     """
     stamp(page, caption, battery_text(), polarity, link_mark())
-    try:
-        if kind == "full":
-            epd.init()
-            if polarity == 1:
-                return epd.display_epbk(page)
-            return epd.display(page)
-        return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
-    finally:
-        epd.sleep()
+    if kind == "full":
+        epd.init()
+        if polarity == 1:
+            return epd.display_epbk(page)
+        return epd.display(page)
+    return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
 
 
 def parse_book_name(name):
@@ -1874,6 +1871,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
                 panel = new_panel()
                 powered = True
                 kind = "full"
+            if kind == "full":
                 partials = 0
             _paint(
                 panel, root, profiles, profile_i, titles, files, title_i, size_i,
@@ -1892,8 +1890,10 @@ def run(root="/sd", presses=None, screens=None, panel=None):
                 first[0] = False
                 paint(kind)
                 return
+            panel_asleep = True
+        else:
+            panel_asleep = False
         first[0] = False
-        panel_asleep = True
 
     def remember():
         path = _book_path(root, book)
@@ -1926,7 +1926,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
                     return
                 key = presses.pop(0)
             elif reed.value() == 0 and pressed["name"] is None and _fresh_low(pins, last) is None:
-                # draw() already put the controller to sleep.
+                # The panel stayed awake. Sleep it before the closed-cover wait.
                 if not panel_asleep:
                     panel.sleep()
                     panel_asleep = True
@@ -1938,7 +1938,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
                     continue
                 acted = _ticks()
                 if reason == "cover":
-                    paint("partial")
+                    paint("full")
                     continue
                 from_sleep = True
             else:
@@ -1951,6 +1951,9 @@ def run(root="/sd", presses=None, screens=None, panel=None):
                 if key is None and not powered:
                     continue
                 if key is None and _idle_ms(acted) >= IDLE_MS:
+                    if not panel_asleep:
+                        panel.sleep()
+                        panel_asleep = True
                     rail_off(panel)
                     powered = False
                     continue
