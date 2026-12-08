@@ -247,16 +247,14 @@ class EPD:
         return 0
 
     def init_part(self):
-        """Partial mode. Only on panels sold after 2023-10-24."""
-        self.reset()
-        self.alive = False
-        self.asleep = False
-        self.send_command(0x00)
-        self.send_data(0x1F)
-        self.send_command(0x04)
-        time.sleep_ms(100)
-        self._wait_ready()
-        self.alive = True
+        """Partial mode. Only on panels sold after 2023-10-24.
+
+        Same reset and power-on as init(), which is the sequence that paints
+        on the switched rail (0x06 27 27 27 17 before 0x04). A bare reset and
+        0x04 with the default soft start leaves BUSY low. Then the partial
+        LUT select from Waveshare init_part: 0xE0 0x02, 0xE5 0x6E.
+        """
+        self.init()
         self.send_command(0xE0)
         self.send_data(0x02)
         self.send_command(0xE5)
