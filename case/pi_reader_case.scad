@@ -1,4 +1,6 @@
 // Pi Reader DIY e-ink reader case, v0.4t (parametric), final design
+// caps v2 (2026-12-08, decision 68): cap stem 10.0 x 12.0 -> 10.3 x 12.3 (gap to the lid hole 0.3 -> 0.15 per side), cap height 2.0 -> 2.4
+//        (+0.4 on top, 2 layers), colour swap at 2.0 (was 1.6). Lid holes, funnel and flange unchanged. See section 11 and the cap modules.
 // v0.4t: Pico only (Björn): board still FACE DOWN (parts to the floor, pad face up) but turned 180 deg about Z inside the same pocket, so the
 //        micro-B USB now points UP (north, toward the top edge), matching the back view pin map. Pins 1..20 now on the +X (east) wall, 21..40 on the -X (west) wall.
 //        Posts, pegs, USB end stops and hooks turn with the board (pico_rot). Comb slots are now direct exits only (every wired pin on its own side, no over-board jogs).
@@ -413,6 +415,12 @@ btn_yc = case_h / 2;                                     // centred on the long 
 btn_y = [for (i = [0 : 3]) btn_yc + (i - 1.5) * btn_pitch];   // 66.5 82.5 98.5 114.5: prev, next, menu, home/back
 tact = 6;  tact_body_h = 3.4;  tact_plunger = 1.6;       // 5.0 total
 cap_w = 10;  cap_h = 12;  cap_r = 2;
+// caps v2 (2026-12-08, Björn, decision 68): the caps were loose in the lid holes. The cap stem and face grow by cap_grow per side
+//        (10.0 x 12.0 -> 10.3 x 12.3), so the gap to the unchanged lid hole (10.6 x 12.6) drops from 0.3 to 0.15 per side.
+//        The caps are also cap_taller higher on top (2 layers of 0.2): height 2.0 -> 2.4, the top stands 0.4 above the lid face.
+//        Colour swap moves up with it: body to 2.0, last 0.4 is the icon and the edge ring. Flange, lid holes and funnel unchanged.
+cap_grow = 0.15;
+cap_taller = 0.4;
 cap_clear = 0.3;  cap_pretravel = 0.3;
 cap_flange_extra = 0.8;  cap_flange_t = 0.8;   // flange 0.8 wide past the stem, 0.8 thick, then a 45 degree cone (height = width) up to the stem
 cap_fun_gap = 0.2;                                // clearance between the cap cone and the funnel in the front (horizontal and vertical at 45 degrees)
@@ -812,7 +820,8 @@ module cap_funnels() {
 module rr2d_c(w, h, r) { translate([-w / 2, -h / 2]) rr2d(w, h, r); }
 
 // ============================ BUTTON CAPS (print flange down) ============================
-cap_top = t_spine + cap_protrude - cap_z0;   // 2.2, face height above the cap underside (v0.4c: 14.0 - 11.8)
+stem_w = cap_w + 2 * cap_grow;  stem_h = cap_h + 2 * cap_grow;  stem_r = cap_r + cap_grow;   // caps v2: cap stem and face outline (lid holes still use cap_w / cap_h)
+cap_top = t_spine + cap_protrude - cap_z0 + cap_taller;   // 2.4 (caps v2, was 2.0), face height above the cap underside (v0.4c: 14.0 - 11.8)
 cap_inlay_t = 0.4;  sym_line = 1.2;  sym_margin = 0.6;           // 0.4 = 2 layers of 0.2. Caps: icon + 0.8 edge ring, second colour, on top. Strip still uses this as the symbol thickness.
 cap_rim_w = 0.8;                          // edge ring width on the cap face
 // v0.2e dish kept in the file, not used on the caps. 2026-11-29 (Björn): no dish. Face field is body colour, 0.4 below the icon and the ring.
@@ -823,11 +832,11 @@ function dish_rho() = sqrt(2 * cap_dish_C * cap_dish_d - cap_dish_d * cap_dish_d
 module cap_dish() { translate([0, 0, cap_top - cap_dish_d + cap_dish_C]) scale([cap_dish_a / dish_rho(), cap_dish_b / dish_rho(), cap_dish_C]) sphere(r = 1, $fn = 64); }
 module cap_body_solid() {  // local origin: centre, flange underside at z=0
     linear_extrude(cap_flange_t) rr2d_c(cap_w + 2 * cap_flange_extra, cap_h + 2 * cap_flange_extra, cap_r + cap_flange_extra);   // flange, vertical edge
-    hull() {   // 45 degree cone from the flange edge up to the stem. Self-supporting when printed flange down.
+    hull() {   // cone from the flange edge up to the stem (45 degrees when cap_grow = 0). Self-supporting when printed flange down.
         translate([0, 0, cap_flange_t - 0.001]) linear_extrude(0.001) rr2d_c(cap_w + 2 * cap_flange_extra, cap_h + 2 * cap_flange_extra, cap_r + cap_flange_extra);
-        translate([0, 0, cap_flange_t + cap_flange_extra]) linear_extrude(0.001) rr2d_c(cap_w, cap_h, cap_r);
+        translate([0, 0, cap_flange_t + cap_flange_extra]) linear_extrude(0.001) rr2d_c(stem_w, stem_h, stem_r);
     }
-    linear_extrude(cap_top - cap_inlay_t) rr2d_c(cap_w, cap_h, cap_r);   // stem, stops at 1.6 so the last 0.4 is icon + ring only
+    linear_extrude(cap_top - cap_inlay_t) rr2d_c(stem_w, stem_h, stem_r);   // stem, stops where the icon + ring start (caps v2: 2.0, was 1.6)
 }
 // symbols in the cap-face frame: X right, Y up as seen from the front (reader in portrait, spine on the right)
 module stroke(a, b) { hull() { translate(a) circle(d = sym_line, $fn = 24); translate(b) circle(d = sym_line, $fn = 24); } }
@@ -848,14 +857,14 @@ module cap_symbol2d(i) {
 }
 module cap_edge_ring2d() {
     difference() {
-        rr2d_c(cap_w, cap_h, cap_r);
-        offset(delta = -cap_rim_w) rr2d_c(cap_w, cap_h, cap_r);
+        rr2d_c(stem_w, stem_h, stem_r);
+        offset(delta = -cap_rim_w) rr2d_c(stem_w, stem_h, stem_r);
     }
 }
 module cap_accent2d(i) { cap_edge_ring2d(); cap_symbol2d(i); }
 module cap_white(i, top = cap_top) { translate([0, 0, top - cap_inlay_t]) linear_extrude(cap_inlay_t) cap_symbol2d(i); }   // TPU strip symbol only
 module cap_accent(i, top = cap_top) { translate([0, 0, top - cap_inlay_t]) linear_extrude(cap_inlay_t) cap_accent2d(i); }   // caps: icon + edge ring, second colour
-module cap_body() { cap_body_solid(); }   // no dish, no symbol cut. Body colour to 1.6
+module cap_body() { cap_body_solid(); }   // no dish, no symbol cut. Body colour to the colour swap (caps v2: 2.0, was 1.6)
 module cap_black(i) { cap_body(); }
 module cap(i = 0) { union() { cap_black(i); cap_accent(i); } }   // whole cap. Colour split: cap_black = body, cap_accent = icon + ring (export name still caps_white)
 
