@@ -746,6 +746,9 @@ def stamp(image, caption, battery, polarity, mark=""):
         _paint_label(image, label, x, LABEL_Y, polarity)
 
 
+_previous_page = None
+
+
 def draw(epd, page, polarity, kind, caption=""):
     """Same calls as 02_sd_stream.show_page. The returned ms is refresh() only.
 
@@ -754,14 +757,21 @@ def draw(epd, page, polarity, kind, caption=""):
     later full has to call init() first, or 0x12 is a partial refresh and
     0x13 is read as 1 = white.
     """
+    global _previous_page
     stamp(page, caption, battery_text(), polarity, link_mark())
     try:
         if kind == "full":
             epd.init()
             if polarity == 1:
-                return epd.display_epbk(page)
-            return epd.display(page)
-        return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
+                ms = epd.display_epbk(page)
+            else:
+                ms = epd.display(page)
+        else:
+            ms = epd.display_partial(
+                partial_image(page, polarity), 0, 0, epd.width, epd.height,
+                _previous_page)
+        _previous_page = page
+        return ms
     finally:
         epd.sleep()
 
