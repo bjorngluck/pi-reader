@@ -67,7 +67,7 @@ class _Panel:
             "reset", "init", "init_part", "refresh", "_wait_ready", "_wait_busy",
             "_rows", "display", "display_epbk", "display_partial", "sleep",
             "power_on", "power_off", "_lines_low", "_drive_low", "_spi_on",
-            "_busy_in", "_fail_closed",
+            "_busy_in", "_fail_closed", "_wait_awake",
         ):
             setattr(self, name, getattr(epd.EPD, name).__get__(self))
 
@@ -166,7 +166,7 @@ class BusyWaitTests(unittest.TestCase):
         self.assertEqual(_tail(panel.commands), [("c", 0x07), ("d", 0xA5)])
         self.assertFalse(panel.partial_on)
 
-    def test_power_on_timeout_retries_once_then_cuts_the_rail(self):
+    def test_power_on_timeout_leaves_the_rail_off(self):
         panel = _Panel(True)
         tries = []
 
@@ -176,13 +176,23 @@ class BusyWaitTests(unittest.TestCase):
 
         panel.init = init
         started = self.clock.t
-        with self.assertRaises(OSError) as caught:
-            epd.EPD._open(panel)
-        self.assertEqual(str(caught.exception), "busy timeout")
-        self.assertEqual(tries, ["init", "init"])
+        epd.EPD._open(panel)
+        self.assertEqual(tries, ["init"])
         self.assertGreaterEqual(self.clock.t - started, epd.EPD_RECOVER_MS)
         self.assertEqual(panel.commands, [])
         self.assertFalse(panel.rail_on)
+        self.assertIsNotNone(panel.cool_until)
+
+    def test_init_stops_polling_a_stuck_busy_line(self):
+        panel = _Panel(True)
+        panel.rst = _Pin(1)
+        started = self.clock.t
+        with self.assertRaises(OSError) as caught:
+            epd.EPD.init(panel)
+        self.assertEqual(str(caught.exception), "busy timeout")
+        polls = [cmd for cmd in panel.commands if cmd == ("c", 0x71)]
+        self.assertEqual(len(polls), epd.READY_POLLS)
+        self.assertLess(self.clock.t - started, epd.BUSY_READY_MS)
 
     def test_power_on_waits_then_inits(self):
         panel = _Panel(False)
