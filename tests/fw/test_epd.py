@@ -67,6 +67,7 @@ class _Panel:
             "reset", "init", "init_part", "refresh", "_wait_ready", "_wait_busy",
             "_rows", "display", "display_epbk", "display_partial", "sleep",
             "power_on", "power_off", "_lines_low", "_drive_low", "_spi_on",
+            "_busy_in",
         ):
             setattr(self, name, getattr(epd.EPD, name).__get__(self))
 
@@ -119,8 +120,18 @@ def _tail(commands):
 class BusyWaitTests(unittest.TestCase):
     def setUp(self):
         self.clock = _Clock()
+        self._pin = epd.Pin
+
+        class Pins:
+            IN = 0
+            OUT = 1
+            PULL_UP = 1
+            PULL_DOWN = 2
+
+        epd.Pin = Pins
 
     def tearDown(self):
+        epd.Pin = self._pin
         self.clock.close()
 
     def test_a_ready_panel_does_not_poll(self):
@@ -206,6 +217,63 @@ class BusyWaitTests(unittest.TestCase):
         )
         self.assertFalse(panel.rail_on)
         self.assertTrue(panel.needs_full)
+
+    def test_busy_has_no_pull_while_the_rail_is_off(self):
+        events = []
+
+        class PinLog(_Pin):
+            def __init__(self, level, name):
+                super().__init__(level, None, name)
+
+            def init(self, mode=None, value=None, pull=None):
+                self.pull = pull
+                events.append((self.name, "init", pull))
+                if value is not None:
+                    self.value(value)
+
+            def value(self, level=None):
+                if level is None:
+                    return self.level
+                self.level = level
+                events.append((self.name, "value", level))
+
+        class _Spi:
+            def write(self, _buf):
+                return None
+
+        panel = _Panel(False)
+        panel.rail_on = True
+        panel.asleep = True
+        panel.pwr = PinLog(0, "pwr")
+        panel.busy = PinLog(1, "busy")
+        panel.rst = PinLog(0, "rst")
+        panel.dc = PinLog(0, "dc")
+        panel.cs = PinLog(0, "cs")
+        panel.clk_pin = PinLog(0, "clk")
+        panel.din_pin = PinLog(0, "din")
+        epd.EPD.power_off(panel)
+        pwr_high = [i for i, ev in enumerate(events) if ev == ("pwr", "value", 1)]
+        self.assertTrue(pwr_high)
+        busy_off = [
+            ev for ev in events[:pwr_high[-1]]
+            if ev[0] == "busy" and ev[1] == "init"
+        ]
+        self.assertTrue(busy_off)
+        self.assertIsNone(busy_off[-1][2])
+        events.clear()
+        panel._spi_on = lambda: setattr(panel, "spi", _Spi())
+        epd.EPD.power_on(panel)
+        pull_up = [
+            i for i, ev in enumerate(events)
+            if ev == ("busy", "init", epd.Pin.PULL_UP)
+        ]
+        rst_high = [
+            i for i, ev in enumerate(events)
+            if ev == ("rst", "value", 1)
+        ]
+        self.assertTrue(pull_up)
+        self.assertTrue(rst_high)
+        self.assertLess(pull_up[0], rst_high[0])
 
     def test_power_off_after_deep_sleep_sends_nothing(self):
         panel = _Panel(False)

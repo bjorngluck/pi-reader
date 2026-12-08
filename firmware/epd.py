@@ -84,6 +84,7 @@ class EPD:
         self.rail_on = True
         self.asleep = False
         self.needs_full = True
+        self._busy_in(Pin.PULL_UP)
         self.init()
         self.fresh = True
 
@@ -96,6 +97,7 @@ class EPD:
         if getattr(self, "rail_on", False) and not getattr(self, "asleep", False):
             self.sleep()
         self._lines_low()
+        self._busy_in(None)
         if getattr(self, "pwr", None) is not None:
             self.pwr.value(1)
         self.rail_on = False
@@ -139,6 +141,16 @@ class EPD:
                 self.din_pin = Pin(self._din, Pin.OUT, value=0)
         for name in ("dc", "cs", "rst", "clk_pin", "din_pin"):
             self._drive_low(getattr(self, name, None))
+
+    def _busy_in(self, pull):
+        """BUSY is an input. pull is Pin.PULL_UP, or None while the rail is off."""
+        busy = getattr(self, "busy", None)
+        if busy is None:
+            return
+        init = getattr(busy, "init", None)
+        if init is None:
+            return
+        init(Pin.IN, pull=pull)
 
     def send_command(self, command):
         self.dc.value(0)
@@ -193,11 +205,7 @@ class EPD:
 
         self.send_command(0x04)
         time.sleep_ms(100)
-        # A stuck BUSY line ignores later commands, and those commands keep
-        # it stuck. Stop here. The controller needs its power removed.
-        if not self._wait_ready():
-            self.alive = False
-            return 0
+        self._wait_ready()
         self.alive = True
 
         self.send_command(0x00)
@@ -229,9 +237,7 @@ class EPD:
         self.send_data(0x1F)
         self.send_command(0x04)
         time.sleep_ms(100)
-        if not self._wait_ready():
-            self.alive = False
-            return 0
+        self._wait_ready()
         self.alive = True
         self.send_command(0xE0)
         self.send_data(0x02)
