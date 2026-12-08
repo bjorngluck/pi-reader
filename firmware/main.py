@@ -1856,6 +1856,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             view = "page"
     partials = 0
     panel_asleep = False
+    first = [True]
     nav = {
         "shelf": 0,
         "set": 0,
@@ -1867,7 +1868,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
     }
 
     def paint(kind):
-        nonlocal panel_asleep, panel, powered, partials
+        nonlocal panel_asleep, panel, powered, partials, first
         try:
             if not powered:
                 panel = new_panel()
@@ -1886,6 +1887,12 @@ def run(root="/sd", presses=None, screens=None, panel=None):
             powered = False
             import time
             time.sleep_ms(RAIL_RECOVER_MS)
+            if first[0]:
+                # The first paint gets one more try after the rail has cycled.
+                first[0] = False
+                paint(kind)
+                return
+        first[0] = False
         panel_asleep = True
 
     def remember():

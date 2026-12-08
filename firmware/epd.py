@@ -86,9 +86,9 @@ class EPD:
         self.alive = False
         self.reset()
         self.send_command(0x06)
-        self.send_data(0x17)
-        self.send_data(0x17)
-        self.send_data(0x28)
+        self.send_data(0x27)
+        self.send_data(0x27)
+        self.send_data(0x27)
         self.send_data(0x17)
 
         self.send_command(0x01)
