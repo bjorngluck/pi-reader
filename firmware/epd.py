@@ -249,12 +249,14 @@ class EPD:
     def init_part(self):
         """Partial mode. Only on panels sold after 2023-10-24.
 
-        Same reset and power-on as init(), which is the sequence that paints
-        on the switched rail (0x06 27 27 27 17 before 0x04). A bare reset and
-        0x04 with the default soft start leaves BUSY low. Then the partial
-        LUT select from Waveshare init_part: 0xE0 0x02, 0xE5 0x6E.
+        Runs only after a full refresh, so the controller is still awake and
+        powered with the full init registers (0x00, 0x61, 0x15, 0x60). No
+        reset and no 0x04: on the switched rail a reset plus 0x04 without the
+        0x27 soft start leaves BUSY low. Only the partial LUT select from
+        Waveshare init_part: 0xE0 0x02, 0xE5 0x6E.
         """
-        self.init()
+        if not self.alive or self.asleep:
+            raise OSError("full refresh required")
         self.send_command(0xE0)
         self.send_data(0x02)
         self.send_command(0xE5)

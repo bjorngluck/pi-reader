@@ -403,13 +403,11 @@ class SleepAfterPaintTests(unittest.TestCase):
 
         part = _Panel(False)
         part.rst = _Pin(1)
+        part.alive = True
+        part.asleep = False
         epd.EPD.init_part(part)
-        cmds = [data for kind, data in part.commands if kind == "c"]
-        # Same power-on as init(): soft start 27 27 27 17 before 0x04.
-        self.assertEqual(phases(part.commands), [0x27, 0x27, 0x27, 0x17])
-        self.assertLess(cmds.index(0x06), cmds.index(0x04))
-        self.assertEqual(cmds[cmds.index(0x04):], [0x04, 0x00, 0x61, 0x15, 0x50, 0x60, 0xE0, 0xE5])
-        self.assertEqual(part.commands[-4:], [("c", 0xE0), ("d", 0x02), ("c", 0xE5), ("d", 0x6E)])
+        # No reset and no power-on. Only the partial LUT select.
+        self.assertEqual(part.commands, [("c", 0xE0), ("d", 0x02), ("c", 0xE5), ("d", 0x6E)])
         self.assertTrue(part.partial_on)
 
     def test_three_pages_do_not_sleep_between_refreshes(self):
@@ -428,8 +426,8 @@ class SleepAfterPaintTests(unittest.TestCase):
         commands = [data for kind, data in panel.commands if kind == "c"]
         self.assertEqual(commands[:3], [0x10, 0x13, 0x12])
         rest = commands[3:]
-        first = rest.index(0x91) - 1
-        self.assertEqual(rest[:first], [0x06, 0x01, 0x04, 0x00, 0x61, 0x15, 0x50, 0x60, 0xE0, 0xE5])
+        first = rest.index(0x50)
+        self.assertEqual(rest[:first], [0xE0, 0xE5])
         self.assertEqual(rest[first:first + 5], [0x50, 0x91, 0x90, 0x13, 0x12])
         second = rest[first + 5:]
         self.assertEqual(second[:5], [0x50, 0x91, 0x90, 0x13, 0x12])
