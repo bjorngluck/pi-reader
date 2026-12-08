@@ -3,6 +3,7 @@
 import json
 import os
 import struct
+import time
 
 import home
 
@@ -13,6 +14,7 @@ PORTRAIT_W = 480
 PORTRAIT_H = 800
 PORTRAIT_ROW = PORTRAIT_W // 8
 FULL_EVERY = 10
+IDLE_MS = 300000
 HEADER = "<4sHHHHBBBBB3xIIIIIIII16s"
 ENTRY = "<IIIIIBBH"
 BUTTONS = (("next", 15), ("prev", 14), ("menu", 20), ("home", 21))
@@ -740,6 +742,20 @@ def stamp(image, caption, battery, polarity, mark=""):
         _paint_label(image, label, x, LABEL_Y, polarity)
 
 
+def _ticks():
+    fn = getattr(time, "ticks_ms", None)
+    if fn is None:
+        return 0
+    return fn()
+
+
+def _elapsed(now, then):
+    fn = getattr(time, "ticks_diff", None)
+    if fn is None:
+        return now - then
+    return fn(now, then)
+
+
 def _cold(epd):
     """True when the rail is off or the panel still needs a full frame."""
     return getattr(epd, "needs_full", False) or not getattr(epd, "rail_on", True)
@@ -751,8 +767,8 @@ def draw(epd, page, polarity, kind, caption=""):
     display_epbk and display do not call init(). display_partial leaves the
     controller in partial mode (partial LUT, CDI 0xA9, partial_on set). A
     later full has to call init() first, or 0x12 is a partial refresh and
-    0x13 is read as 1 = white. sleep() sends deep sleep and leaves the rail
-    on. A power cycle is a full init and a full refresh before any partial.
+    0x13 is read as 1 = white. A paint does not deep-sleep. A power cycle is
+    a full init and a full refresh before any partial.
     """
     if _cold(epd):
         kind = "full"
@@ -760,24 +776,21 @@ def draw(epd, page, polarity, kind, caption=""):
     if hasattr(epd, "fresh"):
         epd.fresh = False
     stamp(page, caption, battery_text(), polarity, link_mark())
-    try:
-        if kind == "full":
-            if not getattr(epd, "rail_on", True) and hasattr(epd, "power_on"):
-                epd.power_on()
-                if hasattr(epd, "fresh"):
-                    epd.fresh = False
-            elif not just:
-                epd.init()
-            if polarity == 1:
-                shown = epd.display_epbk(page)
-            else:
-                shown = epd.display(page)
-            if hasattr(epd, "needs_full"):
-                epd.needs_full = False
-            return shown
-        return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
-    finally:
-        epd.sleep()
+    if kind == "full":
+        if not getattr(epd, "rail_on", True) and hasattr(epd, "power_on"):
+            epd.power_on()
+            if hasattr(epd, "fresh"):
+                epd.fresh = False
+        elif not just:
+            epd.init()
+        if polarity == 1:
+            shown = epd.display_epbk(page)
+        else:
+            shown = epd.display(page)
+        if hasattr(epd, "needs_full"):
+            epd.needs_full = False
+        return shown
+    return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
 
 
 def parse_book_name(name):
@@ -1887,7 +1900,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             _paint(
                 panel, root, profiles, profile_i, titles, files, title_i, size_i,
                 view, book, page, screens, kind, nav)
-            panel_asleep = True
+            panel_asleep = False
         except KeyboardInterrupt:
             raise
         except Exception as exc:
@@ -1919,34 +1932,51 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
     paint("full")
     nav["mark"] = link_mark()
     print("mark", nav["mark"] or "none")
+    acted = _ticks()
     while True:
         from_sleep = False
         if presses is not None:
             if not presses:
                 return
             key = presses.pop(0)
+            acted = _ticks()
+            if not getattr(panel, "rail_on", True):
+                from_sleep = True
         elif reed.value() == 0 and pressed["name"] is None and _fresh_low(pins, last) is None:
-            # draw() already sent deep sleep. Cut the rail for the long idle.
-            if not panel_asleep:
-                panel.sleep()
-                panel_asleep = True
             if hasattr(panel, "power_off"):
                 panel.power_off()
+            else:
+                panel.sleep()
+            partials = 0
+            panel_asleep = True
             reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
+            acted = _ticks()
             if reason == "timeout":
                 continue
             if reason == "cover":
-                paint("partial")
+                partials = 0
+                paint("full")
                 continue
             from_sleep = True
         else:
             key = poll(pins, last)
             if key is None:
-                mark = link_mark()
-                if mark != nav.get("mark"):
-                    nav["mark"] = mark
-                    paint("partial")
+                if not getattr(panel, "rail_on", True):
+                    continue
+                if _elapsed(_ticks(), acted) >= IDLE_MS:
+                    if hasattr(panel, "power_off"):
+                        panel.power_off()
+                    partials = 0
+                    panel_asleep = True
+                else:
+                    mark = link_mark()
+                    if mark != nav.get("mark"):
+                        nav["mark"] = mark
+                        paint("partial")
                 continue
+            acted = _ticks()
+            if not getattr(panel, "rail_on", True):
+                from_sleep = True
         prev_view = view
         profile_i, title_i, size_i, view, book, page, count, changed = _press(
             profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key,
