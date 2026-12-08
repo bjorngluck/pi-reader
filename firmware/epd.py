@@ -86,9 +86,9 @@ class EPD:
         self.alive = False
         self.reset()
         self.send_command(0x06)
-        self.send_data(0x27)
-        self.send_data(0x27)
-        self.send_data(0x27)
+        self.send_data(0x17)
+        self.send_data(0x17)
+        self.send_data(0x28)
         self.send_data(0x17)
 
         self.send_command(0x01)
@@ -132,11 +132,6 @@ class EPD:
         self.alive = False
         self.send_command(0x00)
         self.send_data(0x1F)
-        self.send_command(0x06)
-        self.send_data(0x27)
-        self.send_data(0x27)
-        self.send_data(0x27)
-        self.send_data(0x17)
         self.send_command(0x04)
         time.sleep_ms(100)
         if not self._wait_ready():
@@ -199,14 +194,13 @@ class EPD:
         self._rows(image, False)
         return self.refresh()
 
-    def display_partial(self, image, x, y, w, h, previous=None):
+    def display_partial(self, image, x, y, w, h):
         """Partial window. image is the window only, row-major, 1 = white.
 
         Those are the bytes Waveshare's Python display_Partial stores in 0x13
         after inverting getbuffer. This method does not invert again.
         x and w are pixels and must be multiples of 8. The first call switches
-        the controller into partial mode (init_part). previous is the last
-        page buffer; its same window is written to 0x10 before the new data.
+        the controller into partial mode (init_part).
         """
         if x % 8 or w % 8:
             raise ValueError("x and w must be multiples of 8")
@@ -236,14 +230,6 @@ class EPD:
         self.send_data((yend - 1) // 256)
         self.send_data((yend - 1) % 256)
         self.send_data(0x01)
-        if previous is not None:
-            self.send_command(0x10)
-            for row in range(h):
-                if len(previous) == self.buf_bytes:
-                    start = (y + row) * self.row_bytes + (x // 8)
-                else:
-                    start = row * wb
-                self.send_bytes(previous[start:start + wb])
         self.send_command(0x13)
         for row in range(h):
             self.send_bytes(image[row * wb:(row + 1) * wb])
