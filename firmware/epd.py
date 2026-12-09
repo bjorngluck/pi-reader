@@ -28,24 +28,147 @@ BUF_BYTES = ROW_BYTES * HEIGHT
 # the buttons. refresh() waits longer than the power-on wait in _wait_ready().
 BUSY_READY_MS = 5000
 BUSY_REFRESH_MS = 15000
+# GP1, active low. High or floating keeps the HAT rail off.
+EPD_PWR = 1
+EPD_ON_MS = 50
+# After a failed init the 220 uF rail has to fall before the retry.
+EPD_RECOVER_MS = 1000
 
 
 class EPD:
-    def __init__(self, clk=10, din=11, cs=9, dc=8, rst=12, busy=13):
+    def __init__(self, clk=10, din=11, cs=9, dc=8, rst=12, busy=13, pwr=EPD_PWR):
         self.width = WIDTH
         self.height = HEIGHT
         self.row_bytes = ROW_BYTES
         self.buf_bytes = BUF_BYTES
         self.partial_on = False
-        self.cs = Pin(cs, Pin.OUT, value=1)
-        self.rst = Pin(rst, Pin.OUT, value=1)
-        self.busy = Pin(busy, Pin.IN, Pin.PULL_UP)
-        # SPI(1) defaults MISO to GP8, which is DC. Pass miso=None, then
-        # claim GP8 as an output. Creating DC first lets SPI take the pin back.
-        self.spi = SPI(1, baudrate=4000000, polarity=0, phase=0,
-                       sck=Pin(clk), mosi=Pin(din), miso=None)
+        self.alive = False
+        self.asleep = True
+        self.rail_on = False
+        self.needs_full = True
+        self.fresh = False
+        self.spi = None
+        self._clk = clk
+        self._din = din
+        self._cs_n = cs
+        self._dc_n = dc
+        self._rst_n = rst
+        # Low until the rail is on. A high signal pin back-feeds the HAT.
         self.dc = Pin(dc, Pin.OUT, value=0)
+        self.cs = Pin(cs, Pin.OUT, value=0)
+        self.rst = Pin(rst, Pin.OUT, value=0)
+        self.clk_pin = Pin(clk, Pin.OUT, value=0)
+        self.din_pin = Pin(din, Pin.OUT, value=0)
+        self.busy = Pin(busy, Pin.IN, Pin.PULL_UP)
+        self.pwr = Pin(pwr, Pin.OUT, value=1)
+        self._open()
+
+    def _open(self):
+        """Turn the rail on. A failed init drops the rail and tries once more.
+
+        The failed attempt sends no further commands. BUSY is already stuck,
+        and another command keeps it stuck.
+        """
+        try:
+            self.power_on()
+            return
+        except Exception:
+            self._fail_closed()
+        time.sleep_ms(EPD_RECOVER_MS)
+        try:
+            self.power_on()
+        except Exception as exc:
+            print(exc)
+            self._fail_closed()
+            return
+
+    def _fail_closed(self):
+        """Rail off with the signal pins low. No SPI."""
+        self.asleep = True
+        try:
+            self.power_off()
+        except Exception:
+            pass
+
+    def power_on(self):
+        """GP1 low, wait for the rail, then reset and a full init."""
+        if getattr(self, "rail_on", False) and not getattr(self, "asleep", True):
+            return
+        self._lines_low()
+        if getattr(self, "pwr", None) is not None:
+            self.pwr.value(0)
+            time.sleep_ms(EPD_ON_MS)
+            self._spi_on()
+        self.rail_on = True
+        self.asleep = False
+        self.needs_full = True
+        self._busy_in(Pin.PULL_UP)
         self.init()
+        self.fresh = True
+
+    def power_off(self):
+        """Deep sleep, wait until BUSY is idle, drop the signal pins, then GP1 high.
+
+        Never cuts the rail during a refresh. sleep() owns that wait.
+        A panel that is already in deep sleep is not sent another command.
+        """
+        if getattr(self, "rail_on", False) and not getattr(self, "asleep", False):
+            self.sleep()
+        self._lines_low()
+        self._busy_in(None)
+        if getattr(self, "pwr", None) is not None:
+            self.pwr.value(1)
+        self.rail_on = False
+        self.asleep = True
+        self.needs_full = True
+        self.fresh = False
+        self.partial_on = False
+
+    def _spi_on(self):
+        # SPI(1) defaults MISO to GP8, which is DC. Pass miso=None, then
+        # claim GP8 as an output.
+        self.spi = SPI(1, baudrate=4000000, polarity=0, phase=0,
+                       sck=Pin(self._clk), mosi=Pin(self._din), miso=None)
+        self.dc = Pin(self._dc_n, Pin.OUT, value=0)
+        self.cs = Pin(self._cs_n, Pin.OUT, value=1)
+
+    def _drive_low(self, pin):
+        if pin is None:
+            return
+        init = getattr(pin, "init", None)
+        if init is not None:
+            try:
+                init(Pin.OUT, value=0)
+                return
+            except Exception:
+                pass
+        pin.value(0)
+
+    def _lines_low(self):
+        spi = getattr(self, "spi", None)
+        if spi is not None:
+            deinit = getattr(spi, "deinit", None)
+            if deinit is not None:
+                try:
+                    deinit()
+                except Exception:
+                    pass
+            self.spi = None
+            if getattr(self, "_clk", None) is not None:
+                self.clk_pin = Pin(self._clk, Pin.OUT, value=0)
+                self.din_pin = Pin(self._din, Pin.OUT, value=0)
+        for name in ("dc", "cs", "rst", "clk_pin", "din_pin"):
+            self._drive_low(getattr(self, name, None))
+
+    def _busy_in(self, pull):
+        """BUSY is an input. pull is Pin.PULL_UP, or None while the rail is off."""
+        busy = getattr(self, "busy", None)
+        if busy is None:
+            return
+        init = getattr(busy, "init", None)
+        if init is None:
+            return
+        init(Pin.IN, pull=pull)
 
     def send_command(self, command):
         self.dc.value(0)
@@ -84,11 +207,12 @@ class EPD:
     def init(self):
         self.partial_on = False
         self.alive = False
+        self.asleep = False
         self.reset()
         self.send_command(0x06)
-        self.send_data(0x17)
-        self.send_data(0x17)
-        self.send_data(0x28)
+        self.send_data(0x27)
+        self.send_data(0x27)
+        self.send_data(0x27)
         self.send_data(0x17)
 
         self.send_command(0x01)
@@ -99,11 +223,7 @@ class EPD:
 
         self.send_command(0x04)
         time.sleep_ms(100)
-        # A stuck BUSY line ignores later commands, and those commands keep
-        # it stuck. Stop here. The controller needs its power removed.
-        if not self._wait_ready():
-            self.alive = False
-            return 0
+        self._wait_ready()
         self.alive = True
 
         self.send_command(0x00)
@@ -127,17 +247,14 @@ class EPD:
         return 0
 
     def init_part(self):
-        """Partial mode. Only on panels sold after 2023-10-24."""
-        self.reset()
-        self.alive = False
-        self.send_command(0x00)
-        self.send_data(0x1F)
-        self.send_command(0x04)
-        time.sleep_ms(100)
-        if not self._wait_ready():
-            self.alive = False
-            return 0
-        self.alive = True
+        """Partial mode. Only on panels sold after 2023-10-24.
+
+        Same reset and power-on as init(), which is the sequence that paints
+        on the switched rail (0x06 27 27 27 17 before 0x04). A bare reset and
+        0x04 with the default soft start leaves BUSY low. Then the partial
+        LUT select from Waveshare init_part: 0xE0 0x02, 0xE5 0x6E.
+        """
+        self.init()
         self.send_command(0xE0)
         self.send_data(0x02)
         self.send_command(0xE5)
@@ -197,11 +314,16 @@ class EPD:
     def display_partial(self, image, x, y, w, h):
         """Partial window. image is the window only, row-major, 1 = white.
 
+        A power cycle clears the controller, so this refuses until a full
+        refresh has run.
+
         Those are the bytes Waveshare's Python display_Partial stores in 0x13
         after inverting getbuffer. This method does not invert again.
         x and w are pixels and must be multiples of 8. The first call switches
         the controller into partial mode (init_part).
         """
+        if getattr(self, "needs_full", False) or not getattr(self, "rail_on", True):
+            raise OSError("full refresh required")
         if x % 8 or w % 8:
             raise ValueError("x and w must be multiples of 8")
         if x < 0 or y < 0 or x + w > self.width or y + h > self.height:
@@ -248,3 +370,5 @@ class EPD:
         self.send_command(0x07)
         self.send_data(0xA5)
         self.partial_on = False
+        self.asleep = True
+        self.fresh = False

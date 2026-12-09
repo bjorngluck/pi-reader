@@ -3,7 +3,6 @@
 import json
 
 PATH = "/manifest.json"
-PROGRESS = "/progress"
 SCRIPTS = (
     "boot.py",
     "main.py",
@@ -14,7 +13,6 @@ SCRIPTS = (
     "setup_ap.py",
     "tlsclient.py",
     "update.py",
-    "version.py",
 )
 
 
@@ -133,11 +131,7 @@ def lines(root, up, connect, clock, fetch, version="0", details=False):
         return _done(["No code saved"], details)
     device = "reader"
     try:
-        mac = _request_mac(key, PATH)
-    except Exception:
-        return _done(["Signing failed"], details)
-    try:
-        status, body = fetch(gateway, device, mac)
+        status, body = fetch(gateway, device, _request_mac(key, PATH))
     except Exception:
         return _done(["Gateway not reached"], details, gateway=gateway, device=device, key=key)
     if status == 401:
@@ -184,14 +178,9 @@ def _verdict(body, key, version):
     if not _same(expect, mac):
         return ["Bad update signature"], None
     found = manifest.get("version")
-    try:
-        if isinstance(found, bool) or not isinstance(found, (int, str)):
-            raise ValueError("version")
-        found_n = int(found)
-        have_n = int(version)
-    except (TypeError, ValueError):
-        return ["Bad update"], None
-    if found_n <= have_n:
+    if not isinstance(found, str) or not found:
+        return ["Bad update signature"], None
+    if found == str(version):
         return ["Up to date"], manifest
     return ["Update found", found, "Not installed yet"], manifest
 
@@ -369,253 +358,25 @@ def _read(root, name):
         handle.close()
 
 
-def _hmac_sha256(key, msg):
-    """HMAC-SHA256 hex. MicroPython has no hmac module."""
-    import binascii
-    import hashlib
-    if len(key) > 64:
-        key = hashlib.sha256(key).digest()
-    block = bytearray(64)
-    i = 0
-    while i < len(key):
-        block[i] = key[i]
-        i += 1
-    ipad = bytearray(64)
-    opad = bytearray(64)
-    i = 0
-    while i < 64:
-        ipad[i] = block[i] ^ 0x36
-        opad[i] = block[i] ^ 0x5c
-        i += 1
-    inner = hashlib.sha256(bytes(ipad) + msg).digest()
-    outer = hashlib.sha256(bytes(opad) + inner).digest()
-    return binascii.hexlify(outer).decode("ascii")
-
-
 def _request_mac(key, path):
+    import hashlib
+    import hmac
     msg = b"GET\n" + path.encode("utf-8") + b"\n"
-    return _hmac_sha256(key, msg)
-
-
-def _post_mac(key, path, body):
-    msg = b"POST\n" + path.encode("utf-8") + b"\n" + body
-    return _hmac_sha256(key, msg)
-
-
-def send_places(root="/sd", radio=True):
-    """POST profiles when rev is ahead of acked. radio turns the station off after."""
-    try:
-        return _send_places(root)
-    except Exception:
-        return False
-    finally:
-        if radio:
-            try:
-                import setup_ap
-                setup_ap.radio_off()
-            except Exception:
-                pass
-
-
-def _send_places(root):
-    state = _read(root, "state.json")
-    if not isinstance(state, dict):
-        return False
-    rev = state.get("rev")
-    acked = state.get("acked", 0)
-    if isinstance(rev, bool) or not isinstance(rev, int):
-        return False
-    if isinstance(acked, bool) or not isinstance(acked, int):
-        acked = 0
-    if rev <= acked:
-        return False
-    if not _set_clock():
-        return False
-    import time
-    now = int(time.time())
-    profiles = _profile_docs(root)
-    if _stamp_profiles(profiles, now):
-        _store_profiles(root, profiles)
-        rev += 1
-        state = {
-            "profile": state.get("profile") if isinstance(state.get("profile"), str) else "default",
-            "rev": rev,
-            "acked": acked,
-        }
-        _write_json(_path(root, "state.json"), state)
-    raw = json.dumps({"rev": rev, "profiles": profiles}).encode("utf-8")
-    gateway = _gateway(root)
-    key = _secret(root)
-    if not gateway.startswith("https://") or key is None:
-        return False
-    import setup_ap
-    import tlsclient
-    reason = _wait_joined(root, setup_ap)
-    if reason:
-        return False
-    status, body = tlsclient.tls_post(gateway, PROGRESS, raw, {
-        "X-Device": "reader",
-        "X-Signature": _post_mac(key, PROGRESS, raw),
-    })
-    if status != 200 or not body:
-        return False
-    if isinstance(body, bytes):
-        body = body.decode("utf-8")
-    reply = json.loads(body)
-    if not isinstance(reply, dict) or reply.get("rev") != rev:
-        return False
-    remote = reply.get("profiles")
-    if isinstance(remote, dict):
-        _apply_remote(root, profiles, remote)
-    state["acked"] = rev
-    _write_json(_path(root, "state.json"), state)
-    return True
-
-
-def _profile_docs(root):
-    import os
-    folder = _path(root, "profiles")
-    found = {}
-    try:
-        names = os.listdir(folder)
-    except OSError:
-        return found
-    for name in names:
-        if not name.endswith(".json"):
-            continue
-        stem = name[:-5]
-        if not _stem_ok(stem):
-            continue
-        data = _read(root, "profiles/" + name)
-        doc = _as_doc(stem, data)
-        if doc is not None:
-            found[stem] = doc
-    return found
-
-
-def _stem_ok(stem):
-    if not stem or len(stem) > 16:
-        return False
-    for ch in stem:
-        if not ("a" <= ch <= "z" or "A" <= ch <= "Z" or "0" <= ch <= "9" or ch in "_-"):
-            return False
-    return True
-
-
-def _hex32(key):
-    if not isinstance(key, str) or len(key) != 32:
-        return False
-    for ch in key:
-        if ch not in "0123456789abcdef":
-            return False
-    return True
-
-
-def _as_doc(stem, data):
-    if not isinstance(data, dict):
-        return None
-    if "books" in data or "last" in data or "name" in data:
-        books = data.get("books") if isinstance(data.get("books"), dict) else {}
-        last = data.get("last") if isinstance(data.get("last"), str) else ""
-        last_at = data.get("last_at") if _num(data.get("last_at")) else 0
-    else:
-        books = data
-        last = ""
-        last_at = 0
-    if "/" in last or "\\" in last or (last and not last.lower().endswith(".epbk")):
-        last = ""
-    kept = {}
-    for key, entry in books.items():
-        row = _book_row(key, entry)
-        if row is None:
-            continue
-        kept[key] = row
-    return {"name": stem, "last": last, "last_at": last_at, "books": kept}
-
-
-def _num(value, lo=0):
-    return isinstance(value, int) and not isinstance(value, bool) and value >= lo
-
-
-def _book_row(key, entry):
-    if not _hex32(key) or not isinstance(entry, dict):
-        return None
-    page = entry.get("page", 0)
-    offset = entry.get("offset")
-    size = entry.get("size_px")
-    at = entry.get("at", entry.get("last_read", 0))
-    if not _num(page) or not _num(offset) or not _num(size, 1) or not _num(at):
-        return None
-    return {"page": page, "offset": offset, "size_px": size, "at": at}
-
-
-def _stamp_profiles(profiles, now):
-    changed = False
-    for doc in profiles.values():
-        if doc.get("last") and doc.get("last_at", 0) == 0:
-            doc["last_at"] = now
-            changed = True
-        for entry in doc["books"].values():
-            if entry.get("at", 0) == 0:
-                entry["at"] = now
-                changed = True
-    return changed
-
-
-def _store_profiles(root, profiles):
-    for stem, doc in profiles.items():
-        _write_json(_path(root, "profiles/" + stem + ".json"), doc)
-
-
-def _apply_remote(root, local, remote):
-    names = set(local)
-    for stem, doc in remote.items():
-        if not _stem_ok(stem) or not isinstance(doc, dict):
-            continue
-        if stem not in names and len(names) >= 5:
-            continue
-        clean = _as_doc(stem, doc)
-        if clean is None:
-            continue
-        have = local.get(stem)
-        if have is None:
-            local[stem] = clean
-            names.add(stem)
-            _write_json(_path(root, "profiles/" + stem + ".json"), clean)
-            continue
-        changed = False
-        for key, entry in clean["books"].items():
-            old = have["books"].get(key)
-            if old is None or entry["at"] > old["at"]:
-                have["books"][key] = entry
-                changed = True
-        if clean["last_at"] > have.get("last_at", 0):
-            have["last"] = clean["last"]
-            have["last_at"] = clean["last_at"]
-            changed = True
-        if changed:
-            _write_json(_path(root, "profiles/" + stem + ".json"), have)
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
 
 
 def _mac(key, raw):
-    return _hmac_sha256(key, raw)
+    import hashlib
+    import hmac
+    return hmac.new(key, raw, hashlib.sha256).hexdigest()
 
 
 def _same(left, right):
+    import hmac
     try:
-        n = len(left)
-        m = len(right)
+        return hmac.compare_digest(left, right)
     except Exception:
         return False
-    diff = 0 if n == m else 1
-    count = n if n > m else m
-    i = 0
-    while i < count:
-        a = ord(left[i]) if i < n else 0
-        b = ord(right[i]) if i < m else 0
-        diff |= a ^ b
-        i += 1
-    return diff == 0
 
 
 def _sort(value):

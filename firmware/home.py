@@ -14,11 +14,11 @@ def later_line():
     return "Not on this reader yet"
 
 
-def fetch_books(root="/sd"):
+def fetch_books(root="/sd", panel=None):
     """Download missing books. The panel names each file and fills a bar."""
     import setup_ap
     import update
-    held = [None]
+    held = [panel]
 
     def show(lines):
         try:
@@ -42,97 +42,40 @@ def station_saved(root="/sd"):
     return setup_ap.wifi_credentials(wifi, config) is not None
 
 
-def offer():
+def offer(panel=None):
     """Open the confirm screen. The setup radio starts only after house."""
     import setup_ap
-    setup_ap.offer()
+    setup_ap.offer(panel)
 
 
-def check(root="/sd"):
-    """Compare the published version. Download and restart only after a yes."""
-    import network
+def check(root="/sd", panel=None):
+    """Download the Python files from the gateway and restart."""
     import setup_ap
-    import tlsclient
     import update
-    import version
-
-    def up():
-        return network.WLAN(network.STA_IF).isconnected()
-
-    def connect(ssid, password):
-        setup_ap.start_saved(ssid, password)
-        if setup_ap.wait_saved(20):
-            return ""
-        return "Wi-Fi is not up yet"
-
-    def clock():
-        if not update._set_clock():
-            raise OSError("clock")
-
-    def fetch(gateway, device, mac):
-        return tlsclient.tls_get(gateway, update.PATH, {
-            "X-Device": device,
-            "X-Signature": mac,
-        })
-
-    def show(lines):
-        try:
-            setup_ap._show(lines)
-        except Exception:
-            pass
-
-    def quiet():
-        try:
-            setup_ap.radio_off()
-        except Exception:
-            pass
-
-    show(["Checking"])
+    shared = panel is not None
+    if shared:
+        setup_ap._held[0] = panel
     try:
-        verdict = update.lines(
-            root, up, connect, clock, fetch,
-            version=version.VERSION, details=True)
-    except Exception:
-        quiet()
-        return ["Check failed"]
-    text = verdict[0] if isinstance(verdict, tuple) else verdict
-    if not text:
-        quiet()
-        return ["Check failed"]
-    if text[0] == "Up to date":
-        line = "Current version %s" % version.VERSION
-        show([line])
-        quiet()
-        return [line]
-    if text[0] == "Update found":
-        found = text[1] if len(text) > 1 else ""
-        question = "New version %s available, update?" % found
-        show([
-            question,
-            "",
-            "Press home to update",
-            "",
-            "Press menu to read",
-        ])
         try:
-            yes = setup_ap._wait_choice() == "setup"
+            setup_ap._show(["Checking"])
         except Exception:
-            yes = False
-        if not yes:
-            quiet()
-            return [question]
+            pass
         try:
             result = update.run(root)
         except Exception:
-            quiet()
             return ["Check failed"]
         if result and result[0] == "Updated":
-            show(["Updated"])
+            try:
+                setup_ap._show(["Updated"])
+            except Exception:
+                pass
             try:
                 update.reset()
             except Exception:
                 pass
         return result
-    show(text)
-    quiet()
-    return text
+    finally:
+        if shared:
+            setup_ap._held[0] = None
+        else:
+            setup_ap._panel_off()
