@@ -179,9 +179,14 @@ def _verdict(body, key, version):
     if not _same(expect, mac):
         return ["Bad update signature"], None
     found = manifest.get("version")
-    if not isinstance(found, str) or not found:
-        return ["Bad update signature"], None
-    if found == str(version):
+    try:
+        if isinstance(found, bool) or not isinstance(found, (int, str)):
+            raise ValueError("version")
+        found_n = int(found)
+        have_n = int(version)
+    except (TypeError, ValueError):
+        return ["Bad update"], None
+    if found_n <= have_n:
         return ["Up to date"], manifest
     return ["Update found", found, "Not installed yet"], manifest
 
