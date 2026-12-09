@@ -49,24 +49,90 @@ def offer():
 
 
 def check(root="/sd"):
-    """Download the Python files from the gateway and restart."""
+    """Compare the published version. Download and restart only after a yes."""
+    import network
     import setup_ap
+    import tlsclient
     import update
+    import version
+
+    def up():
+        return network.WLAN(network.STA_IF).isconnected()
+
+    def connect(ssid, password):
+        setup_ap.start_saved(ssid, password)
+        if setup_ap.wait_saved(20):
+            return ""
+        return "Wi-Fi is not up yet"
+
+    def clock():
+        if not update._set_clock():
+            raise OSError("clock")
+
+    def fetch(gateway, device, mac):
+        return tlsclient.tls_get(gateway, update.PATH, {
+            "X-Device": device,
+            "X-Signature": mac,
+        })
+
+    def show(lines):
+        try:
+            setup_ap._show(lines)
+        except Exception:
+            pass
+
+    def quiet():
+        try:
+            setup_ap.radio_off()
+        except Exception:
+            pass
+
+    show(["Checking"])
     try:
-        setup_ap._show(["Checking"])
+        verdict = update.lines(
+            root, up, connect, clock, fetch,
+            version=version.VERSION, details=True)
     except Exception:
-        pass
-    try:
-        result = update.run(root)
-    except Exception:
+        quiet()
         return ["Check failed"]
-    if result and result[0] == "Updated":
+    text = verdict[0] if isinstance(verdict, tuple) else verdict
+    if not text:
+        quiet()
+        return ["Check failed"]
+    if text[0] == "Up to date":
+        line = "Current version %s" % version.VERSION
+        show([line])
+        quiet()
+        return [line]
+    if text[0] == "Update found":
+        found = text[1] if len(text) > 1 else ""
+        question = "New version %s available, update?" % found
+        show([
+            question,
+            "",
+            "Press home to update",
+            "",
+            "Press menu to read",
+        ])
         try:
-            setup_ap._show(["Updated"])
+            yes = setup_ap._wait_choice() == "setup"
         except Exception:
-            pass
+            yes = False
+        if not yes:
+            quiet()
+            return [question]
         try:
-            update.reset()
+            result = update.run(root)
         except Exception:
-            pass
-    return result
+            quiet()
+            return ["Check failed"]
+        if result and result[0] == "Updated":
+            show(["Updated"])
+            try:
+                update.reset()
+            except Exception:
+                pass
+        return result
+    show(text)
+    quiet()
+    return text
