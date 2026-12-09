@@ -13,6 +13,7 @@ SCRIPTS = (
     "setup_ap.py",
     "tlsclient.py",
     "update.py",
+    "version.py",
 )
 
 

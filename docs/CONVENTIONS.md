@@ -37,6 +37,10 @@ The device image is three files, copied by `./flash.sh`:
 
 `mpremote cp` still skips a file when the hash matches. The script then runs `mpremote rm :boot.py` and ignores a missing file. `mpremote reset` runs last. Every `mpremote` call uses stdin from `/dev/null`. Bench scripts are not copied.
 
+## Releases
+
+Every firmware change bumps `VERSION` in `firmware/version.py` by 1 and runs `tools/release.sh` after push. Never publish without a bump. The menu update only installs what the gateway serves, so an unpublished build never reaches the reader.
+
 ## boot.py
 
 `firmware/boot.py` runs first. When `/sd/wifi.json` or `/sd/config.json` already has an `ssid` and a `password`, boot leaves the radio off and opens the book. The gateway is not contacted. Sync books and Check for updates turn the station on for that step and turn it off again when the step finishes. The corner stays blank while the radio is off. A failed join does not open the setup access point. A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1` on the panel. Menu opens the book and leaves the radio off. `./flash.sh` copies `boot.py`, `setup_ap.py`, `tlsclient.py`, and the two public ISRG roots. It does not copy `wifi.json` or `reader.json`.
