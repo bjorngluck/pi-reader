@@ -187,6 +187,8 @@ def _save(ctx, host, port, request, dest, progress=None):
                 progress(got, total)
         handle.close()
         handle = None
+        if total and got != total:
+            raise OSError("short")
         os.rename(tmp, dest)
     finally:
         if handle is not None:

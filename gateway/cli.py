@@ -162,6 +162,8 @@ def cmd_publish(argv, cfg):
     else:
         key = store.reader_key(cfg["data"], device)
     entries = collect(src, core=core)
+    entries = [e for e in entries if e[0] != "version.py"]
+    entries.append(("version.py", ('VERSION = "%s"\n' % version).encode()))
     manifest = build_manifest(entries, version, key, channel, core=core)
     write_release(dest, entries, manifest)
     print(dest)
