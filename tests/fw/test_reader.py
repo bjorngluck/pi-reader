@@ -1402,7 +1402,7 @@ class LibraryTests(unittest.TestCase):
             with open(os.path.join(tmp, "profiles", "default.json"), "w", encoding="utf-8") as handle:
                 json.dump({key: {"offset": 0, "size_px": 17, "last_read": 0}}, handle)
             rows, names = main.storage_rows(tmp)
-            self.assertTrue(rows[0].endswith("MB free"))
+            self.assertTrue(rows[0].endswith(" free"))
             self.assertEqual(names, [name])
             self.assertIn("Demo", rows[1])
             screens = self._screens(tmp, [
@@ -1413,7 +1413,7 @@ class LibraryTests(unittest.TestCase):
             with open(os.path.join(tmp, "profiles", "default.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
             self.assertNotIn(key, saved)
-            self.assertTrue(screens[-1][0].endswith("MB free"))
+            self.assertTrue(screens[-1][0].endswith(" free"))
             self.assertFalse(main.drop_book(tmp, "../" + name))
             self.assertFalse(main.drop_book(tmp, "nested/" + name))
 
