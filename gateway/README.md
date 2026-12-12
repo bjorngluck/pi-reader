@@ -82,6 +82,7 @@ The command asks for the password twice. It must be 8 or more characters, and bo
 It also takes a title, a size from 12 to 30, and an optional png or jpg cover.
 `/ui/jobs` shows queued, running, done, and failed.
 The books folder (`/releases/books`) must be writable by uid 10001.
+A cover uploaded with a book, or `books add --cover IMAGE`, is also written into the book file for the reader shelf.
 
 ## Reverse proxy
 

@@ -205,6 +205,10 @@ On sync, compare each book on its own. The entry with the newest
 To switch size, open the other `<title>.s<px>.epbk` and show the last page
 whose `start_char` is less than or equal to the saved offset.
 
+## Shelf cover (optional)
+
+A book may end with a cover block at `file_size`: `EPCV`, u16 width 184, u16 height 204, then 4692 bytes, 23 bytes a row, MSB first, 1 = white, upright portrait. `file_size` stays the end of the page data, so a reader that does not know the block ignores it. The header and its CRC do not change.
+
 ## Not in v0 (candidates for v1)
 
 * Row-XOR prefilter (each row XORed with the one above) before PackBits:
