@@ -2095,8 +2095,11 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 continue
             from_sleep = True
         else:
-            if home.day_due(root):
-                home.post_day(root, panel)
+            try:
+                if home.day_due(root):
+                    home.post_day(root, panel, wait=True)
+            except Exception:
+                pass
             key = poll(pins, last)
             if key is None:
                 if not getattr(panel, "rail_on", True):
