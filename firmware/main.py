@@ -32,6 +32,9 @@ MENU_SCALE = 2
 MENU_PAD_X = 16
 MENU_PAD_Y = 12
 MENU_GAP = 14
+COVER_W = 184
+COVER_H = 204
+COVER_BYTES = 4692
 MARK_W = 8
 # Same 8px type as the battery number. A bitmap here never showed up.
 MARK_TEXT = {"up": "Wi-Fi", "wait": "...", "ap": "AP", "down": "No", "send": "Sync"}
@@ -1365,7 +1368,38 @@ def _draw_wrapped(fb, lines, x, y, w, h, color):
         _scaled_text(fb, line, tx, ty, color, MENU_SCALE)
 
 
-def shelf_portrait(titles, cursor):
+def read_cover(path, buf):
+    """True when the book has a shelf cover after file_size. It is read into buf."""
+    try:
+        handle = open(path, "rb")
+    except OSError:
+        return False
+    try:
+        fields = struct.unpack_from(HEADER, handle.read(72), 0)
+        if fields[0] != b"EPBK":
+            return False
+        handle.seek(fields[17])
+        head = handle.read(8)
+        if len(head) != 8 or head[:4] != b"EPCV":
+            return False
+        if struct.unpack_from("<HH", head, 4) != (COVER_W, COVER_H):
+            return False
+        return handle.readinto(buf) == COVER_BYTES
+    except Exception:
+        return False
+    finally:
+        handle.close()
+
+
+def _shelf_cover(root, pairs, buf):
+    """The first size of this title that has a cover."""
+    for _size, name in pairs:
+        if read_cover(_book_path(root, name), buf):
+            return True
+    return False
+
+
+def shelf_portrait(titles, cursor, root=None, files=None):
     """480x800 shelf. Up to four books, with the position above them."""
     buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
     try:
@@ -1375,13 +1409,25 @@ def shelf_portrait(titles, cursor):
     fb = framebuf.FrameBuffer(buf, PORTRAIT_W, PORTRAIT_H, framebuf.MONO_HLSB)
     fb.fill(0xFF)
     letter, boxes = shelf_layout(titles, cursor)
+    first = (cursor // 4) * 4 if 0 <= cursor < len(titles) else 0
+    art = None
+    if root is not None and files:
+        art = bytearray(COVER_BYTES)
+        pic = framebuf.FrameBuffer(art, COVER_W, COVER_H, framebuf.MONO_HLSB)
     if boxes:
         head = GLYPH * MENU_SCALE
         hx = (PORTRAIT_W - head * len(letter)) // 2
         hy = boxes[0][1] - 16 - head
         _scaled_text(fb, letter, hx, hy, 0, MENU_SCALE)
-    for x, y, w, h, label, selected in boxes:
-        if selected:
+    for offset, (x, y, w, h, label, selected) in enumerate(boxes):
+        if art is not None and _shelf_cover(root, files.get(titles[first + offset], ()), art):
+            if selected:
+                fb.fill_rect(x, y, w, h, 0)
+            else:
+                fb.rect(x, y, w, h, 0)
+                fb.rect(x + 1, y + 1, w - 2, h - 2, 0)
+            fb.blit(pic, x + (w - COVER_W) // 2, y + (h - COVER_H) // 2)
+        elif selected:
             fb.fill_rect(x, y, w, h, 0)
             _draw_wrapped(fb, label, x, y, w, h, 1)
         else:
@@ -1406,8 +1452,8 @@ def size_portrait(labels, cursor):
     return buf
 
 
-def shelf_image(titles, cursor):
-    return rotate270(shelf_portrait(titles, cursor))
+def shelf_image(titles, cursor, root=None, files=None):
+    return rotate270(shelf_portrait(titles, cursor, root, files))
 
 
 def size_image(labels, cursor):
@@ -1667,7 +1713,7 @@ def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, vie
         shown = (titles[title_i], pairs[size_i][0])
         polarity = 0
     elif titles:
-        image = shelf_image(titles, title_i)
+        image = shelf_image(titles, title_i, root, files)
         shown = (titles[title_i], None)
         polarity = 0
     else:
