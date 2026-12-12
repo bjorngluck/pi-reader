@@ -860,6 +860,10 @@ def start_saved(ssid, password, timeout_s=30):
     sta.active(True)
     time.sleep(3)
     try:
+        sta.config(pm=0xa11140)
+    except Exception:
+        pass
+    try:
         sta.scan(passive=True)
     except Exception:
         pass
