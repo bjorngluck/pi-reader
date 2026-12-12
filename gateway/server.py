@@ -197,6 +197,28 @@ def make_handler(gateway):
             length = int(self.headers.get("Content-Length", "0") or "0")
             body = self.rfile.read(length) if length else b""
             path = self._path()
+            if path == "/progress":
+                if length > store.PROGRESS_MAX:
+                    self._send(413, b"", "text/plain")
+                    return
+                if not gateway.accepts_code(self.headers.get("X-Code")):
+                    self._send(401, b"", "text/plain")
+                    return
+                try:
+                    incoming = json.loads(body.decode("utf-8")) if body else {}
+                except (ValueError, UnicodeError):
+                    self._send(400, b"", "text/plain")
+                    return
+                if not isinstance(incoming, dict):
+                    self._send(400, b"", "text/plain")
+                    return
+                profiles = store.merge_progress(gateway.data_dir, incoming.get("profiles"))
+                payload = json.dumps({
+                    "time": gateway.now(),
+                    "profiles": profiles,
+                }).encode("utf-8")
+                self._send(200, payload, "application/json")
+                return
             if path not in OPEN and not self._guard("POST", body):
                 return
             if path != "/report":

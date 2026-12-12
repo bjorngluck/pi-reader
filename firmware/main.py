@@ -396,6 +396,16 @@ def save_active(root, name, book="", page=None):
     _replace_json(_join(root, "state.json"), obj)
 
 
+def _read_time():
+    """Unix time once the clock is set. Otherwise 0."""
+    try:
+        if time.gmtime()[0] < 2024:
+            return 0
+        return int(time.time())
+    except Exception:
+        return 0
+
+
 def save_place(root, profile_name, filename, page, size, book_key, offset, profile):
     """Remember this page under book_key. Other books in the file stay."""
     entry = profile.get(book_key)
@@ -404,7 +414,7 @@ def save_place(root, profile_name, filename, page, size, book_key, offset, profi
     entry["offset"] = offset
     entry["size_px"] = size
     entry["page"] = page
-    entry["last_read"] = 0
+    entry["last_read"] = _read_time()
     profile[book_key] = entry
     save_profile(root, profile_name, profile)
 

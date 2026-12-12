@@ -19,14 +19,14 @@ def context(ssl_module):
     return ctx
 
 
-def tls_post(gateway, path, body, ssl_module=None, opener=None):
+def tls_post(gateway, path, body, ssl_module=None, opener=None, headers=None):
     """POST body to https gateway. Returns (status, payload bytes)."""
     if ssl_module is None:
         import ssl as ssl_module
     ctx = context(ssl_module)
     if opener is None:
         opener = _socket_post
-    return opener(ctx, gateway, path, body)
+    return opener(ctx, gateway, path, body, headers)
 
 
 def tls_get(gateway, path, headers, ssl_module=None, opener=None):
@@ -202,12 +202,15 @@ def _save(ctx, host, port, request, dest, progress=None):
     return status
 
 
-def _socket_post(ctx, gateway, path, body):
+def _socket_post(ctx, gateway, path, body, headers=None):
     host, port = _split(gateway)
     raw = body.encode("utf-8") if isinstance(body, str) else body
+    extra = ""
+    for name in headers or {}:
+        extra += "%s: %s\r\n" % (name, headers[name])
     request = (
-        "POST %s HTTP/1.0\r\nHost: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
-        % (path, host, len(raw))
+        "POST %s HTTP/1.0\r\nHost: %s\r\n%sContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
+        % (path, host, extra, len(raw))
     ).encode("utf-8") + raw
     return _finish(ctx, host, port, request)
 
