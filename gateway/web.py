@@ -8,7 +8,12 @@ import json
 import os
 import re
 import time
+from email import policy
+from email.parser import BytesParser
+from urllib.parse import quote
 
+import gateway.books as books
+import gateway.jobs as jobs
 import gateway.store as store
 
 COOKIE = "pr_session"
@@ -87,12 +92,24 @@ def valid_cookie(data_dir, value, now):
     if secret is None or not isinstance(value, str) or "." not in value:
         return False
     exp_text, mac = value.split(".", 1)
-    if not exp_text.isdigit():
+    if not re.fullmatch(r"[0-9]{1,12}", exp_text) or not mac.isascii():
         return False
     exp = int(exp_text)
     if exp <= int(now):
         return False
     return hmac.compare_digest(_mac(secret, exp), mac)
+
+
+def csrf_token(data_dir, cookie):
+    secret = _secret(data_dir)
+    if secret is None or not cookie:
+        return ""
+    return hmac.new(secret, b"csrf:" + cookie.encode("utf-8", "replace"), hashlib.sha256).hexdigest()
+
+
+def csrf_ok(data_dir, cookie, token):
+    good = csrf_token(data_dir, cookie)
+    return bool(good) and isinstance(token, str) and token.isascii() and hmac.compare_digest(good, token)
 
 
 def is_lan(addr):
@@ -127,9 +144,11 @@ def _utc(stamp):
     return "%04d-%02d-%02d %02d:%02d:%02d UTC" % parts[:6]
 
 
-def page(title, active, body):
+def page(title, active, body, refresh=0):
     links = (
         ("books", "Books", "/ui/books"),
+        ("upload", "Upload", "/ui/upload"),
+        ("jobs", "Jobs", "/ui/jobs"),
         ("devices", "Devices", "/ui/devices"),
         ("firmware", "Firmware", "/ui/firmware"),
     )
@@ -145,11 +164,12 @@ def page(title, active, body):
         "table{border-collapse:collapse}"
         "td,th{border:1px solid #ccc;padding:0.3rem 0.6rem;text-align:left}"
     )
+    fresh = '<meta http-equiv="refresh" content="%d">' % int(refresh) if refresh else ""
     return (
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">%s"
         "<title>%s</title><style>%s</style></head><body><nav>%s</nav><h1>%s</h1>%s"
         "</body></html>"
-    ) % (html.escape(title), style, "".join(nav), html.escape(title), body)
+    ) % (fresh, html.escape(title), style, "".join(nav), html.escape(title), body)
 
 
 def login_page(error=""):
@@ -195,9 +215,12 @@ def books_body(gateway):
             except OSError:
                 kb = ""
             ident = _book_id(path)
-        rows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            html.escape(title), html.escape(size), html.escape(kb), html.escape(ident)))
-    head = "<tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
+        cover = ""
+        if jobs.cover_path(gateway.data_dir, title):
+            cover = '<img src="/ui/cover/%s" alt="" width="48">' % html.escape(quote(title))
+        rows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            cover, html.escape(title), html.escape(size), html.escape(kb), html.escape(ident)))
+    head = "<tr><th></th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
         html.escape("Title"), html.escape("Size px"), html.escape("File KB"), html.escape("Id"))
     return "<table>%s%s</table>" % (head, "".join(rows))
 
@@ -258,3 +281,91 @@ def firmware_body(gateway):
         html.escape("%d files" % count),
         html.escape(_utc(when)),
     )
+
+
+def parse_form(ctype, body):
+    """multipart/form-data into {name: (filename, bytes)}, or None when it does not parse."""
+    if not str(ctype).lower().startswith("multipart/form-data"):
+        return None
+    try:
+        head = b"Content-Type: " + str(ctype).encode("latin-1") + b"\r\n\r\n"
+        msg = BytesParser(policy=policy.HTTP).parsebytes(head + body)
+        if not msg.is_multipart():
+            return None
+        found = {}
+        for part in msg.iter_parts():
+            name = part.get_param("name", header="content-disposition")
+            if isinstance(name, str):
+                found[name] = (part.get_filename() or "", part.get_payload(decode=True) or b"")
+        return found
+    except Exception:
+        return None
+
+
+def check_upload(form):
+    """Returns (fields, "") or (None, reason). fields feed Jobs.submit."""
+    if form is None or "book" not in form:
+        return None, "Choose a book file."
+    filename, data = form["book"]
+    ext = jobs.book_ext(filename, data)
+    if ext is None:
+        return None, "The book must be a real .epub, .pdf or .txt file."
+    typed = form.get("title", ("", b""))[1].decode("utf-8", "replace")
+    stem = filename.rsplit(".", 1)[0] if "." in filename else filename
+    title = jobs.clean_title(typed, stem)
+    if title is None:
+        return None, "The title has no usable letters or digits."
+    try:
+        size = int(form.get("size", ("", b""))[1].decode("ascii", "replace").strip())
+    except ValueError:
+        size = 0
+    if size not in jobs.SIZES:
+        return None, "Size must be %d to %d." % (jobs.SIZES[0], jobs.SIZES[-1])
+    cover = None
+    kind = None
+    if "cover" in form and form["cover"][1]:
+        cover = form["cover"][1]
+        kind = jobs.cover_ext(cover)
+        if kind is None:
+            return None, "The cover must be a png or jpg of 2 MB or less."
+    return {"title": title, "size": size, "ext": ext, "data": data, "cover": cover, "cover_kind": kind}, ""
+
+
+def upload_body(gateway, token, message="", limit_mb=32):
+    if not books.renderer_ready():
+        return "<p>%s</p>" % html.escape("The renderer is not installed in this gateway.")
+    folder = os.path.join(gateway.publish_dir, "books")
+    if not os.path.isdir(folder):
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError:
+            pass
+    if not os.access(folder, os.W_OK | os.X_OK):
+        return "<p>%s</p>" % html.escape("The books folder is not writable by the gateway.")
+    note = "<p><b>%s</b></p>" % html.escape(message) if message else ""
+    options = "".join(
+        '<option value="%d"%s>%d</option>' % (n, " selected" if n == 17 else "", n)
+        for n in jobs.SIZES)
+    return (
+        "%s<form method=\"post\" action=\"/ui/upload?t=%s\" enctype=\"multipart/form-data\">"
+        "<p><label>Book (epub, pdf with text, or txt; up to %d MB) <input type=\"file\" name=\"book\" required></label></p>"
+        "<p><label>Title <input name=\"title\" maxlength=\"80\"></label></p>"
+        "<p><label>Size px <select name=\"size\">%s</select></label></p>"
+        "<p><label>Cover, optional (png or jpg, up to 2 MB) <input type=\"file\" name=\"cover\"></label></p>"
+        "<p><button type=\"submit\">Convert</button></p></form>"
+    ) % (note, html.escape(token), limit_mb, options)
+
+
+def jobs_body(rows):
+    if not rows:
+        return "<p>%s</p>" % html.escape("No uploads yet.")
+    out = []
+    for job in rows[:50]:
+        when = job.get("finished") or job.get("started") or job.get("created") or 0
+        out.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            html.escape(str(job.get("title", ""))), html.escape(str(job.get("size", ""))),
+            html.escape(str(job.get("state", ""))), html.escape(str(job.get("error", ""))),
+            html.escape(_utc(when))))
+    head = "<tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
+        "Title", "Size px", "State", "Error", "Time")
+    return "<table>%s%s</table>" % (head, "".join(out))
