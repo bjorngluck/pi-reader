@@ -403,7 +403,7 @@ def space_label(free):
     """Megabytes still free, for the first storage row."""
     if not isinstance(free, int) or isinstance(free, bool) or free < 0:
         return "Space unknown"
-    return "%d MB free" % (free // (1024 * 1024))
+    return _size_label(free) + " free"
 
 
 def storage_rows(root):
@@ -425,11 +425,12 @@ def storage_rows(root):
 
 
 def _size_label(nbytes):
-    if nbytes >= 1024 * 1024:
-        return "%d MB" % (nbytes // (1024 * 1024))
-    if nbytes >= 1024:
-        return "%d KB" % (nbytes // 1024)
-    return "%d B" % nbytes
+    """Bytes as MB, or GB from 1 GB up, one decimal."""
+    if not isinstance(nbytes, int) or isinstance(nbytes, bool) or nbytes < 0:
+        nbytes = 0
+    if nbytes >= 1024 * 1024 * 1024:
+        return "%.1f GB" % (nbytes / (1024 * 1024 * 1024))
+    return "%.1f MB" % (nbytes / (1024 * 1024))
 
 
 def drop_book(root, name):

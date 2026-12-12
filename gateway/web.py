@@ -200,6 +200,15 @@ def _book_id(path):
     return head[52:68].hex()[:8]
 
 
+def size_text(nbytes):
+    """Bytes as MB, or GB from 1 GB up, one decimal."""
+    if not isinstance(nbytes, int) or isinstance(nbytes, bool) or nbytes < 0:
+        nbytes = 0
+    if nbytes >= 1024 * 1024 * 1024:
+        return "%.1f GB" % (nbytes / (1024 * 1024 * 1024))
+    return "%.1f MB" % (nbytes / (1024 * 1024))
+
+
 def books_body(gateway):
     rows = []
     for name in gateway.book_names():
@@ -211,7 +220,7 @@ def books_body(gateway):
         ident = ""
         if path:
             try:
-                kb = str(os.path.getsize(path) // 1024)
+                kb = size_text(os.path.getsize(path))
             except OSError:
                 kb = ""
             ident = _book_id(path)
@@ -221,7 +230,7 @@ def books_body(gateway):
         rows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
             cover, html.escape(title), html.escape(size), html.escape(kb), html.escape(ident)))
     head = "<tr><th></th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
-        html.escape("Title"), html.escape("Size px"), html.escape("File KB"), html.escape("Id"))
+        html.escape("Title"), html.escape("Size px"), html.escape("File size"), html.escape("Id"))
     return "<table>%s%s</table>" % (head, "".join(rows))
 
 
@@ -241,7 +250,7 @@ def devices_body(gateway):
         total = 0
     lines = [
         "<p>%s %s</p>" % (html.escape("Last sync"), html.escape(synced)),
-        "<p>%s</p>" % html.escape("%d KB of %d KB" % (free // 1024, total // 1024)),
+        "<p>%s</p>" % html.escape("%s free of %s" % (size_text(free), size_text(total))),
     ]
     rows = []
     for item in card.get("files") or []:
@@ -253,9 +262,9 @@ def devices_body(gateway):
             size = 0
         ident = item.get("book_id") if isinstance(item.get("book_id"), str) else ""
         rows.append("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            html.escape(name), html.escape(str(size // 1024)), html.escape(ident)))
+            html.escape(name), html.escape(size_text(size)), html.escape(ident)))
     head = "<tr><th>%s</th><th>%s</th><th>%s</th></tr>" % (
-        html.escape("File"), html.escape("KB"), html.escape("Id"))
+        html.escape("File"), html.escape("Size"), html.escape("Id"))
     lines.append("<table>%s%s</table>" % (head, "".join(rows)))
     lines.append("<p>%s</p>" % html.escape("Firmware: not reported yet"))
     lines.append("<p>%s</p>" % html.escape(
