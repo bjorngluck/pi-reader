@@ -39,7 +39,7 @@ The device image is three files, copied by `./flash.sh`:
 
 ## boot.py
 
-`firmware/boot.py` runs first. When `/sd/wifi.json` or `/sd/config.json` already has an `ssid` and a `password`, boot leaves the radio off and opens the book. The gateway is not contacted. Sync books and Check for updates turn the station on for that step and turn it off again when the step finishes. The corner stays blank while the radio is off. A failed join does not open the setup access point. A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1` on the panel. Menu opens the book and leaves the radio off. `./flash.sh` copies `boot.py`, `setup_ap.py`, `tlsclient.py`, and the two public ISRG roots. It does not copy `wifi.json` or `reader.json`.
+`firmware/boot.py` runs first. When `/sd/wifi.json` or `/sd/config.json` already has an `ssid` and a `password`, boot leaves the radio off and opens the book. The gateway is not contacted. Sync books and Check for updates turn the station on for that step and turn it off again when the step finishes. The corner stays blank while the radio is off. A failed join does not open the setup access point. A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1` on the panel. Menu opens the book and leaves the radio off. `./flash.sh` copies `boot.py`, `setup_ap.py`, `tlsclient.py`, and the two public ISRG roots. It does not copy `wifi.json` or `reader.json`. The station join sets pm=0xa11140 (no power save), and book downloads read 4096 bytes per TLS read.
 
 ## Config
 

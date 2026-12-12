@@ -155,7 +155,7 @@ def _save(ctx, host, port, request, dest, progress=None):
         stash = bytearray(_SAVE_CHUNK)
         used = 0
         while True:
-            part = secured.read(1024)
+            part = secured.read(4096)
             if not part:
                 break
             if not started:
