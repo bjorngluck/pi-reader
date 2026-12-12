@@ -171,6 +171,18 @@ def load_readers(data_dir):
     return _read_json(readers_path(data_dir))
 
 
+def web_path(data_dir):
+    return os.path.join(data_dir, "web.json")
+
+
+def load_web(data_dir):
+    return _read_json(web_path(data_dir))
+
+
+def save_web(data_dir, obj):
+    _write(web_path(data_dir), json.dumps(obj).encode())
+
+
 def save_readers(data_dir, readers):
     _write(readers_path(data_dir), json.dumps(readers).encode("utf-8"))
 

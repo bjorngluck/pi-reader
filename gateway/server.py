@@ -10,10 +10,11 @@ import os
 import signal
 import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote
 
 import gateway.sign as sign
 import gateway.store as store
+import gateway.web as web
 
 log = logging.getLogger("gateway")
 
@@ -106,14 +107,91 @@ def make_handler(gateway):
         def log_message(self, fmt, *args):
             log.info("%s - %s", self.address_string(), fmt % args)
 
-        def _send(self, status, body, content_type):
+        def _send(self, status, body, content_type, headers=()):
             data = body if isinstance(body, bytes) else body.encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
+            for key, value in headers:
+                self.send_header(key, value)
             self.end_headers()
             if data:
                 self.wfile.write(data)
+
+        def _ui_on(self):
+            if web.enabled(gateway.data_dir) and web.is_lan(self.client_address[0]):
+                return True
+            self._send(404, b"", "text/plain")
+            return False
+
+        def _ui_send(self, page, headers=()):
+            extra = (
+                ("Cache-Control", "no-store"),
+                ("X-Content-Type-Options", "nosniff"),
+                ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'"),
+            ) + tuple(headers)
+            self._send(200, page, "text/html; charset=utf-8", extra)
+
+        def _ui_go(self, location, headers=()):
+            self._send(303, b"", "text/plain", (("Location", location),) + tuple(headers))
+
+        def _ui_cookie(self):
+            raw = self.headers.get("Cookie", "")
+            prefix = web.COOKIE + "="
+            for part in raw.split(";"):
+                part = part.strip()
+                if part.startswith(prefix):
+                    return part[len(prefix):]
+            return ""
+
+        def _ui_get(self, path):
+            if not self._ui_on():
+                return
+            if path == "/ui/login":
+                self._ui_send(web.login_page())
+                return
+            if path == "/ui/logout":
+                dead = "%s=; Path=/ui; HttpOnly; Secure; SameSite=Strict; Max-Age=0" % web.COOKIE
+                self._ui_go("/ui/login", (("Set-Cookie", dead),))
+                return
+            if not web.valid_cookie(gateway.data_dir, self._ui_cookie(), gateway.now()):
+                self._ui_go("/ui/login")
+                return
+            if path in ("/ui", "/ui/", "/ui/books"):
+                self._ui_send(web.page("Books", "books", web.books_body(gateway)))
+                return
+            if path == "/ui/devices":
+                self._ui_send(web.page("Devices", "devices", web.devices_body(gateway)))
+                return
+            if path == "/ui/firmware":
+                self._ui_send(web.page("Firmware", "firmware", web.firmware_body(gateway)))
+                return
+            self._send(404, b"", "text/plain")
+
+        def _ui_login(self, body):
+            if not self._ui_on():
+                return
+            addr = self.client_address[0]
+            now = gateway.now()
+            if web.throttled(addr, now):
+                self._send(429, b"", "text/plain")
+                return
+            try:
+                text = body.decode("utf-8") if body else ""
+            except UnicodeError:
+                text = ""
+            fields = parse_qs(text, keep_blank_values=True)
+            pw = fields.get("password", [""])[0]
+            if not web.check_password(gateway.data_dir, pw):
+                web.note_fail(addr, now)
+                self._ui_send(web.login_page("Wrong password"))
+                return
+            token = web.make_cookie(gateway.data_dir, now)
+            cookie = (
+                "%s=%s; Path=/ui; HttpOnly; Secure; SameSite=Strict; Max-Age=28800"
+                % (web.COOKIE, token)
+            )
+            self._ui_go("/ui/books", (("Set-Cookie", cookie),))
 
         def _path(self):
             return unquote(self.path.split("?", 1)[0])
@@ -148,6 +226,9 @@ def make_handler(gateway):
             path = self._path()
             if path == "/health":
                 self._send(200, b"", "text/plain")
+                return
+            if path == "/ui" or path.startswith("/ui/"):
+                self._ui_get(path)
                 return
             if path.startswith("/files/") and path.endswith(".py"):
                 body = gateway.file(path[len("/files/"):])
@@ -197,6 +278,9 @@ def make_handler(gateway):
             length = int(self.headers.get("Content-Length", "0") or "0")
             body = self.rfile.read(length) if length else b""
             path = self._path()
+            if path == "/ui/login":
+                self._ui_login(body)
+                return
             if path == "/progress":
                 if length > store.PROGRESS_MAX:
                     self._send(413, b"", "text/plain")

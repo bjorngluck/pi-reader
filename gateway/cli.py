@@ -7,11 +7,14 @@ import logging
 import os
 import sys
 
+import getpass
+
 import gateway.books as books
 import gateway.config as config
 import gateway.server as server
 import gateway.sign as sign
 import gateway.store as store
+import gateway.web as web
 
 PROTECTED = {
     "boot.py",
@@ -212,6 +215,17 @@ def cmd_serve(cfg):
     return 0
 
 
+def cmd_web_passwd(cfg):
+    first = getpass.getpass("Password: ")
+    second = getpass.getpass("Again: ")
+    if len(first) < 8 or first != second:
+        print("need 8 or more characters, and both entries must match")
+        return 2
+    web.set_password(cfg["data"], first)
+    print("saved")
+    return 0
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     cfg = config.load_config()
@@ -221,5 +235,7 @@ def main(argv=None):
         return cmd_publish(args[1:], cfg)
     if args[0] == "books":
         return cmd_books(args[1:], cfg)
-    print("usage: python -m gateway [serve|publish|books]")
+    if args[0] == "web-passwd":
+        return cmd_web_passwd(cfg)
+    print("usage: python -m gateway [serve|publish|books|web-passwd]")
     return 2

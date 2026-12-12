@@ -66,6 +66,16 @@ To reload after a cert rotation: replace the files in `gateway/deploy/local/cert
 
 To stop: `docker compose down`
 
+## Web pages
+
+`/ui` is served on the gateway port. It answers only from a private or loopback address, and it stays off until a password is set. From `gateway/deploy`:
+
+```
+docker compose run --rm gateway web-passwd
+```
+
+The command asks for the password twice. It must be 8 or more characters, and both entries must match.
+
 ## Reverse proxy
 
 The process always speaks TLS. A proxy in front of it can forward `pi-reader.hacknow.info:10443` to the published port, or it can present the same certificate and connect onward to the gateway. Point the reader's gateway URL at `https://pi-reader.hacknow.info:10443`. The reader checks the hostname without the port, against one of the two roots in its protected core (ISRG Root X1, then ISRG Root X2, unless those files have been swapped).
