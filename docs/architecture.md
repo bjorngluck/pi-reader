@@ -61,7 +61,7 @@ Settings rows, in order:
 | Refresh | Next and prev change how many partial page turns run before a full refresh. The range is 1 through 99. Three bars save that number as `full_every`. A value under 1 is rejected. Other keys in `config.json` stay as they are. |
 | Wi-Fi | Shows saved or not set. The radio is off on this screen. Confirm starts the existing setup screen. The setup network still starts only after house is pressed there. |
 | Sync books | One manual sync. No timer. The station turns on for this step and turns off when it finishes. The reader posts its profiles first. The gateway keeps the newer `last_read` for each book, and the reply sets the clock. The panel names the file and fills a bar while the bytes arrive. A failed join stays on the panel and does not open the setup network. The gateway being down fails the sync only. Missing books are written under `/books/`. |
-| Check for updates | One manual check. The station turns on for this step and turns off when it finishes. NTP runs first. If NTP fails, that check is skipped. A stored pairing code is redeemed when the reader has no key. A new signed version is installed as a trial. Close the cover once. Three boots without that sleep restore the previous files. |
+| Check for updates | One manual check. The station turns on for this step and turns off when it finishes. The corner shows Wi-Fi once the station is up, including while the files copy. NTP runs first. If NTP fails, that check is skipped. A stored pairing code is redeemed when the reader has no key. A newer version is installed as a trial when each file hash matches. Close the cover once. Three boots without that sleep restore the previous files. |
 
 ## Later
 
@@ -69,10 +69,10 @@ Settings rows, in order:
 
 Wi-Fi is the field update path once the case is closed. USB flash stays the open-case path and still copies no credentials. The gateway in this repo is that update service. It also serves books.
 
-The check runs only when Settings, Check for updates is confirmed. It does not run on boot and it does not run on a timer. A new signed version is installed as a trial. `boot.py` commits that trial when `/sd/slept` exists, and restores the previous files when three boots do not write it. These rules stay:
+The check runs only when Settings, Check for updates is confirmed. It does not run on boot and it does not run on a timer. A newer version is installed as a trial when each file hash matches. The corner shows Wi-Fi once the station is up, including while the files copy. `boot.py` commits that trial when `/sd/slept` exists, and restores the previous files when three boots do not write it. These rules stay:
 
 - TLS, two roots (ISRG Root X1, then ISRG Root X2). Verification is never turned off. NTP runs before the handshake. If NTP fails, that update is skipped.
-- HMAC on manifest fetches and reports. The gateway rejects unsigned calls.
+- The check signs its request. The gateway rejects an unsigned call. A newer version is installed when each file hash matches.
 - A normal manifest cannot replace the protected files: `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, `wifi.json`, `reader.json`, and the two root PEMs. Replacing those takes `publish --core`. `reader.json` and `wifi.json` are never published.
 - A new image is a trial. If it does not reach a good sleep within 3 boots, the previous image is restored.
 

@@ -82,20 +82,59 @@ class UpdateTests(unittest.TestCase):
             lines = update.lines(tmp, lambda: True, self.fail, lambda: None, self.fail)
         self.assertEqual(lines, ["No code saved"])
 
-    def test_bad_signature_is_rejected(self):
-        body = json.dumps(_manifest("3")).encode("utf-8")
-        flipped = body.replace(b"3", b"9", 1)
+    def test_a_newer_version_does_not_need_the_manifest_seal(self):
+        manifest = _manifest("3")
+        manifest["hmac"] = "0" * 64
+        raw = json.dumps(manifest).encode("utf-8")
 
         def fetch(_url, _device, _sig):
-            return 200, flipped
+            return 200, raw
 
         with tempfile.TemporaryDirectory() as tmp:
             _card(tmp)
             before = set(os.listdir(tmp))
             lines = update.lines(tmp, lambda: True, self.fail, lambda: None, fetch, "0")
             after = set(os.listdir(tmp))
-        self.assertEqual(lines, ["Bad update signature"])
+        self.assertEqual(lines, ["Update found", "3", "Not installed yet"])
         self.assertEqual(before, after)
+
+    def test_unreadable_list_is_a_bad_update(self):
+        def fetch(_url, _device, _sig):
+            return 200, b"not-json"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _card(tmp)
+            lines = update.lines(tmp, lambda: True, self.fail, lambda: None, fetch, "0")
+        self.assertEqual(lines, ["Bad update"])
+
+    def test_checking_is_drawn_after_the_station_is_up(self):
+        order = []
+        raw = json.dumps(_manifest("3")).encode("utf-8")
+
+        def up():
+            return "join" in order
+
+        def connect(ssid, password):
+            self.assertEqual((ssid, password), ("home", "secret"))
+            order.append("join")
+            return ""
+
+        def clock():
+            order.append("clock")
+
+        def fetch(_url, _device, _sig):
+            order.append("fetch")
+            return 200, raw
+
+        def paint(lines):
+            order.append(tuple(lines))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _card(tmp)
+            lines = update.lines(
+                tmp, up, connect, clock, fetch, "0", paint=paint)
+        self.assertEqual(order, ["join", ("Checking",), "clock", "fetch"])
+        self.assertEqual(lines, ["Update found", "3", "Not installed yet"])
 
     def test_same_version_is_current(self):
         raw = json.dumps(_manifest("0")).encode("utf-8")
@@ -176,6 +215,15 @@ class InstallTests(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(sd, "update", "trial.json")))
             with open(os.path.join(flash, "main.py"), "rb") as handle:
                 self.assertEqual(handle.read(), new)
+
+    def test_install_rejects_a_bad_hash(self):
+        good = b"print('new')\n"
+        bad = b"print('bad')\n"
+        with tempfile.TemporaryDirectory() as sd, tempfile.TemporaryDirectory() as flash:
+            lines = update.install(
+                sd, flash, self._manifest("main.py", good), lambda _rel: bad)
+            self.assertEqual(lines, ["Bad file hash"])
+            self.assertFalse(os.path.exists(os.path.join(flash, "main.py")))
 
     def test_normal_manifest_refuses_protected_files(self):
         data = b"boot"

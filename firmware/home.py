@@ -57,7 +57,7 @@ def _local_version():
 
 
 def check(root="/sd", panel=None):
-    """One signed check. A newer version is installed as a trial after house."""
+    """One check. A newer version is installed as a trial after house."""
     import network
     import setup_ap
     import tlsclient
@@ -85,11 +85,14 @@ def check(root="/sd", panel=None):
             "X-Signature": mac,
         })
 
-    def show(lines):
+    def show(lines, kind="partial"):
         try:
-            setup_ap._show(lines)
+            setup_ap._show(lines, kind)
         except Exception:
             pass
+
+    def mark(_lines):
+        show(["Checking"], "full")
 
     def quiet():
         try:
@@ -102,7 +105,7 @@ def check(root="/sd", panel=None):
         try:
             verdict = update.lines(
                 root, up, connect, clock, fetch,
-                version=_local_version(), details=True)
+                version=_local_version(), details=True, paint=mark)
         except Exception:
             quiet()
             return ["Check failed"]
@@ -144,6 +147,7 @@ def check(root="/sd", panel=None):
                 raise OSError("file")
             return body
 
+        show(["Updating"], "full")
         try:
             result = update.install(root, "/", manifest, fetch_file)
         except Exception:
