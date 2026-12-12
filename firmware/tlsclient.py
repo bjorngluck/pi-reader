@@ -143,6 +143,7 @@ def _save(ctx, host, port, request, dest, progress=None):
     family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
     sock = socket.socket(family, kind, proto)
     secured = None
+    handle = None
     tmp = dest + ".tmp"
     status = 0
     try:
@@ -150,55 +151,46 @@ def _save(ctx, host, port, request, dest, progress=None):
         secured = ctx.wrap_socket(sock, server_hostname=host)
         secured.write(request)
         buf = b""
-        started = False
-        handle = None
-        stash = bytearray(_SAVE_CHUNK)
-        used = 0
-        while True:
-            part = secured.read(4096)
+        while b"\r\n\r\n" not in buf:
+            part = secured.read(1024)
             if not part:
+                return status
+            buf += part
+        head, _, rest = buf.partition(b"\r\n\r\n")
+        status = int(head.split(b"\r\n", 1)[0].split(b" ")[1])
+        if status != 200:
+            return status
+        total = _length(head)
+        stash = bytearray(_SAVE_CHUNK)
+        view = memoryview(stash)
+        used = len(rest)
+        stash[:used] = rest
+        got = used
+        handle = open(tmp, "wb")
+        if progress is not None:
+            progress(0, total)
+        while True:
+            # Read straight into the stash. No new buffer per read.
+            n = secured.readinto(view[used:])
+            if not n:
                 break
-            if not started:
-                buf += part
-                if b"\r\n\r\n" not in buf:
-                    continue
-                head, _, rest = buf.partition(b"\r\n\r\n")
-                line = head.split(b"\r\n", 1)[0]
-                status = int(line.split(b" ")[1])
-                started = True
-                buf = b""
-                if status != 200:
-                    continue
-                handle = open(tmp, "wb")
-                total = _length(head)
-                got = 0
-                if progress is not None:
-                    progress(0, total)
-                part = rest
-            if status == 200 and handle is not None and part:
-                view = part
-                while view:
-                    room = _SAVE_CHUNK - used
-                    n = len(view) if len(view) < room else room
-                    stash[used:used + n] = view[:n]
-                    used += n
-                    got += n
-                    view = view[n:]
-                    if used == _SAVE_CHUNK:
-                        handle.write(stash)
-                        used = 0
-                        if progress is not None:
-                            progress(got, total)
-        if handle is not None:
-            if status == 200 and used:
-                handle.write(stash[:used])
+            used += n
+            got += n
+            if used == _SAVE_CHUNK:
+                handle.write(stash)
+                used = 0
                 if progress is not None:
                     progress(got, total)
-            handle.close()
-            handle = None
-            if status == 200:
-                os.rename(tmp, dest)
+        if used:
+            handle.write(view[:used])
+            if progress is not None:
+                progress(got, total)
+        handle.close()
+        handle = None
+        os.rename(tmp, dest)
     finally:
+        if handle is not None:
+            handle.close()
         if secured is not None:
             secured.close()
         else:
