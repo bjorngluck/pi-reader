@@ -9,9 +9,12 @@ import logging
 import os
 import signal
 import ssl
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote
 
+import gateway.books as books
+import gateway.jobs as jobmod
 import gateway.sign as sign
 import gateway.store as store
 import gateway.web as web
@@ -19,6 +22,8 @@ import gateway.web as web
 log = logging.getLogger("gateway")
 
 OPEN = {"/health"}
+UPLOAD_MAX = 32 * 1024 * 1024
+LOGIN_MAX = 4096
 
 
 def _safe(root, rel):
@@ -38,6 +43,15 @@ class Gateway:
         self.data_dir = data_dir
         self._now = now or __import__("time").time
         os.makedirs(self.data_dir, exist_ok=True)
+        self._jobs = None
+        self._jobs_lock = threading.Lock()
+        self.upload_lock = threading.Lock()
+
+    def jobs(self):
+        with self._jobs_lock:
+            if self._jobs is None:
+                self._jobs = jobmod.Jobs(self.data_dir, os.path.join(self.publish_dir, "books"))
+            return self._jobs
 
     def now(self):
         return int(self._now())
@@ -124,13 +138,22 @@ def make_handler(gateway):
             self._send(404, b"", "text/plain")
             return False
 
-        def _ui_send(self, page, headers=()):
+        def _ui_send(self, page, headers=(), status=200):
             extra = (
                 ("Cache-Control", "no-store"),
                 ("X-Content-Type-Options", "nosniff"),
-                ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'"),
+                ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'"),
             ) + tuple(headers)
-            self._send(200, page, "text/html; charset=utf-8", extra)
+            self._send(status, page, "text/html; charset=utf-8", extra)
+
+        def _drain(self, length):
+            """Read and drop a body we are refusing, so the browser can read the answer."""
+            left = min(length, 2 * UPLOAD_MAX)
+            while left > 0:
+                chunk = self.rfile.read(min(left, 65536))
+                if not chunk:
+                    break
+                left -= len(chunk)
 
         def _ui_go(self, location, headers=()):
             self._send(303, b"", "text/plain", (("Location", location),) + tuple(headers))
@@ -159,6 +182,33 @@ def make_handler(gateway):
                 return
             if path in ("/ui", "/ui/", "/ui/books"):
                 self._ui_send(web.page("Books", "books", web.books_body(gateway)))
+                return
+            if path == "/ui/upload":
+                token = web.csrf_token(gateway.data_dir, self._ui_cookie())
+                self._ui_send(web.page("Upload", "upload", web.upload_body(gateway, token)))
+                return
+            if path == "/ui/jobs":
+                queue = gateway.jobs()
+                self._ui_send(web.page(
+                    "Jobs", "jobs", web.jobs_body(queue.list()),
+                    refresh=5 if queue.active() else 0))
+                return
+            if path.startswith("/ui/cover/"):
+                found = jobmod.cover_path(gateway.data_dir, path[len("/ui/cover/"):])
+                if found is None:
+                    self._send(404, b"", "text/plain")
+                    return
+                try:
+                    with open(found, "rb") as handle:
+                        data = handle.read()
+                except OSError:
+                    self._send(404, b"", "text/plain")
+                    return
+                kind = "image/png" if found.endswith(".png") else "image/jpeg"
+                self._send(200, data, kind, (
+                    ("Cache-Control", "private, max-age=300"),
+                    ("X-Content-Type-Options", "nosniff"),
+                ))
                 return
             if path == "/ui/devices":
                 self._ui_send(web.page("Devices", "devices", web.devices_body(gateway)))
@@ -192,6 +242,66 @@ def make_handler(gateway):
                 % (web.COOKIE, token)
             )
             self._ui_go("/ui/books", (("Set-Cookie", cookie),))
+
+        def _ui_post(self, path, length):
+            if path == "/ui/login":
+                if length > LOGIN_MAX:
+                    self._send(413, b"", "text/plain")
+                    return
+                self._ui_login(self.rfile.read(length) if length else b"")
+                return
+            if path == "/ui/upload":
+                self._ui_upload(length)
+                return
+            self._send(404, b"", "text/plain")
+
+        def _ui_upload(self, length):
+            if not self._ui_on():
+                return
+            cookie = self._ui_cookie()
+            if not web.valid_cookie(gateway.data_dir, cookie, gateway.now()):
+                self._drain(length)
+                self._ui_go("/ui/login")
+                return
+            query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            if not web.csrf_ok(gateway.data_dir, cookie, (query.get("t") or [""])[0]):
+                self._drain(length)
+                self._send(403, b"", "text/plain")
+                return
+            if length <= 0:
+                self._send(411, b"", "text/plain")
+                return
+            if length > UPLOAD_MAX:
+                self._drain(length)
+                self._send(413, b"", "text/plain")
+                return
+            if not gateway.upload_lock.acquire(False):
+                self._drain(length)
+                self._send(503, b"", "text/plain")
+                return
+            token = web.csrf_token(gateway.data_dir, cookie)
+
+            def again(message, status=400):
+                self._ui_send(web.page(
+                    "Upload", "upload", web.upload_body(gateway, token, message)), status=status)
+
+            try:
+                body = self.rfile.read(length)
+                fields, why = web.check_upload(web.parse_form(self.headers.get("Content-Type", ""), body))
+                del body
+                if fields is None:
+                    again(why)
+                    return
+                if not books.renderer_ready():
+                    again("The renderer is not installed in this gateway.", 503)
+                    return
+                job, why = gateway.jobs().submit(**fields)
+                if job is None:
+                    again(why, 409)
+                    return
+            finally:
+                gateway.upload_lock.release()
+            self._ui_go("/ui/jobs")
 
         def _path(self):
             return unquote(self.path.split("?", 1)[0])
@@ -276,11 +386,11 @@ def make_handler(gateway):
             if hasattr(self.server, "maybe_reload"):
                 self.server.maybe_reload()
             length = int(self.headers.get("Content-Length", "0") or "0")
-            body = self.rfile.read(length) if length else b""
             path = self._path()
-            if path == "/ui/login":
-                self._ui_login(body)
+            if path == "/ui" or path.startswith("/ui/"):
+                self._ui_post(path, length)
                 return
+            body = self.rfile.read(length) if length else b""
             if path == "/progress":
                 if length > store.PROGRESS_MAX:
                     self._send(413, b"", "text/plain")

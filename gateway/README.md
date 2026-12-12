@@ -78,6 +78,11 @@ docker compose run --rm gateway web-passwd
 
 The command asks for the password twice. It must be 8 or more characters, and both entries must match.
 
+`/ui/upload` takes an epub, a pdf with text, or a txt file, up to 32 MB.
+It also takes a title, a size from 12 to 30, and an optional png or jpg cover.
+`/ui/jobs` shows queued, running, done, and failed.
+The books folder (`/releases/books`) must be writable by uid 10001.
+
 ## Reverse proxy
 
 The process always speaks TLS. A proxy in front of it can forward `pi-reader.hacknow.info:10443` to the published port, or it can present the same certificate and connect onward to the gateway. Point the reader's gateway URL at `https://pi-reader.hacknow.info:10443`. The reader checks the hostname without the port, against one of the two roots in its protected core (ISRG Root X1, then ISRG Root X2, unless those files have been swapped).

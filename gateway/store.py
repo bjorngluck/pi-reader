@@ -183,6 +183,18 @@ def save_web(data_dir, obj):
     _write(web_path(data_dir), json.dumps(obj).encode())
 
 
+def jobs_path(data_dir):
+    return os.path.join(data_dir, "jobs.json")
+
+
+def load_jobs(data_dir):
+    return _read_json(jobs_path(data_dir))
+
+
+def save_jobs(data_dir, obj):
+    _write(jobs_path(data_dir), json.dumps(obj).encode("utf-8"))
+
+
 def save_readers(data_dir, readers):
     _write(readers_path(data_dir), json.dumps(readers).encode("utf-8"))
 
