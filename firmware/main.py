@@ -1806,7 +1806,7 @@ def _report(exc):
 
 
 def _cut(panel):
-    """Deep sleep, then GP1 high. A second call is safe."""
+    """Deep sleep, then GP1 low. A second call is safe."""
     if panel is None:
         return
     try:

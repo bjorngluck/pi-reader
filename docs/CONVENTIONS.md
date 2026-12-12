@@ -15,7 +15,7 @@ Buttons are inputs with pull-ups, the other lead to ground. Level 0 is pressed. 
 | Back | GP21 |
 | USB present | GP6, no pull. High means USB is present |
 | Panel SPI1 | CLK GP10, DIN GP11, CS GP9, DC GP8, RST GP12, BUSY GP13. No MISO |
-| EPD power | GP1, EPD_PWR, active low. Low is on |
+| EPD power | GP1, EPD_PWR, active high. High is on. Measured 12 Dec 2026 |
 | SD SPI0 | CLK GP18, MOSI GP19, MISO GP16, CS GP17 |
 | Gauge I2C0 | address 0x36, SDA GP4, SCL GP5 |
 
@@ -59,7 +59,9 @@ Full init sends soft-start `0x06` then `0x27 0x27 0x27 0x17`. That is the value 
 
 A failed boot init is tried once more. If that also fails, the error is printed, the rail stays off, and the book loop keeps running. The next paint tries `power_on` again.
 
-Sleep and the rail going off happen only after 5 minutes with no button, or when the cover closes. `power_off` deep-sleeps, drops the signal pins, then drives GP1 high. A wake is one full refresh and the partial count starts at 0.
+Sleep and the rail going off happen only after 5 minutes with no button, or when the cover closes. `power_off` deep-sleeps, drops the signal pins, then drives GP1 low. A wake is one full refresh and the partial count starts at 0.
+
+Do not change GP1 polarity without a bench full-refresh timing (about 2600 ms when the panel is powered).
 
 `1e70447` and `cc688dd` are reverted. They invented soft-start and power-setting bytes on the short refresh. The full-init soft-start above is the one that painted.
 

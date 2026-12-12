@@ -450,7 +450,7 @@ def offer(panel=None):
     """Confirm screen. House starts setup. Menu returns to the book.
 
     A panel passed in is the book loop's panel. It stays powered. Building
-    another one drives GP1 high before BUSY is idle.
+    another one drives GP1 low before BUSY is idle.
     """
     shared = panel is not None
     if shared:
@@ -625,7 +625,7 @@ _held = [None]
 
 
 def _panel_off():
-    """Drop the setup panel. GP1 goes high."""
+    """Drop the setup panel. GP1 goes low."""
     panel = _held[0]
     _held[0] = None
     if panel is None:
