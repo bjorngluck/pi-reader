@@ -55,6 +55,128 @@ def _copy_files(root, flash):
     return ["Updated", str(written)]
 
 
+def _exchange_places(root, gateway, code):
+    """Post local profiles and store the merged copy. Returns (ok, unix time)."""
+    import tlsclient
+    body = json.dumps({"profiles": _local_profiles(root)}).encode("utf-8")
+    try:
+        status, payload = tlsclient.tls_post(
+            gateway, "/progress", body, headers={"X-Code": code.decode("utf-8")})
+    except OSError:
+        return False, None
+    if status != 200 or not payload:
+        return False, None
+    try:
+        reply = json.loads(payload.decode("utf-8"))
+    except (ValueError, UnicodeError):
+        return False, None
+    if not isinstance(reply, dict) or not isinstance(reply.get("profiles"), dict):
+        return False, None
+    _store_profiles(root, _clean_profiles(reply["profiles"]))
+    return True, reply.get("time")
+
+
+def _local_profiles(root):
+    import os
+    folder = _path(root, "profiles")
+    found = {}
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return found
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        stem = name[:-5]
+        if not _stem(stem):
+            continue
+        data = _read(root, "profiles/" + name)
+        if isinstance(data, dict):
+            found[stem] = data
+    return found
+
+
+def _store_profiles(root, profiles):
+    import os
+    folder = _path(root, "profiles")
+    try:
+        os.mkdir(folder)
+    except OSError:
+        pass
+    for name, books in profiles.items():
+        if not _stem(name) or not isinstance(books, dict):
+            continue
+        _write_json(_path(folder, name + ".json"), books)
+
+
+def _clean_profiles(profiles):
+    out = {}
+    for name, books in profiles.items():
+        if not _stem(name) or not isinstance(books, dict):
+            continue
+        kept = {}
+        for key, entry in books.items():
+            place = _place(key, entry)
+            if place is not None:
+                kept[key] = place
+        out[name] = kept
+    return out
+
+
+def _stem(name):
+    if not isinstance(name, str) or not name or len(name) > 32:
+        return False
+    if name in (".", "..") or "/" in name or "\\" in name or "." in name:
+        return False
+    return True
+
+
+def _hex_key(key):
+    if not isinstance(key, str) or len(key) != 32:
+        return False
+    for ch in key:
+        if ch not in "0123456789abcdef":
+            return False
+    return True
+
+
+def _place(key, entry):
+    if not _hex_key(key) or not isinstance(entry, dict):
+        return None
+    offset = entry.get("offset")
+    size = entry.get("size_px")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        return None
+    if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+        return None
+    when = entry.get("last_read", 0)
+    if isinstance(when, bool) or not isinstance(when, int) or when < 0:
+        when = 0
+    place = {"offset": offset, "size_px": size, "last_read": when}
+    page = entry.get("page")
+    if not isinstance(page, bool) and isinstance(page, int) and page >= 0:
+        place["page"] = page
+    return place
+
+
+def _set_from_gateway(seconds):
+    """Set the clock from the gateway's unix time. NTP remains the fallback."""
+    try:
+        if isinstance(seconds, bool) or not isinstance(seconds, int):
+            return False
+        if seconds < 1704067200:
+            return False
+        import time
+        parts = time.gmtime(seconds)
+        import machine
+        machine.RTC().datetime((
+            parts[0], parts[1], parts[2], parts[6],
+            parts[3], parts[4], parts[5], 0))
+        return True
+    except Exception:
+        return False
+
+
 def _set_clock():
     """Set the clock from a time server. The secure download needs the date."""
     try:
@@ -285,6 +407,11 @@ def _pull_books(root, show=None):
     code = _secret(root)
     if code is None:
         return ["No code saved"]
+    ok, when = _exchange_places(root, gateway, code)
+    if not ok:
+        return ["Could not reach the gateway"]
+    if not _set_from_gateway(when) and not _set_clock():
+        return ["Clock not set"]
     headers = {"X-Code": code.decode("utf-8")}
     try:
         status, body = tlsclient.tls_get(gateway, "/books", headers)

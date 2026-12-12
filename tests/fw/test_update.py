@@ -189,8 +189,15 @@ class InstallTests(unittest.TestCase):
 
     def test_pull_books_saves_every_size(self):
         import tlsclient
-        real = (tlsclient.tls_get, tlsclient.tls_save, update._wait_joined, update._set_clock)
+        real = (tlsclient.tls_get, tlsclient.tls_save, tlsclient.tls_post, update._wait_joined, update._set_clock)
         saved = []
+
+        def fake_post(_gateway, path, body, headers=None):
+            self.assertEqual(path, "/progress")
+            self.assertEqual(headers["X-Code"], "home-code")
+            sent = json.loads(body.decode("utf-8"))
+            reply = {"time": 1760000000, "profiles": sent["profiles"]}
+            return 200, json.dumps(reply).encode("utf-8")
 
         def fake_get(_gateway, path, headers):
             self.assertEqual(path, "/books")
@@ -207,6 +214,7 @@ class InstallTests(unittest.TestCase):
 
         tlsclient.tls_get = fake_get
         tlsclient.tls_save = fake_save
+        tlsclient.tls_post = fake_post
         update._wait_joined = lambda _root, _setup: ""
         update._set_clock = lambda: True
         try:
@@ -224,7 +232,54 @@ class InstallTests(unittest.TestCase):
                 self.assertTrue(os.path.isfile(os.path.join(tmp, "books", "Pride.s24.epbk")))
                 self.assertEqual(update.pull_books(tmp), ["Up to date"])
         finally:
-            tlsclient.tls_get, tlsclient.tls_save, update._wait_joined, update._set_clock = real
+            tlsclient.tls_get, tlsclient.tls_save, tlsclient.tls_post, update._wait_joined, update._set_clock = real
+
+    def test_pull_books_keeps_the_newer_place(self):
+        import tlsclient
+        real = (tlsclient.tls_get, tlsclient.tls_save, tlsclient.tls_post, update._wait_joined, update._set_clock)
+        key = "ab" * 16
+        remote = {
+            "offset": 50,
+            "size_px": 17,
+            "page": 4,
+            "last_read": 1760000000,
+        }
+        seen = {}
+
+        def fake_post(_gateway, path, body, headers=None):
+            sent = json.loads(body.decode("utf-8"))
+            seen["sent"] = sent
+            profiles = {
+                "default": {key: remote},
+            }
+            return 200, json.dumps({"time": 1760000100, "profiles": profiles}).encode("utf-8")
+
+        def fake_get(_gateway, path, headers):
+            return 200, json.dumps([]).encode("utf-8")
+
+        tlsclient.tls_get = fake_get
+        tlsclient.tls_save = lambda *_args, **_kwargs: 200
+        tlsclient.tls_post = fake_post
+        update._wait_joined = lambda _root, _setup: ""
+        update._set_clock = lambda: True
+        previous_clock = update._set_from_gateway
+        update._set_from_gateway = lambda seconds: seen.setdefault("time", seconds) == 1760000100
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _card(tmp)
+                os.makedirs(os.path.join(tmp, "profiles"))
+                _write(tmp, "profiles/default.json", {
+                    key: {"offset": 1, "size_px": 17, "page": 0, "last_read": 1700000000},
+                })
+                self.assertEqual(update.pull_books(tmp), ["Up to date"])
+                with open(os.path.join(tmp, "profiles", "default.json"), encoding="utf-8") as handle:
+                    saved = json.load(handle)
+        finally:
+            tlsclient.tls_get, tlsclient.tls_save, tlsclient.tls_post, update._wait_joined, update._set_clock = real
+            update._set_from_gateway = previous_clock
+        self.assertEqual(seen["sent"]["profiles"]["default"][key]["last_read"], 1700000000)
+        self.assertEqual(saved[key], remote)
+        self.assertEqual(seen["time"], 1760000100)
 
     def test_progress_lines_fill_the_bar(self):
         start = update.progress_lines("Pride.s17.epbk", 0, 100, 1, 2)

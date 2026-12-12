@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.join(ROOT, "firmware"))
 
 import main
 
+main._read_time = lambda: 0
+
 PAGE = 48000
 
 
@@ -402,6 +404,18 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(entry["page"], 1)
         self.assertEqual(entry["size_px"], 17)
         self.assertEqual(entry["last_read"], 0)
+
+    def test_saved_page_records_the_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._two_books(tmp)
+            main._read_time = lambda: 1760000000
+            try:
+                self._run(tmp, ["menu", "menu", "next"])
+                entry = _entry(tmp, "a")
+            finally:
+                main._read_time = lambda: 0
+        self.assertEqual(entry["last_read"], 1760000000)
+        self.assertEqual(entry["page"], 1)
 
     def test_other_book_opens_at_zero(self):
         with tempfile.TemporaryDirectory() as tmp:

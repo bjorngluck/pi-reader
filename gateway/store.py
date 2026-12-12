@@ -41,6 +41,79 @@ def reports_path(data_dir):
     return os.path.join(data_dir, "reports.jsonl")
 
 
+PROGRESS_MAX = 65536
+
+
+def progress_path(data_dir):
+    return os.path.join(data_dir, "progress.json")
+
+
+def _stem(name):
+    if not isinstance(name, str) or not name or len(name) > 32:
+        return False
+    if name in (".", "..") or "/" in name or "\\" in name or "." in name:
+        return False
+    return True
+
+
+def _hex_key(key):
+    if not isinstance(key, str) or len(key) != 32:
+        return False
+    for ch in key:
+        if ch not in "0123456789abcdef":
+            return False
+    return True
+
+
+def _place(key, entry):
+    if not _hex_key(key) or not isinstance(entry, dict):
+        return None
+    offset = entry.get("offset")
+    size = entry.get("size_px")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        return None
+    if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+        return None
+    when = entry.get("last_read", 0)
+    if isinstance(when, bool) or not isinstance(when, int) or when < 0:
+        when = 0
+    place = {"offset": offset, "size_px": size, "last_read": when}
+    page = entry.get("page")
+    if not isinstance(page, bool) and isinstance(page, int) and page >= 0:
+        place["page"] = page
+    return place
+
+
+def _merge_books(stored, incoming):
+    left = stored if isinstance(stored, dict) else {}
+    right = incoming if isinstance(incoming, dict) else {}
+    out = {}
+    for key in set(left) | set(right):
+        old = _place(key, left.get(key))
+        new = _place(key, right.get(key))
+        if old is None and new is None:
+            continue
+        if old is None or (new is not None and new["last_read"] > old["last_read"]):
+            out[key] = new
+            continue
+        out[key] = old
+    return out
+
+
+def merge_progress(data_dir, incoming):
+    """Keep the newer last_read for each book. A tie keeps the stored place."""
+    stored = _read_json(progress_path(data_dir))
+    have = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
+    sent = incoming if isinstance(incoming, dict) else {}
+    profiles = {}
+    for name in set(have) | set(sent):
+        if not _stem(name):
+            continue
+        profiles[name] = _merge_books(have.get(name), sent.get(name))
+    _write(progress_path(data_dir), json.dumps({"profiles": profiles}).encode("utf-8"))
+    return profiles
+
+
 def load_codes(data_dir):
     return _read_json(codes_path(data_dir))
 

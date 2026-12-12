@@ -143,6 +143,45 @@ class GatewayTests(unittest.TestCase):
                 self.assertEqual(body, b"EPBKgot")
                 self.assertEqual(
                     self._status(port, "GET", "/books/../code", ), 401)
+                key = "ab" * 16
+                first = {
+                    "profiles": {
+                        "default": {
+                            key: {"offset": 10, "size_px": 17, "page": 1, "last_read": 100},
+                        },
+                    },
+                }
+                status, body = self._open(
+                    port, "POST", "/progress", json.dumps(first).encode("utf-8"),
+                    {"X-Code": "home-code"})
+                self.assertEqual(status, 200)
+                reply = json.loads(body.decode("utf-8"))
+                self.assertEqual(reply["profiles"]["default"][key]["offset"], 10)
+                newer = {
+                    "profiles": {
+                        "default": {
+                            key: {"offset": 80, "size_px": 17, "page": 4, "last_read": 200},
+                        },
+                    },
+                }
+                status, body = self._open(
+                    port, "POST", "/progress", json.dumps(newer).encode("utf-8"),
+                    {"X-Code": "home-code"})
+                reply = json.loads(body.decode("utf-8"))
+                self.assertEqual(reply["profiles"]["default"][key]["offset"], 80)
+                older = {
+                    "profiles": {
+                        "default": {
+                            key: {"offset": 1, "size_px": 17, "page": 0, "last_read": 200},
+                        },
+                    },
+                }
+                status, body = self._open(
+                    port, "POST", "/progress", json.dumps(older).encode("utf-8"),
+                    {"X-Code": "home-code"})
+                reply = json.loads(body.decode("utf-8"))
+                self.assertEqual(reply["profiles"]["default"][key]["offset"], 80)
+                self.assertEqual(self._status(port, "POST", "/progress", b"{}"), 401)
             finally:
                 httpd.shutdown()
                 httpd.server_close()

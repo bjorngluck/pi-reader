@@ -24,7 +24,7 @@ A PC renders EPUB or text to EPBK v0. See [FORMAT.md](FORMAT.md). The Pico does 
 
 Books live in `/books/`, one file per body size: `<title>.s<px>.epbk`. The title list is one row per title. Menu opens the sizes, and menu on a size opens that file. A file that does not start with `EPBK`, and a name without the size suffix, is skipped. `/sd/config.json` may set `full_every` (default 10). Settings, Refresh is the one writer, and it changes only that key. The buttons offer 1 through 99.
 
-`/profiles/<name>.json` maps `book_id` to `offset`, `size_px`, and `last_read`. `offset` is `start_char` of the page last shown. `last_read` stays 0 until stage 9 has a clock. The reader is the only writer. An empty profile directory becomes `default.json`. With one profile, the next power cycle opens the last book at the saved page index. `offset` is the fallback and the size-change key. With two or more, boot shows the profile list and menu enters that profile.
+`/profiles/<name>.json` maps `book_id` to `offset`, `size_px`, and `last_read`. `offset` is `start_char` of the page last shown. `last_read` is the unix time when that page was saved, or 0 when the clock is not set. Sync books posts these files to the gateway. For each book the newer `last_read` wins, and a tie keeps the copy the gateway already stored. The reader writes that merged copy back. An empty profile directory becomes `default.json`. With one profile, the next power cycle opens the last book at the saved page index. `offset` is the fallback and the size-change key. With two or more, boot shows the profile list and menu enters that profile.
 
 `/sd/state.json` is the active profile name. The reader writes it when that name changes. Opening a size uses `page_for_char` on the saved offset. A book the profile does not mention opens at page 0. An old file that still has `book` and `page` is copied once into `default`. A missing profile is empty. A bad profile prints `profile ignored`. A bad `state.json` prints `state ignored`.
 
@@ -60,14 +60,14 @@ Settings rows, in order:
 | --- | --- |
 | Refresh | Next and prev change how many partial page turns run before a full refresh. The range is 1 through 99. Three bars save that number as `full_every`. A value under 1 is rejected. Other keys in `config.json` stay as they are. |
 | Wi-Fi | Shows saved or not set. The radio is off on this screen. Confirm starts the existing setup screen. The setup network still starts only after house is pressed there. |
-| Sync books | One manual sync. No timer. The station turns on for this step and turns off when it finishes. The panel names the file and fills a bar while the bytes arrive. A failed join stays on the panel and does not open the setup network. The gateway being down fails the sync only. Missing books are written under `/books/`. |
+| Sync books | One manual sync. No timer. The station turns on for this step and turns off when it finishes. The reader posts its profiles first. The gateway keeps the newer `last_read` for each book, and the reply sets the clock. The panel names the file and fills a bar while the bytes arrive. A failed join stays on the panel and does not open the setup network. The gateway being down fails the sync only. Missing books are written under `/books/`. |
 | Check for updates | One manual check. The station turns on for this step and turns off when it finishes. NTP runs first. If NTP fails, that check is skipped. A stored pairing code is redeemed when the reader has no key. A new signed version is installed as a trial. Close the cover once. Three boots without that sleep restore the previous files. |
 
 ## Later
 
 ### 8. Field update
 
-Wi-Fi is the field update path once the case is closed. USB flash stays the open-case path and still copies no credentials. The gateway in this repo is that update service. It does not serve books.
+Wi-Fi is the field update path once the case is closed. USB flash stays the open-case path and still copies no credentials. The gateway in this repo is that update service. It also serves books.
 
 The check runs only when Settings, Check for updates is confirmed. It does not run on boot and it does not run on a timer. A new signed version is installed as a trial. `boot.py` commits that trial when `/sd/slept` exists, and restores the previous files when three boots do not write it. These rules stay:
 
@@ -80,4 +80,4 @@ The gateway listen port stays 10443. Set `GATEWAY_PORT` in `gateway/deploy/.env`
 
 ### 9. Book sync
 
-After field update works. The sync runs only when Settings, Sync books is confirmed. It does not run on boot and it does not run on a timer. The join rule is the same as Check for updates. The gateway stores books as `<title>.s<px>.epbk` under the publish directory `books/`. `python -m gateway books add FILE --size 17` converts a text file, an EPUB, or a PDF and writes that name. A PDF must contain a text layer. A scan of pages is not redrawn. `GET /books` and `GET /books/<name>.epbk` require the user code in `X-Code`. Settings, Sync books downloads every missing file, including each text size of one title. A file already on the card is left as it is. The body is written to the card as it arrives. Profiles merge by newest last-read time. The reader sets its clock from the gateway on that sync.
+This is the Sync books row above. The gateway stores books as `<title>.s<px>.epbk` under the publish directory `books/`. `python -m gateway books add FILE --size 17` converts a text file, an EPUB, or a PDF and writes that name. A PDF must contain a text layer. A scan of pages is not redrawn. `GET /books` and `GET /books/<name>.epbk` require the user code in `X-Code`. `POST /progress` uses that same code. The body is `{"profiles": {name: {book_id: place}}}`. The reply is `{"time": unix, "profiles": merged}`. A file already on the card is left as it is. The body is written to the card as it arrives.
