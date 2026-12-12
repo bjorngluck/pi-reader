@@ -131,7 +131,11 @@ def lines(root, up, connect, clock, fetch, version="0", details=False):
         return _done(["No code saved"], details)
     device = "reader"
     try:
-        status, body = fetch(gateway, device, _request_mac(key, PATH))
+        mac = _request_mac(key, PATH)
+    except Exception:
+        return _done(["Signing failed"], details)
+    try:
+        status, body = fetch(gateway, device, mac)
     except Exception:
         return _done(["Gateway not reached"], details, gateway=gateway, device=device, key=key)
     if status == 401:
@@ -178,11 +182,16 @@ def _verdict(body, key, version):
     if not _same(expect, mac):
         return ["Bad update signature"], None
     found = manifest.get("version")
-    if not isinstance(found, str) or not found:
-        return ["Bad update signature"], None
-    if found == str(version):
+    try:
+        if isinstance(found, bool) or not isinstance(found, (int, str)):
+            raise ValueError("version")
+        found_n = int(found)
+        have_n = int(version)
+    except (TypeError, ValueError):
+        return ["Bad update"], None
+    if found_n <= have_n:
         return ["Up to date"], manifest
-    return ["Update found", found, "Not installed yet"], manifest
+    return ["Update found", str(found), "Not installed yet"], manifest
 
 
 def _creds(root):
@@ -358,25 +367,56 @@ def _read(root, name):
         handle.close()
 
 
-def _request_mac(key, path):
+def _hmac_sha256(key, msg):
+    """HMAC-SHA256 hex. MicroPython has no hmac module."""
+    import binascii
     import hashlib
-    import hmac
+    if isinstance(key, str):
+        key = key.encode("utf-8")
+    if isinstance(msg, str):
+        msg = msg.encode("utf-8")
+    if len(key) > 64:
+        key = hashlib.sha256(key).digest()
+    block = bytearray(64)
+    i = 0
+    while i < len(key):
+        block[i] = key[i]
+        i += 1
+    ipad = bytearray(64)
+    opad = bytearray(64)
+    i = 0
+    while i < 64:
+        ipad[i] = block[i] ^ 0x36
+        opad[i] = block[i] ^ 0x5c
+        i += 1
+    inner = hashlib.sha256(bytes(ipad) + msg).digest()
+    outer = hashlib.sha256(bytes(opad) + inner).digest()
+    return binascii.hexlify(outer).decode("ascii")
+
+
+def _request_mac(key, path):
     msg = b"GET\n" + path.encode("utf-8") + b"\n"
-    return hmac.new(key, msg, hashlib.sha256).hexdigest()
+    return _hmac_sha256(key, msg)
 
 
 def _mac(key, raw):
-    import hashlib
-    import hmac
-    return hmac.new(key, raw, hashlib.sha256).hexdigest()
+    return _hmac_sha256(key, raw)
 
 
 def _same(left, right):
-    import hmac
-    try:
-        return hmac.compare_digest(left, right)
-    except Exception:
+    if not isinstance(left, str) or not isinstance(right, str):
         return False
+    diff = 0
+    if len(left) != len(right):
+        diff = 1
+    n = len(left) if len(left) > len(right) else len(right)
+    i = 0
+    while i < n:
+        a = ord(left[i]) if i < len(left) else 0
+        b = ord(right[i]) if i < len(right) else 0
+        diff |= a ^ b
+        i += 1
+    return diff == 0
 
 
 def _sort(value):

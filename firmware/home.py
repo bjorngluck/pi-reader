@@ -48,32 +48,118 @@ def offer(panel=None):
     setup_ap.offer(panel)
 
 
+def _local_version():
+    try:
+        import version
+        return str(version.VERSION)
+    except Exception:
+        return "0"
+
+
 def check(root="/sd", panel=None):
-    """Download the Python files from the gateway and restart."""
+    """One signed check. A newer version is installed as a trial after house."""
+    import network
     import setup_ap
+    import tlsclient
     import update
     shared = panel is not None
     if shared:
         setup_ap._held[0] = panel
-    try:
+
+    def up():
+        return network.WLAN(network.STA_IF).isconnected()
+
+    def connect(ssid, password):
+        setup_ap.start_saved(ssid, password)
+        if setup_ap.wait_saved(20):
+            return ""
+        return "Wi-Fi is not up yet"
+
+    def clock():
+        if not update._set_clock():
+            raise OSError("clock")
+
+    def fetch(gateway, device, mac):
+        return tlsclient.tls_get(gateway, update.PATH, {
+            "X-Device": device,
+            "X-Signature": mac,
+        })
+
+    def show(lines):
         try:
-            setup_ap._show(["Checking"])
+            setup_ap._show(lines)
         except Exception:
             pass
+
+    def quiet():
         try:
-            result = update.run(root)
+            setup_ap.radio_off()
         except Exception:
+            pass
+
+    try:
+        show(["Checking"])
+        try:
+            verdict = update.lines(
+                root, up, connect, clock, fetch,
+                version=_local_version(), details=True)
+        except Exception:
+            quiet()
             return ["Check failed"]
-        if result and result[0] == "Updated":
-            try:
-                setup_ap._show(["Updated"])
-            except Exception:
-                pass
+        text = verdict[0] if isinstance(verdict, tuple) else verdict
+        if not text:
+            quiet()
+            return ["Check failed"]
+        if text[0] == "Up to date":
+            line = "Current version %s" % _local_version()
+            show([line])
+            quiet()
+            return [line]
+        if text[0] != "Update found":
+            show(text)
+            quiet()
+            return text
+        found = text[1] if len(text) > 1 else ""
+        question = "New version %s available, update?" % found
+        show([
+            question,
+            "",
+            "Press home to update",
+            "",
+            "Press menu to read",
+        ])
+        try:
+            yes = setup_ap._wait_choice() == "setup"
+        except Exception:
+            yes = False
+        if not yes:
+            quiet()
+            return [question]
+        manifest = verdict[1] if isinstance(verdict, tuple) else None
+        gateway = verdict[2] if isinstance(verdict, tuple) else ""
+
+        def fetch_file(rel):
+            status, body = tlsclient.tls_get(gateway, "/files/" + rel, {})
+            if status != 200 or not body:
+                raise OSError("file")
+            return body
+
+        try:
+            result = update.install(root, "/", manifest, fetch_file)
+        except Exception:
+            quiet()
+            return ["Check failed"]
+        if result and result[0] == "Installed":
+            show(result)
+            quiet()
             try:
                 update.reset()
             except Exception:
                 pass
-        return result
+            return result
+        show(result or ["Check failed"])
+        quiet()
+        return result or ["Check failed"]
     finally:
         if shared:
             setup_ap._held[0] = None
