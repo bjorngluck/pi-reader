@@ -28,7 +28,7 @@ BUF_BYTES = ROW_BYTES * HEIGHT
 # the buttons. refresh() waits longer than the power-on wait in _wait_ready().
 BUSY_READY_MS = 5000
 BUSY_REFRESH_MS = 15000
-# GP1, active low. High or floating keeps the HAT rail off.
+# GP1, active high. High is on. Low is off.
 EPD_PWR = 1
 EPD_ON_MS = 50
 # After a failed init the 220 uF rail has to fall before the retry.
@@ -60,7 +60,7 @@ class EPD:
         self.clk_pin = Pin(clk, Pin.OUT, value=0)
         self.din_pin = Pin(din, Pin.OUT, value=0)
         self.busy = Pin(busy, Pin.IN, Pin.PULL_UP)
-        self.pwr = Pin(pwr, Pin.OUT, value=1)
+        self.pwr = Pin(pwr, Pin.OUT, value=0)
         self._open()
 
     def _open(self):
@@ -91,12 +91,12 @@ class EPD:
             pass
 
     def power_on(self):
-        """GP1 low, wait for the rail, then reset and a full init."""
+        """GP1 high, wait for the rail, then reset and a full init."""
         if getattr(self, "rail_on", False) and not getattr(self, "asleep", True):
             return
         self._lines_low()
         if getattr(self, "pwr", None) is not None:
-            self.pwr.value(0)
+            self.pwr.value(1)
             time.sleep_ms(EPD_ON_MS)
             self._spi_on()
         self.rail_on = True
@@ -107,7 +107,7 @@ class EPD:
         self.fresh = True
 
     def power_off(self):
-        """Deep sleep, wait until BUSY is idle, drop the signal pins, then GP1 high.
+        """Deep sleep, wait until BUSY is idle, drop the signal pins, then GP1 low.
 
         Never cuts the rail during a refresh. sleep() owns that wait.
         A panel that is already in deep sleep is not sent another command.
@@ -117,7 +117,7 @@ class EPD:
         self._lines_low()
         self._busy_in(None)
         if getattr(self, "pwr", None) is not None:
-            self.pwr.value(1)
+            self.pwr.value(0)
         self.rail_on = False
         self.asleep = True
         self.needs_full = True
