@@ -17,6 +17,8 @@ def later_line():
 _tried = None
 _busy = False
 _again = False
+_saved = None
+_saved_read = False
 
 
 def sending():
@@ -52,13 +54,17 @@ def cover_shut():
 
 def day_due(root="/sd"):
     """True once for this unix day, while the cover is open."""
+    global _saved, _saved_read
     import update
     if _busy:
         return False
     today = _today()
-    saved = update.saved_day(root)
+    if not _saved_read:
+        _saved = update.saved_day(root)
+        _saved_read = True
+    saved = _saved
     if today is None:
-        return _tried != "unset" and saved is None
+        return _tried != "unset"
     if saved == today or _tried == today:
         return False
     return True
@@ -66,6 +72,7 @@ def day_due(root="/sd"):
 
 def _finish(root):
     """One post. The panel stays on the page the book loop already drew."""
+    global _saved, _saved_read
     import update
     try:
         when = update.post_card(root, None)
@@ -77,6 +84,8 @@ def _finish(root):
         update.store_day(root, when // 86400)
     except Exception:
         return False
+    _saved = when // 86400
+    _saved_read = True
     return True
 
 
