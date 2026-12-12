@@ -709,8 +709,9 @@ def _safe_rel(rel):
 
 
 def _mac_bytes(data):
+    import binascii
     import hashlib
-    return hashlib.sha256(data).hexdigest()
+    return binascii.hexlify(hashlib.sha256(data).digest()).decode()
 
 
 def _write_json(path, obj):
