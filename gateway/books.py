@@ -54,6 +54,53 @@ def render_book(src, dest, size):
     subprocess.run(cmd, check=True)
 
 
+_READY = []
+
+
+def renderer_ready():
+    """True when the renderer file is here and its python can import its libraries."""
+    if not _READY:
+        ok = os.path.isfile(RENDER)
+        if ok:
+            try:
+                done = subprocess.run(
+                    [_python(), "-c", "import PIL, bs4"], capture_output=True, timeout=30)
+                ok = done.returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ok = False
+        _READY.append(ok)
+    return _READY[0]
+
+
+def _drop(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def render_capture(src, dest, size, timeout=1800):
+    """Render to <dest>.part and move it into place only when it worked."""
+    part = dest + ".part"
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    cmd = [
+        _python(), RENDER, "build", src,
+        "-o", part,
+        "--size", str(int(size)),
+        "--codec", "packbits",
+    ]
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _drop(part)
+        raise RuntimeError("timed out")
+    if done.returncode != 0:
+        _drop(part)
+        lines = [line for line in done.stderr.strip().splitlines() if line.strip()]
+        raise RuntimeError(lines[-1] if lines else "render failed")
+    os.replace(part, dest)
+
+
 def add_book(src, dest_dir, size, title=None, render=None):
     """Convert `src` and write `<title>.s<px>.epbk` into `dest_dir`."""
     if not os.path.isfile(src):

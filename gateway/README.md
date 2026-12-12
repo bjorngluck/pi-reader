@@ -12,6 +12,8 @@ HMAC stays on top of TLS. `GET /manifest.json`, `GET /files/<name>`, and `POST /
 
 ## Layout inside the container
 
+The image now holds renderer/render.py, bookfmt.py and the two DejaVu Serif fonts, so books can be converted inside the container.
+
 | Mount | Mode | Contents |
 | --- | --- | --- |
 | `/certs` | read-only | `fullchain.pem` (leaf plus intermediates) and `tls.key`. External automation replaces these to rotate a wildcard. |

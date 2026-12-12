@@ -5,5 +5,7 @@ gateway/deploy/local
 gateway/deploy/.env
 **/*.key
 **/reader.json
-renderer
+renderer/.venv
+renderer/out
+renderer/fonts/pil-cache
 .venv
