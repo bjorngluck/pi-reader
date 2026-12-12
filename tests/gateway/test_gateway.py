@@ -181,6 +181,25 @@ class GatewayTests(unittest.TestCase):
                     {"X-Code": "home-code"})
                 reply = json.loads(body.decode("utf-8"))
                 self.assertEqual(reply["profiles"]["default"][key]["offset"], 80)
+                card = {
+                    "free": 10,
+                    "total": 20,
+                    "files": [{
+                        "name": "Pride.s17.epbk",
+                        "size": 4,
+                        "book_id": key,
+                    }],
+                }
+                with_card = {
+                    "profiles": older["profiles"],
+                    "card": card,
+                }
+                status, body = self._open(
+                    port, "POST", "/progress", json.dumps(with_card).encode("utf-8"),
+                    {"X-Code": "home-code"})
+                reply = json.loads(body.decode("utf-8"))
+                self.assertEqual(reply["card"]["files"][0]["name"], "Pride.s17.epbk")
+                self.assertEqual(reply["card"]["free"], 10)
                 self.assertEqual(self._status(port, "POST", "/progress", b"{}"), 401)
             finally:
                 httpd.shutdown()

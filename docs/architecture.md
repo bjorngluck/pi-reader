@@ -42,11 +42,11 @@ Every paint stamps the MAX17048 charge at the portrait top right. A joined stati
 
 ### Onboard
 
-When `/sd/wifi.json` or `/sd/config.json` has an `ssid` and a `password`, boot leaves the radio off and opens the book. The gateway is not contacted. Sync books and Check for updates turn the station on for that step and turn it off again when the step finishes. The corner stays blank while the radio is off. It shows the join only during that step. A failed join does not open the setup access point.
+When `/sd/wifi.json` or `/sd/config.json` has an `ssid` and a `password`, boot leaves the radio off and opens the book. The gateway is not contacted. Sync books and Check for updates turn the station on for that step and turn it off again when the step finishes. The corner stays blank while the radio is off. During the daily post that spot shows Sync, and the page stays up. Sync books and Check for updates still use their own screens. A failed join does not open the setup access point.
 
 A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1`. Menu on that screen opens the book and leaves the radio off. The phone submits the home network, the gateway URL, and a pairing code. A successful join writes `wifi.json` with `joined` set. It does not set the clock and it does not post `/pair`. `wifi.json` and `reader.json` stay on the card. USB flash does not copy them.
 
-There is no automatic sync and no automatic update check.
+The reading place and the card go up once a day when the cover is next open. The page stays on screen. The corner shows Sync while that post runs, and page turns keep going. Book downloads stay on Sync books. There is no automatic update check.
 
 ### Home menu
 
@@ -60,7 +60,8 @@ Settings rows, in order:
 | --- | --- |
 | Refresh | Next and prev change how many partial page turns run before a full refresh. The range is 1 through 99. Three bars save that number as `full_every`. A value under 1 is rejected. Other keys in `config.json` stay as they are. |
 | Wi-Fi | Shows saved or not set. The radio is off on this screen. Confirm starts the existing setup screen. The setup network still starts only after house is pressed there. |
-| Sync books | One manual sync. No timer. The station turns on for this step and turns off when it finishes. The reader posts its profiles first. The gateway keeps the newer `last_read` for each book, and the reply sets the clock. The panel names the file and fills a bar while the bytes arrive. A failed join stays on the panel and does not open the setup network. The gateway being down fails the sync only. Missing books are written under `/books/`. |
+| Storage | Free space, then one row per book. Menu on a book asks to delete it. Home deletes that file and drops its book id from every profile. Menu keeps it. |
+| Sync books | One manual sync. The station turns on for this step and turns off when it finishes. The reader posts its profiles and the card first. The gateway keeps the newer `last_read` for each book, stores the card, and the reply sets the clock. The panel names the file and fills a bar while the bytes arrive. A failed join stays on the panel and does not open the setup network. The gateway being down fails the sync only. Missing books are written under `/books/`. |
 | Check for updates | One manual check. The station turns on for this step and turns off when it finishes. The corner shows Wi-Fi once the station is up, including while the files copy. NTP runs first. If NTP fails, that check is skipped. A stored pairing code is redeemed when the reader has no key. A newer version is installed as a trial when each file hash matches. Close the cover once. Three boots without that sleep restore the previous files. |
 
 ## Later

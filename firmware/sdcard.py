@@ -23,6 +23,24 @@ _TOKEN_STOP_TRAN = const(0xFD)
 _TOKEN_DATA = const(0xFE)
 
 
+_bus = None
+
+
+def _bus_lock():
+    """One SPI transaction at a time. The daily post and a page read share the card."""
+    global _bus
+    if _bus is None:
+        try:
+            import _thread
+            _bus = _thread.allocate_lock()
+        except Exception:
+            _bus = False
+    if not _bus:
+        return None
+    _bus.acquire()
+    return _bus
+
+
 def _crc7(buf, n):
     crc = 0
     for i in range(n):
@@ -267,6 +285,14 @@ class SDCard:
         self.spi.write(b"\xff")
 
     def readblocks(self, block_num, buf):
+        lock = _bus_lock()
+        try:
+            return self._readblocks(block_num, buf)
+        finally:
+            if lock is not None:
+                lock.release()
+
+    def _readblocks(self, block_num, buf):
         # workaround for shared bus, required for (at least) some Kingston
         # devices, ensure MOSI is high before starting transaction
         self.spi.write(b"\xff")
@@ -300,6 +326,14 @@ class SDCard:
                 raise OSError(5)  # EIO
 
     def writeblocks(self, block_num, buf):
+        lock = _bus_lock()
+        try:
+            return self._writeblocks(block_num, buf)
+        finally:
+            if lock is not None:
+                lock.release()
+
+    def _writeblocks(self, block_num, buf):
         # workaround for shared bus, required for (at least) some Kingston
         # devices, ensure MOSI is high before starting transaction
         self.spi.write(b"\xff")
