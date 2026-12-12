@@ -212,11 +212,16 @@ def make_handler(gateway):
                 if not isinstance(incoming, dict):
                     self._send(400, b"", "text/plain")
                     return
-                profiles = store.merge_progress(gateway.data_dir, incoming.get("profiles"))
-                payload = json.dumps({
+                profiles = store.merge_progress(
+                    gateway.data_dir, incoming.get("profiles"), incoming.get("card"))
+                payload = {
                     "time": gateway.now(),
                     "profiles": profiles,
-                }).encode("utf-8")
+                }
+                card = store.saved_card(gateway.data_dir)
+                if card is not None:
+                    payload["card"] = card
+                payload = json.dumps(payload).encode("utf-8")
                 self._send(200, payload, "application/json")
                 return
             if path not in OPEN and not self._guard("POST", body):

@@ -7,17 +7,144 @@ REFRESH_MAX = 99
 
 def settings_rows(saved):
     state = "saved" if saved else "not set"
-    return ("Refresh", "Wi-Fi, " + state, "Sync books", "Check for updates")
+    return ("Refresh", "Wi-Fi, " + state, "Storage", "Sync books", "Check for updates")
 
 
 def later_line():
     return "Not on this reader yet"
 
 
+_tried = None
+_busy = False
+_again = False
+
+
+def sending():
+    """True while the daily post owns the radio. The corner reads this."""
+    return bool(_busy)
+
+
+def _wait_quiet():
+    """Another radio step waits until the daily post has turned the station off."""
+    import time
+    while _busy:
+        time.sleep(0.05)
+
+
+def _today():
+    try:
+        import time
+        if time.gmtime()[0] < 2024:
+            return None
+        return int(time.time()) // 86400
+    except Exception:
+        return None
+
+
+def cover_shut():
+    """A closed cover may try the daily post again the next time it opens."""
+    global _tried, _again
+    if _busy:
+        _again = True
+        return
+    _tried = None
+
+
+def day_due(root="/sd"):
+    """True once for this unix day, while the cover is open."""
+    import update
+    if _busy:
+        return False
+    today = _today()
+    saved = update.saved_day(root)
+    if today is None:
+        return _tried != "unset" and saved is None
+    if saved == today or _tried == today:
+        return False
+    return True
+
+
+def _finish(root):
+    """One post. The panel stays on the page the book loop already drew."""
+    import update
+    try:
+        when = update.post_card(root, None)
+    except Exception:
+        when = None
+    if isinstance(when, bool) or not isinstance(when, int) or when < 1704067200:
+        return False
+    try:
+        update.store_day(root, when // 86400)
+    except Exception:
+        return False
+    return True
+
+
+def _end(ok):
+    global _busy, _tried, _again
+    if not ok and _again:
+        _tried = None
+    _again = False
+    _busy = False
+
+
+def _worker(root):
+    ok = False
+    try:
+        ok = _finish(root)
+    finally:
+        _end(ok)
+
+
+def _spawn(root):
+    try:
+        import _thread
+    except ImportError:
+        return False
+    try:
+        size = getattr(_thread, "stack_size", None)
+        if size is not None:
+            try:
+                size(64 * 1024)
+            except Exception:
+                pass
+        _thread.start_new_thread(_worker, (root,))
+    except Exception:
+        return False
+    return True
+
+
+def post_day(root="/sd", panel=None, wait=False):
+    """Post the place and the card while the page stays up.
+
+    The corner shows Sync until the radio is off. wait=True runs the post
+    on this caller and returns whether the day was stored.
+    """
+    global _tried, _busy
+    del panel
+    if _busy:
+        return False
+    today = _today()
+    _tried = today if today is not None else "unset"
+    _busy = True
+    if wait:
+        ok = False
+        try:
+            ok = _finish(root)
+            return ok
+        finally:
+            _end(ok)
+    if _spawn(root):
+        return True
+    _end(False)
+    return False
+
+
 def fetch_books(root="/sd", panel=None):
     """Download missing books. The panel names each file and fills a bar."""
     import setup_ap
     import update
+    _wait_quiet()
     held = [panel]
 
     def show(lines):
@@ -45,6 +172,7 @@ def station_saved(root="/sd"):
 def offer(panel=None):
     """Open the confirm screen. The setup radio starts only after house."""
     import setup_ap
+    _wait_quiet()
     setup_ap.offer(panel)
 
 
@@ -62,6 +190,7 @@ def check(root="/sd", panel=None):
     import setup_ap
     import tlsclient
     import update
+    _wait_quiet()
     shared = panel is not None
     if shared:
         setup_ap._held[0] = panel

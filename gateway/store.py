@@ -100,9 +100,48 @@ def _merge_books(stored, incoming):
     return out
 
 
-def merge_progress(data_dir, incoming):
+def _clean_card(card):
+    if not isinstance(card, dict):
+        return None
+    free = card.get("free")
+    total = card.get("total")
+    if isinstance(free, bool) or not isinstance(free, int) or free < 0:
+        return None
+    if isinstance(total, bool) or not isinstance(total, int) or total < 0:
+        return None
+    files = []
+    raw = card.get("files")
+    if not isinstance(raw, list):
+        return None
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        size = item.get("size")
+        ident = item.get("book_id")
+        if not isinstance(name, str) or "/" in name or "\\" in name:
+            continue
+        if not name.lower().endswith(".epbk"):
+            continue
+        if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            continue
+        if not _hex_key(ident):
+            continue
+        files.append({"name": name, "size": size, "book_id": ident})
+    return {"free": free, "total": total, "files": files}
+
+
+def saved_card(data_dir):
+    stored = _read_json(progress_path(data_dir))
+    card = stored.get("card") if isinstance(stored, dict) else None
+    return card if isinstance(card, dict) else None
+
+
+def merge_progress(data_dir, incoming, card=None):
     """Keep the newer last_read for each book. A tie keeps the stored place."""
     stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
     have = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
     sent = incoming if isinstance(incoming, dict) else {}
     profiles = {}
@@ -110,7 +149,13 @@ def merge_progress(data_dir, incoming):
         if not _stem(name):
             continue
         profiles[name] = _merge_books(have.get(name), sent.get(name))
-    _write(progress_path(data_dir), json.dumps({"profiles": profiles}).encode("utf-8"))
+    cleaned = _clean_card(card)
+    if cleaned is None:
+        cleaned = _clean_card(stored.get("card"))
+    obj = {"profiles": profiles}
+    if cleaned is not None:
+        obj["card"] = cleaned
+    _write(progress_path(data_dir), json.dumps(obj).encode("utf-8"))
     return profiles
 
 

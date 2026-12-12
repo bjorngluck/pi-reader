@@ -244,7 +244,10 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(path, "/progress")
             self.assertEqual(headers["X-Code"], "home-code")
             sent = json.loads(body.decode("utf-8"))
-            reply = {"time": 1760000000, "profiles": sent["profiles"]}
+            self.assertIn("free", sent["card"])
+            self.assertIn("total", sent["card"])
+            self.assertIsInstance(sent["card"]["files"], list)
+            reply = {"time": 1760000000, "profiles": sent["profiles"], "card": sent["card"]}
             return 200, json.dumps(reply).encode("utf-8")
 
         def fake_get(_gateway, path, headers):
@@ -281,6 +284,108 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(update.pull_books(tmp), ["Up to date"])
         finally:
             tlsclient.tls_get, tlsclient.tls_save, tlsclient.tls_post, update._wait_joined, update._set_clock = real
+
+    def test_post_card_sends_the_card_and_skips_books(self):
+        import tlsclient
+        real = (tlsclient.tls_get, tlsclient.tls_post, update._wait_joined, update._set_clock)
+        seen = {}
+
+        def fake_get(*_a):
+            raise AssertionError("books")
+
+        def fake_post(_gateway, path, body, headers=None):
+            self.assertEqual(path, "/progress")
+            sent = json.loads(body.decode("utf-8"))
+            seen["card"] = sent["card"]
+            reply = {"time": 1760000000, "profiles": sent["profiles"], "card": sent["card"]}
+            return 200, json.dumps(reply).encode("utf-8")
+
+        tlsclient.tls_get = fake_get
+        tlsclient.tls_post = fake_post
+        update._wait_joined = lambda _root, _setup: ""
+        update._set_clock = lambda: True
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                _card(tmp)
+                when = update.post_card(tmp)
+        finally:
+            tlsclient.tls_get, tlsclient.tls_post, update._wait_joined, update._set_clock = real
+        self.assertEqual(when, 1760000000)
+        self.assertIn("free", seen["card"])
+        self.assertEqual(seen["card"]["files"], [])
+
+    def test_day_post_runs_on_a_new_day_and_skips_the_same_day(self):
+        import time
+        import home
+        real = update.post_card
+        today = int(time.time()) // 86400
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                home.cover_shut()
+                self.assertTrue(home.day_due(tmp))
+                update.store_day(tmp, today)
+                home.cover_shut()
+                self.assertFalse(home.day_due(tmp))
+                update.store_day(tmp, today - 1)
+                home.cover_shut()
+                self.assertTrue(home.day_due(tmp))
+                update.post_card = lambda _root, _paint=None: None
+                self.assertFalse(home.post_day(tmp, object(), wait=True))
+                self.assertFalse(home.day_due(tmp))
+                self.assertEqual(update.saved_day(tmp), today - 1)
+                home.cover_shut()
+                self.assertTrue(home.day_due(tmp))
+                when = int(time.time())
+                update.post_card = lambda _root, _paint=None: when
+                self.assertTrue(home.post_day(tmp, object(), wait=True))
+                self.assertEqual(update.saved_day(tmp), when // 86400)
+                home.cover_shut()
+                self.assertFalse(home.day_due(tmp))
+        finally:
+            update.post_card = real
+            home.cover_shut()
+
+    def test_day_post_keeps_the_page_and_marks_the_corner(self):
+        import time
+        import threading
+        import home
+        import link
+        import main
+        started = threading.Event()
+        release = threading.Event()
+        paints = []
+
+        def fake(_root, paint=None):
+            paints.append(paint)
+            started.set()
+            release.wait(3)
+            return None
+
+        real = update.post_card
+        update.post_card = fake
+        try:
+            home.cover_shut()
+            self.assertEqual(main.MARK_TEXT["send"], "Sync")
+            with tempfile.TemporaryDirectory() as tmp:
+                self.assertTrue(home.post_day(tmp, object()))
+                self.assertTrue(started.wait(2))
+                self.assertTrue(home.sending())
+                self.assertEqual(link.mode(), "send")
+                self.assertEqual(paints, [None])
+                self.assertFalse(home.day_due(tmp))
+                release.set()
+                deadline = time.time() + 2
+                while home.sending() and time.time() < deadline:
+                    time.sleep(0.02)
+                self.assertFalse(home.sending())
+                self.assertEqual(link.mode(), "")
+        finally:
+            release.set()
+            update.post_card = real
+            deadline = time.time() + 2
+            while home.sending() and time.time() < deadline:
+                time.sleep(0.02)
+            home.cover_shut()
 
     def test_pull_books_keeps_the_newer_place(self):
         import tlsclient

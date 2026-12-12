@@ -1393,6 +1393,30 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(saved["other"], 1)
         self.assertEqual(again["full_every"], 11)
 
+    def test_storage_lists_free_space_and_deletes_the_book(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            name = _lib(tmp, "Demo", (0xA0,))
+            path = os.path.join(tmp, "books", name)
+            key = main.book_id(path)
+            os.makedirs(os.path.join(tmp, "profiles"))
+            with open(os.path.join(tmp, "profiles", "default.json"), "w", encoding="utf-8") as handle:
+                json.dump({key: {"offset": 0, "size_px": 17, "last_read": 0}}, handle)
+            rows, names = main.storage_rows(tmp)
+            self.assertTrue(rows[0].endswith("MB free"))
+            self.assertEqual(names, [name])
+            self.assertIn("Demo", rows[1])
+            screens = self._screens(tmp, [
+                "home", "next", "next", "menu", "next", "next", "menu",
+                "next", "menu", "home",
+            ])
+            self.assertFalse(os.path.exists(path))
+            with open(os.path.join(tmp, "profiles", "default.json"), encoding="utf-8") as handle:
+                saved = json.load(handle)
+            self.assertNotIn(key, saved)
+            self.assertTrue(screens[-1][0].endswith("MB free"))
+            self.assertFalse(main.drop_book(tmp, "../" + name))
+            self.assertFalse(main.drop_book(tmp, "nested/" + name))
+
     def test_later_rows_do_not_start_setup(self):
         called = []
         real = main.home.offer
@@ -1401,7 +1425,7 @@ class LibraryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
                 screens = self._screens(tmp, [
-                    "home", "next", "next", "menu", "next", "next", "menu", "menu",
+                    "home", "next", "next", "menu", "next", "next", "next", "menu", "menu",
                 ])
         finally:
             main.home.offer = real
@@ -1440,7 +1464,7 @@ class LibraryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
                 screens = self._screens(tmp, [
-                    "home", "next", "next", "menu", "next", "next", "next", "menu",
+                    "home", "next", "next", "menu", "next", "next", "next", "next", "menu",
                 ])
         finally:
             main.home.check = real
@@ -1463,7 +1487,7 @@ class LibraryTests(unittest.TestCase):
                 _lib(tmp, "Old", (0xA0,))
                 screens = self._screens(tmp, [
                     "home", "next", "next", "menu",
-                    "next", "next", "menu",
+                    "next", "next", "next", "menu",
                     "home", "prev", "menu",
                 ])
         finally:

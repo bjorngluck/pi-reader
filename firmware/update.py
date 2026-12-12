@@ -58,7 +58,10 @@ def _copy_files(root, flash):
 def _exchange_places(root, gateway, code):
     """Post local profiles and store the merged copy. Returns (ok, unix time)."""
     import tlsclient
-    body = json.dumps({"profiles": _local_profiles(root)}).encode("utf-8")
+    body = json.dumps({
+        "profiles": _local_profiles(root),
+        "card": _card(root),
+    }).encode("utf-8")
     try:
         status, payload = tlsclient.tls_post(
             gateway, "/progress", body, headers={"X-Code": code.decode("utf-8")})
@@ -377,6 +380,110 @@ def _progress(show, name, index, count):
             pass
 
     return tick
+
+
+def post_card(root="/sd", paint=None):
+    """Post profiles and the card. The radio is off again when this returns."""
+    try:
+        return _post_card(root, paint)
+    finally:
+        import setup_ap
+        setup_ap.radio_off()
+
+
+def _post_card(root, paint):
+    """Join, then one progress post. Book files stay where they are."""
+    import setup_ap
+    reason = _wait_joined(root, setup_ap)
+    if reason:
+        return None
+    if paint is not None:
+        try:
+            paint(["Syncing"])
+        except Exception:
+            pass
+    if not _set_clock():
+        return None
+    gateway = _gateway(root)
+    if not gateway.startswith("https://"):
+        return None
+    code = _secret(root)
+    if code is None:
+        return None
+    ok, when = _exchange_places(root, gateway, code)
+    if not ok:
+        return None
+    if not _set_from_gateway(when):
+        _set_clock()
+    if isinstance(when, bool) or not isinstance(when, int):
+        return None
+    return when
+
+
+def saved_day(root):
+    data = _read(root, "day.json")
+    if not isinstance(data, dict):
+        return None
+    day = data.get("day")
+    if isinstance(day, bool) or not isinstance(day, int) or day < 0:
+        return None
+    return day
+
+
+def store_day(root, day):
+    _write_json(_path(root, "day.json"), {"day": int(day)})
+
+
+def _card(root):
+    """Free and total bytes, plus each book name, size, and id."""
+    import os
+    free = 0
+    total = 0
+    try:
+        st = os.statvfs(root)
+        fr = st[1] or st[0]
+        total = int(st[2] * fr)
+        free = int(st[4] * fr)
+    except OSError:
+        pass
+    files = []
+    folder = _path(root, "books")
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        names = []
+    for name in sorted(names):
+        if "/" in name or "\\" in name or not name.lower().endswith(".epbk"):
+            continue
+        path = _path(folder, name)
+        try:
+            size = os.stat(path)[6]
+        except OSError:
+            continue
+        ident = _book_key(path)
+        if ident is None:
+            continue
+        files.append({"name": name, "size": int(size), "book_id": ident})
+    return {"free": free, "total": total, "files": files}
+
+
+def _book_key(path):
+    try:
+        handle = open(path, "rb")
+    except OSError:
+        return None
+    try:
+        handle.seek(52)
+        raw = handle.read(16)
+    finally:
+        handle.close()
+    if len(raw) != 16:
+        return None
+    digits = "0123456789abcdef"
+    out = ""
+    for byte in raw:
+        out += digits[byte >> 4] + digits[byte & 15]
+    return out
 
 
 def pull_books(root="/sd", show=None):

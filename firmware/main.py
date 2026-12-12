@@ -34,7 +34,7 @@ MENU_PAD_Y = 12
 MENU_GAP = 14
 MARK_W = 8
 # Same 8px type as the battery number. A bitmap here never showed up.
-MARK_TEXT = {"up": "Wi-Fi", "wait": "...", "ap": "AP", "down": "No"}
+MARK_TEXT = {"up": "Wi-Fi", "wait": "...", "ap": "AP", "down": "No", "send": "Sync"}
 MARKS = {
     "up": (
         0b01111100,
@@ -384,6 +384,83 @@ def _hex_key(key):
 def save_profile(root, name, profile):
     _mkdir(_join(root, "profiles"))
     _replace_json(_profile_path(root, name), profile)
+
+
+def card_bytes(root):
+    """(free, total) from the card, or None when the space cannot be read."""
+    try:
+        st = os.statvfs(root)
+    except OSError:
+        return None
+    fr = st[1] or st[0]
+    return int(st[4] * fr), int(st[2] * fr)
+
+
+def space_label(free):
+    """Megabytes still free, for the first storage row."""
+    if not isinstance(free, int) or isinstance(free, bool) or free < 0:
+        return "Space unknown"
+    return "%d MB free" % (free // (1024 * 1024))
+
+
+def storage_rows(root):
+    """Free-space label, then one label per book. Names line up with the book rows."""
+    space = card_bytes(root)
+    free = space[0] if space else None
+    rows = [space_label(free)]
+    names = []
+    titles, files = list_library(root)
+    for title in titles:
+        for _size, name in files[title]:
+            try:
+                nbytes = os.stat(_book_path(root, name))[6]
+            except OSError:
+                nbytes = 0
+            rows.append("%s %s" % (title, _size_label(nbytes)))
+            names.append(name)
+    return rows, names
+
+
+def _size_label(nbytes):
+    if nbytes >= 1024 * 1024:
+        return "%d MB" % (nbytes // (1024 * 1024))
+    if nbytes >= 1024:
+        return "%d KB" % (nbytes // 1024)
+    return "%d B" % nbytes
+
+
+def drop_book(root, name):
+    """Remove one book under /books and its id from every profile."""
+    if not isinstance(name, str) or not name or "/" in name or "\\" in name:
+        return False
+    if name in (".", "..") or not name.lower().endswith(".epbk"):
+        return False
+    folder = _join(root, "books")
+    path = _join(folder, name)
+    prefix = folder if folder.endswith("/") else folder + "/"
+    if not path.startswith(prefix) or path[len(prefix):] != name:
+        return False
+    key = ""
+    try:
+        key = book_id(path)
+    except Exception:
+        key = ""
+    try:
+        os.remove(path)
+    except OSError:
+        return False
+    if _hex_key(key):
+        _forget_book(root, key)
+    return True
+
+
+def _forget_book(root, key):
+    for name in list_profiles(root):
+        profile = load_profile(root, name)
+        if key not in profile:
+            continue
+        del profile[key]
+        save_profile(root, name, profile)
 
 
 def save_active(root, name, book="", page=None):
@@ -1548,6 +1625,25 @@ def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, vie
         image = list_image(rows, nav["set"])
         shown = (rows[nav["set"]], None)
         polarity = 0
+    elif view == "storage":
+        rows, _names = storage_rows(root)
+        cursor = nav.get("store", 0)
+        if cursor < 0 or cursor >= len(rows):
+            cursor = 0
+        image = list_image(rows, cursor)
+        shown = (rows[cursor], None)
+        polarity = 0
+    elif view == "drop":
+        lines = [
+            "Delete %s?" % (nav.get("gone") or ""),
+            "",
+            "Press home to delete",
+            "",
+            "Press menu to keep",
+        ]
+        image = text_image(lines)
+        shown = (lines[0], None)
+        polarity = 0
     elif view == "refresh":
         label = str(nav["draft"])
         image = list_image([label], 0)
@@ -1671,6 +1767,9 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
                 _report(exc)
             return go(view)
         if key == "menu" and set_i == 2:
+            nav["store"] = 0
+            return go("storage")
+        if key == "menu" and set_i == 3:
             try:
                 nav["lines"] = home.fetch_books(nav.get("root", "/sd"), panel)
             except Exception as exc:
@@ -1688,6 +1787,32 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
         if key == "menu":
             nav["lines"] = [home.later_line()]
             return go("note")
+        return keep()
+    if view == "storage":
+        rows, names = storage_rows(nav.get("root", "/sd"))
+        cursor = nav.get("store", 0)
+        if cursor < 0 or cursor >= len(rows):
+            cursor = 0
+        if key == "home":
+            return go(top)
+        if key == "next" and cursor < len(rows) - 1:
+            nav["store"] = cursor + 1
+            return go(view)
+        if key == "prev" and cursor > 0:
+            nav["store"] = cursor - 1
+            return go(view)
+        if key == "menu" and cursor > 0 and (cursor - 1) < len(names):
+            nav["gone"] = names[cursor - 1]
+            return go("drop")
+        return keep()
+    if view == "drop":
+        if key == "home":
+            if drop_book(nav.get("root", "/sd"), nav.get("gone")):
+                nav["rescan"] = True
+            nav["store"] = 0
+            return go("storage")
+        if key == "menu":
+            return go("storage")
         return keep()
     if view == "refresh":
         if key == "home":
@@ -1953,6 +2078,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             if not getattr(panel, "rail_on", True):
                 from_sleep = True
         elif reed.value() == 0 and pressed["name"] is None and _fresh_low(pins, last) is None:
+            home.cover_shut()
             if hasattr(panel, "power_off"):
                 panel.power_off()
             else:
@@ -1969,6 +2095,8 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 continue
             from_sleep = True
         else:
+            if home.day_due(root):
+                home.post_day(root, panel)
             key = poll(pins, last)
             if key is None:
                 if not getattr(panel, "rail_on", True):

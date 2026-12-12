@@ -2,7 +2,16 @@
 
 
 def mode():
-    """'ap' while the setup radio is up, 'up' when joined, 'wait' while connect() is retrying."""
+    """'ap' while the setup radio is up, 'up' when joined, 'wait' while connect() is retrying.
+
+    'send' while the daily post owns the station. That path does not touch the radio.
+    """
+    try:
+        import home
+        if home.sending():
+            return "send"
+    except Exception:
+        pass
     try:
         import network
     except ImportError:
