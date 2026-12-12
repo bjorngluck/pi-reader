@@ -29,7 +29,7 @@ import zipfile
 from xml.etree import ElementTree as ET
 
 from bs4 import BeautifulSoup, NavigableString, Comment, Tag
-from PIL import Image, ImageDraw, ImageFont, features
+from PIL import Image, ImageDraw, ImageFont, ImageOps, features
 from PIL import BdfFontFile
 import PIL
 
@@ -622,6 +622,17 @@ def cmd_preview(args):
     print(json.dumps(report, indent=2))
 
 
+def cover_bits(path):
+    """Shelf cover: crop to 184x204, Floyd-Steinberg to 1 bit. Upright, rows MSB first, 1 = white."""
+    im = ImageOps.exif_transpose(Image.open(path))
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+        im = Image.alpha_composite(bg, im)
+    im = ImageOps.fit(im.convert("L"), (bookfmt.COVER_W, bookfmt.COVER_H), Image.Resampling.LANCZOS)
+    return im.convert("1", dither=Image.Dither.FLOYDSTEINBERG).tobytes()
+
+
 def build(args):
     t0 = time.perf_counter()
     blocks, images = load_input(args.input)
@@ -658,8 +669,9 @@ def build(args):
         "source_name": os.path.basename(args.input),
     }
     codec = bookfmt.CODEC_NAMES[args.codec]
+    cover = cover_bits(args.cover) if getattr(args, "cover", "") else None
     stats, size = bookfmt.write_book(args.output, raws, toc, params, codec, args.polarity,
-                                     book_id, args.hs_window, args.hs_lookahead)
+                                     book_id, args.hs_window, args.hs_lookahead, cover=cover)
     return {"pages": len(pages), "toc": toc, "page_sizes": stats, "file_size": size,
             "render_times": times, "t_parse": t_parse, "t_layout": t_layout,
             "raws": raws, "params": params}
@@ -712,6 +724,7 @@ def build_parser():
     p.set_defaults(font="dejavu", size=17)  # hinted TrueType: cleanest mono output
     p.add_argument("--hs-window", type=int, default=8)
     p.add_argument("--hs-lookahead", type=int, default=4)
+    p.add_argument("--cover", default="", help="png or jpg for the reader shelf")
     p.set_defaults(func=cmd_build)
     return ap
 

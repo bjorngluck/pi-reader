@@ -42,7 +42,7 @@ def _python():
     return sys.executable
 
 
-def render_book(src, dest, size):
+def render_book(src, dest, size, cover=None):
     """Build one PackBits book with the reader page format."""
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     cmd = [
@@ -51,6 +51,8 @@ def render_book(src, dest, size):
         "--size", str(int(size)),
         "--codec", "packbits",
     ]
+    if cover:
+        cmd += ["--cover", cover]
     subprocess.run(cmd, check=True)
 
 
@@ -79,7 +81,7 @@ def _drop(path):
         pass
 
 
-def render_capture(src, dest, size, timeout=1800):
+def render_capture(src, dest, size, timeout=1800, cover=None):
     """Render to <dest>.part and move it into place only when it worked."""
     part = dest + ".part"
     os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -89,6 +91,8 @@ def render_capture(src, dest, size, timeout=1800):
         "--size", str(int(size)),
         "--codec", "packbits",
     ]
+    if cover:
+        cmd += ["--cover", cover]
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -101,7 +105,7 @@ def render_capture(src, dest, size, timeout=1800):
     os.replace(part, dest)
 
 
-def add_book(src, dest_dir, size, title=None, render=None):
+def add_book(src, dest_dir, size, title=None, render=None, cover=None):
     """Convert `src` and write `<title>.s<px>.epbk` into `dest_dir`."""
     if not os.path.isfile(src):
         raise SystemExit("input")
@@ -110,7 +114,10 @@ def add_book(src, dest_dir, size, title=None, render=None):
     dest = os.path.join(dest_dir, name)
     if render is None:
         render = render_book
-    render(src, dest, size)
+    if cover:
+        render(src, dest, size, cover=cover)
+    else:
+        render(src, dest, size)
     if not os.path.isfile(dest):
         raise SystemExit("render")
     return dest

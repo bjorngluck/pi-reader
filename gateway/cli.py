@@ -175,13 +175,14 @@ def cmd_publish(argv, cfg):
 
 def cmd_books(argv, cfg):
     if len(argv) < 2 or argv[0] != "add":
-        print("usage: books add FILE --size 17 [--title TITLE]")
+        print("usage: books add FILE --size 17 [--title TITLE] [--cover IMAGE]")
         print("FILE is a .txt, .epub, or .pdf")
         return 2
     src = argv[1]
     size = 17
     title = None
     dest = None
+    cover = None
     i = 2
     while i < len(argv):
         arg = argv[i]
@@ -191,15 +192,18 @@ def cmd_books(argv, cfg):
         elif arg == "--title":
             title = argv[i + 1]
             i += 2
+        elif arg == "--cover":
+            cover = argv[i + 1]
+            i += 2
         elif arg == "--dest":
             dest = argv[i + 1]
             i += 2
         else:
-            print("usage: books add FILE --size 17 [--title TITLE]")
+            print("usage: books add FILE --size 17 [--title TITLE] [--cover IMAGE]")
             print("FILE is a .txt, .epub, or .pdf")
             return 2
     folder = dest or books.books_dir(cfg)
-    path = books.add_book(src, folder, size, title)
+    path = books.add_book(src, folder, size, title, cover=cover)
     print(os.path.basename(path))
     return 0
 

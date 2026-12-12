@@ -23,6 +23,10 @@ POLARITY_WHITE_IS_1 = 0
 POLARITY_BLACK_IS_1 = 1
 
 W, H = 800, 480
+COVER_MAGIC = b"EPCV"
+COVER_W, COVER_H = 184, 204
+COVER_BYTES = COVER_W // 8 * COVER_H  # 4692
+COVER_HEAD = struct.Struct("<4sHH")
 PAGE_BYTES = W * H // 8  # 48000
 
 
@@ -116,7 +120,7 @@ def decode_page(payload, codec, hs_w=8, hs_l=4):
 
 # ---------------------------------------------------------------- writer
 
-def write_book(path, pages, toc, params, codec, polarity, book_id, hs_w=8, hs_l=4):
+def write_book(path, pages, toc, params, codec, polarity, book_id, hs_w=8, hs_l=4, cover=None):
     """pages: list of (raw_bytes, anchor, start_char). toc: list of (first_page, title).
 
     book_id is 16 bytes: the first 16 bytes of SHA-256 of the normalized source.
@@ -163,6 +167,10 @@ def write_book(path, pages, toc, params, codec, polarity, book_id, hs_w=8, hs_l=
     assert len(blob) == file_size
     with open(path, "wb") as f:
         f.write(blob)
+        if cover:
+            if len(cover) != COVER_BYTES:
+                raise ValueError("cover size")
+            f.write(COVER_HEAD.pack(COVER_MAGIC, COVER_W, COVER_H) + bytes(cover))
     return stats, file_size
 
 

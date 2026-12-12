@@ -185,10 +185,11 @@ class Jobs:
         if job is None:
             return
         self._update(jid, state="running", started=int(self._now()))
+        pending = self._src(job) + ".cover"
         try:
             books.add_book(
                 self._src(job), self.books_dir, job["size"], title=job["title"],
-                render=self._render)
+                render=self._render, cover=pending if os.path.isfile(pending) else None)
             try:
                 self._keep_cover(job)
             except OSError:
