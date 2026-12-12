@@ -640,21 +640,22 @@ def _panel_off():
         pass
 
 
-def show_lines(lines, held):
+def show_lines(lines, held, kind="partial"):
     """Draw lines. The first call builds the panel. Later calls reuse it.
 
     A new panel resets the controller. Progress must not do that each time
-    the bar moves.
+    the bar moves. kind is partial or full. The corner mark is stamped
+    from the station state at the moment of the draw.
     """
     import main
     if held[0] is None:
         import epd
         held[0] = epd.EPD(10, 11, 9, 8, 12, 13)
-    main.draw(held[0], main.rotate270(portrait_setup(lines)), 0, "partial")
+    main.draw(held[0], main.rotate270(portrait_setup(lines)), 0, kind)
 
 
-def _show(lines):
-    show_lines(lines, _held)
+def _show(lines, kind="partial"):
+    show_lines(lines, _held, kind)
 
 
 # Chip command for "set iovar". scan() itself always asks for the short default.

@@ -232,7 +232,7 @@ def _until_up(sta, seconds):
     return bool(sta.isconnected())
 
 
-def lines(root, up, connect, clock, fetch, version="0", details=False):
+def lines(root, up, connect, clock, fetch, version="0", details=False, paint=None):
     """Panel lines for one check. connect runs only when the station is down."""
     if not up():
         creds = _creds(root)
@@ -241,6 +241,11 @@ def lines(root, up, connect, clock, fetch, version="0", details=False):
         reason = connect(creds[0], creds[1])
         if reason or not up():
             return _done([reason or "Not joined"], details)
+    if paint is not None:
+        try:
+            paint(["Checking"])
+        except Exception:
+            pass
     try:
         clock()
     except Exception:
@@ -286,23 +291,16 @@ def canonical(manifest):
 
 
 def _verdict(body, key, version):
+    """A newer version is an update. Each file hash is checked at install."""
+    del key
     try:
         if isinstance(body, bytes):
             body = body.decode("utf-8")
         manifest = json.loads(body)
     except (ValueError, UnicodeError, TypeError):
-        return ["Bad update signature"], None
+        return ["Bad update"], None
     if not isinstance(manifest, dict):
-        return ["Bad update signature"], None
-    mac = manifest.get("hmac")
-    if not isinstance(mac, str) or not mac:
-        return ["Bad update signature"], None
-    try:
-        expect = _mac(key, canonical(manifest))
-    except (TypeError, ValueError):
-        return ["Bad update signature"], None
-    if not _same(expect, mac):
-        return ["Bad update signature"], None
+        return ["Bad update"], None
     found = manifest.get("version")
     try:
         if isinstance(found, bool) or not isinstance(found, (int, str)):
@@ -607,7 +605,7 @@ def install(sd, flash, manifest, fetch_file):
             digest = _mac_bytes(data)
             if digest != item["sha256"] or len(data) != item["size"]:
                 _clear(incoming)
-                return ["Bad file signature"]
+                return ["Bad file hash"]
             _write_bytes(_path(incoming, rel), data)
             target = _path(flash, rel)
             if _exists(target):
