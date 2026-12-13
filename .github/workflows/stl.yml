@@ -1,0 +1,86 @@
+name: stl
+
+on:
+  push:
+    paths:
+      - 'case/**'
+  pull_request:
+    paths:
+      - 'case/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OpenSCAD
+        run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y openscad
+
+      - name: Export STLs
+        run: |
+          set -o pipefail
+          ./case/export_stl.sh | tee /tmp/export_stl.log
+          if grep -q FAILED /tmp/export_stl.log; then
+            echo "export reported FAILED"
+            exit 1
+          fi
+
+      - name: Check expected STLs
+        run: |
+          missing=0
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            if [ ! -s "$f" ]; then
+              echo "missing or empty: $f"
+              missing=1
+            fi
+          done <<'EOF'
+          case/stl/back.stl
+          case/stl/front.stl
+          case/stl/bezel.stl
+          case/stl/cover.stl
+          case/stl/backer.stl
+          case/stl/screen_pad.stl
+          case/stl/battery_insert.stl
+          case/stl/amigo_pwr_plunger.stl
+          case/stl/caps.stl
+          case/stl/coupon_back_corner.stl
+          case/stl/coupon_corner.stl
+          case/stl/coupon_bezel_corner.stl
+          case/stl/coupon_button_front.stl
+          case/stl/coupon_pad.stl
+          case/stl/coupon_cover_corner.stl
+          case/stl/print/back.stl
+          case/stl/print/front.stl
+          case/stl/print/bezel.stl
+          case/stl/print/cover.stl
+          case/stl/print/backer.stl
+          case/stl/print/screen_pad.stl
+          case/stl/print/battery_insert.stl
+          case/stl/print/amigo_pwr_plunger.stl
+          case/stl/print/caps_black.stl
+          case/stl/print/caps_white.stl
+          case/stl/print/coupon_back_corner.stl
+          case/stl/print/coupon_corner.stl
+          case/stl/print/coupon_bezel_corner.stl
+          case/stl/print/coupon_button_front.stl
+          case/stl/print/coupon_pad.stl
+          case/stl/print/coupon_cover_corner.stl
+          case/stl/print/coupon_cap_black.stl
+          case/stl/print/coupon_cap_white.stl
+          case/stl/print/coupons/coupon_fit_zip_anchor.stl
+          case/stl/print/coupons/coupon_fit_pwr.stl
+          EOF
+          exit "$missing"
+
+      - name: Upload STLs
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi-reader-stl
+          path: case/stl/**
+          if-no-files-found: error

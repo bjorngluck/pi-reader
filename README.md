@@ -18,6 +18,12 @@ Coding agents: read [docs/CONVENTIONS.md](docs/CONVENTIONS.md) before any change
 - `firmware/` the device image: `epd.py`, `sdcard.py`, and `main.py`
 - `gateway/` HTTPS update service. Books are a later stage
 - `case/`, `hardware/`, `docs/`
+- `bench/` Pi Zero 2 W refresh and current test scripts
+- `bench/pico/` Pico 2 W panel, SD, sleep, and gauge scripts (`bench/pico/README.md`)
+- `app/` Pico 2 W reader (milestone 1: one book, next and previous, sleep)
+- `tools/fake_sd/` desktop SD image and simulator for `app/`
+- `firmware/pico/` points at `app/` (bench scripts stay in `bench/pico/`)
+- `hardware/`, `case/`, `docs/` (current case: print STLs in [`case/stl/print/`](case/stl/print/), assembly STLs in [`case/stl/`](case/stl/), renders in [`case/png/`](case/png/). Writeup: [`docs/hardware-design.md`](docs/hardware-design.md), [`docs/decisions.md`](docs/decisions.md), [`docs/print-guide.md`](docs/print-guide.md), [`docs/bom.md`](docs/bom.md))
 
 ## What the reader does now
 
