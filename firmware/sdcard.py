@@ -315,13 +315,22 @@ class SDCard:
                 raise OSError(5)  # EIO
             offset = 0
             mv = memoryview(buf)
-            while nblocks:
-                # receive the data, keeping the card selected until CMD12:
-                # some cards lose bit alignment if CS is released between
-                # the blocks of a multi-block read
-                self.readinto(mv[offset : offset + 512], False)
-                offset += 512
-                nblocks -= 1
+            try:
+                while nblocks:
+                    # receive the data, keeping the card selected until CMD12:
+                    # some cards lose bit alignment if CS is released between
+                    # the blocks of a multi-block read
+                    self.readinto(mv[offset : offset + 512], False)
+                    offset += 512
+                    nblocks -= 1
+            except BaseException:
+                try:
+                    self.cmd(12, 0, skip1=True)
+                except Exception:
+                    pass
+                self.cs(1)
+                self.spi.write(b"\xff")
+                raise
             if self.cmd(12, 0, skip1=True):
                 raise OSError(5)  # EIO
 
