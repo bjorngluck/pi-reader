@@ -77,7 +77,7 @@ The check runs only when Settings, Check for updates is confirmed. It does not r
 - A normal manifest cannot replace the protected files: `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, `wifi.json`, `reader.json`, and the two root PEMs. Replacing those takes `publish --core`. `reader.json` and `wifi.json` are never published.
 - A new image is a trial. If it does not reach a good sleep within 3 boots, the previous image is restored.
 
-The gateway listen port stays 10443. Set `GATEWAY_PORT` in `gateway/deploy/.env`. The name is `pi-reader.hacknow.info`.
+The gateway listen port stays 10443. Set `GATEWAY_PORT` in `gateway/deploy/.env`. The name is `your-gateway.example`.
 
 ### 9. Book sync
 

@@ -2257,7 +2257,11 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             paint("partial")
             remember()
         elif prev_view == "page" and view != "page":
-            paint("full" if view == "titles" else "partial")
+            if view == "titles":
+                partials = 0
+                paint("full")
+            else:
+                paint("partial")
         elif view == "page":
             if _cold(panel):
                 kind = "full"
@@ -2265,9 +2269,17 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 kind, partials = plan(partials, every)
             paint(kind)
             remember()
-        else:
-            kind = "full" if from_sleep or view == "titles" else "partial"
+        elif view == "titles" and (from_sleep or prev_view != "titles"):
+            partials = 0
+            paint("full")
+        elif view == "titles":
+            if _cold(panel):
+                kind = "full"
+            else:
+                kind, partials = plan(partials, every)
             paint(kind)
+        else:
+            paint("full" if from_sleep else "partial")
 
 
 def main():
