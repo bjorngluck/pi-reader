@@ -15,7 +15,7 @@ def main(argv):
         return cli.main(argv[1:])
     src = None
     dest = None
-    version = "0"
+    version = None
     key_path = None
     channel = "dev"
     i = 1
@@ -39,13 +39,15 @@ def main(argv):
         elif arg == "--core":
             i += 1
         else:
-            print("usage: publish.py --src DIR --dest DIR --version V --key FILE [--core]")
+            print("usage: publish.py --src DIR --dest DIR [--version V] --key FILE [--core]")
             print("       publish.py pair")
             return 2
     if not src or not dest or not key_path:
-        print("usage: publish.py --src DIR --dest DIR --version V --key FILE [--core]")
+        print("usage: publish.py --src DIR --dest DIR [--version V] --key FILE [--core]")
         return 2
-    args = ["publish", "--src", src, "--dest", dest, "--version", version, "--key", key_path, "--channel", channel]
+    args = ["publish", "--src", src, "--dest", dest, "--key", key_path, "--channel", channel]
+    if version is not None:
+        args.extend(["--version", version])
     return cli.main(args)
 
 

@@ -30,7 +30,7 @@ On the host, from a checkout:
 
 ```
 python3 tools/publish.py pair
-python3 tools/publish.py --src DIR --dest /srv/pi-reader/releases --version 1 --key /srv/pi-reader/reader.key --channel dev
+python3 tools/publish.py --src DIR --dest /srv/pi-reader/releases --key /srv/pi-reader/reader.key --channel dev
 ```
 
 `DIR` is the tree to ship. The reader posts a pairing code to `/pair` during phone setup, then stores the returned key on the card. Do not pass `app`. `./flash.sh` copies the setup code and the public roots. It does not copy `wifi.json` or `reader.json`.
@@ -42,7 +42,7 @@ docker compose run --rm gateway pair
 docker compose run --rm gateway publish --channel dev
 ```
 
-`pair` prints a one-time code that expires in 10 minutes. The reader posts that code to `/pair` and stores the returned key in its protected config. A code that is expired or already used is rejected. Every publish is a full release and includes `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, and both root certs. The root certs land at the flash root. `--core` is accepted and changes nothing. `reader.json`, `wifi.json`, and `*.key` are never published.
+`pair` prints a one-time code that expires in 10 minutes. The reader posts that code to `/pair` and stores the returned key in its protected config. A code that is expired or already used is rejected. Publish counts up from the last published manifest by itself, `--version` is an optional override, and the reader only installs a higher number. Every publish is a full release and includes `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, and both root certs. The root certs land at the flash root. `--core` is accepted and changes nothing. `reader.json`, `wifi.json`, and `*.key` are never published.
 
 ## Run
 
