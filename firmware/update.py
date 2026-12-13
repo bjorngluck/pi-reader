@@ -237,6 +237,8 @@ def _until_up(sta, seconds):
 
 def lines(root, up, connect, clock, fetch, version="0", details=False, paint=None):
     """Panel lines for one check. connect runs only when the station is down."""
+    import gc
+    gc.collect()
     if not up():
         creds = _creds(root)
         if creds is None:
@@ -693,66 +695,149 @@ NEVER = {"wifi.json", "reader.json"}
 
 
 def install(sd, flash, manifest, fetch_file):
-    """Copy a verified manifest onto flash. The previous files stay on the card."""
+    """Write the update flag on flash. The next boot downloads the files."""
+    del fetch_file
     planned, reason = _plan(manifest)
     if reason:
         return [reason]
-    incoming = _path(sd, "update/incoming")
-    prev = _path(sd, "update/prev")
-    _clear(incoming)
-    _clear(prev)
-    saved = []
-    created = []
-    try:
-        for item in planned:
-            rel = item["path"]
-            data = fetch_file(rel)
-            if not isinstance(data, (bytes, bytearray)):
-                data = bytes(data)
-            digest = _mac_bytes(data)
-            if digest != item["sha256"] or len(data) != item["size"]:
-                _clear(incoming)
-                return ["Bad file hash"]
-            _write_bytes(_path(incoming, rel), data)
-            target = _path(flash, rel)
-            if _exists(target):
-                _write_bytes(_path(prev, rel), _read_bytes(target))
-                saved.append(rel)
-            else:
-                created.append(rel)
-        _write_json(_path(sd, "update/trial.json"), {
-            "version": manifest.get("version"),
-            "boots": 0,
-            "files": saved,
-            "created": created,
-        })
-        for item in planned:
-            rel = item["path"]
-            _write_bytes(_path(flash, rel), _read_bytes(_path(incoming, rel)))
-    except Exception:
-        _restore(sd, flash)
-        return ["Install failed"]
-    return ["Installed", str(manifest.get("version")), "Close the cover once"]
+    _write_json(_path(flash, "update.json"), {
+        "version": str(manifest["version"]),
+        "gateway": _gateway(sd),
+        "files": planned,
+    })
+    return ["Installed", str(manifest["version"]), "Restarting"]
 
 
 def boot(sd, flash):
-    """Commit a trial that slept, or restore it after three boots without sleep."""
-    trial = _read(sd, "update/trial.json")
-    if not isinstance(trial, dict):
+    """Download a confirmed update onto flash, then reset into it."""
+    flag = _read(flash, "update.json")
+    if not isinstance(flag, dict):
         return ""
-    if _exists(_path(sd, "slept")):
-        _clear(_path(sd, "update"))
-        _remove(_path(sd, "slept"))
-        return "committed"
-    boots = trial.get("boots")
-    if isinstance(boots, bool) or not isinstance(boots, int):
-        boots = 0
-    if boots >= 3:
-        _restore(sd, flash)
-        return "rolled back"
-    trial["boots"] = boots + 1
-    _write_json(_path(sd, "update/trial.json"), trial)
-    return "trial"
+    reason = "error"
+    fresh = []
+    try:
+        import os
+        try:
+            os.listdir("/sd")
+        except OSError:
+            from machine import Pin, SPI
+            import sdcard
+            spi = SPI(0, baudrate=1000000, sck=Pin(18), mosi=Pin(19), miso=Pin(16))
+            card = sdcard.SDCard(spi, Pin(17, Pin.OUT))
+            os.mount(card, "/sd")
+        import setup_ap
+        import tlsclient
+        import gc
+        gc.collect()
+        if _wait_joined(sd, setup_ap) != "":
+            reason = "wifi"
+            raise OSError("wifi")
+        if _set_clock() is not True:
+            reason = "clock"
+            raise OSError("clock")
+        gateway = flag["gateway"]
+        files = flag["files"]
+        for item in files:
+            rel = item["path"]
+            target = _path(flash, rel)
+            if _exists(target) and _file_sha256(target) == item["sha256"]:
+                gc.collect()
+                continue
+            new = target + ".new"
+            try:
+                status = tlsclient.tls_save(gateway, "/files/" + rel, {}, new)
+            except Exception:
+                reason = "download"
+                raise
+            if status != 200:
+                reason = "download"
+                raise OSError("download")
+            size, digest = _file_measure(new)
+            if size != item["size"] or digest != item["sha256"]:
+                reason = "hash"
+                raise OSError("hash")
+            fresh.append(rel)
+            gc.collect()
+    except Exception:
+        _abort_update(flash, flag, reason)
+        return ""
+    try:
+        import os
+        ordered = []
+        tail = []
+        for rel in fresh:
+            target = _path(flash, rel)
+            new = target + ".new"
+            base = rel.replace("\\", "/").rsplit("/", 1)[-1]
+            if base == "version.py":
+                tail.append((target, new))
+            else:
+                ordered.append((target, new))
+        for target, new in ordered + tail:
+            if _exists(target):
+                os.remove(target)
+            os.rename(new, target)
+        _remove(_path(flash, "update.json"))
+        import setup_ap
+        setup_ap.radio_off()
+        import machine
+        machine.reset()
+    except Exception:
+        import machine
+        machine.reset()
+    return ""
+
+
+def _abort_update(flash, flag, reason):
+    """Drop a failed download and reset into the firmware that is already there."""
+    files = []
+    if isinstance(flag, dict) and isinstance(flag.get("files"), list):
+        files = flag["files"]
+    for item in files:
+        if not isinstance(item, dict):
+            continue
+        rel = item.get("path")
+        if isinstance(rel, str) and rel:
+            _remove(_path(flash, rel) + ".new")
+    _remove(_path(flash, "update.json"))
+    try:
+        import setup_ap
+        setup_ap.radio_off()
+    except Exception:
+        pass
+    try:
+        import setup_ap
+        setup_ap._show(["Update failed: " + reason], "full")
+    except Exception:
+        pass
+    import time
+    time.sleep(4)
+    import machine
+    machine.reset()
+
+
+def _file_measure(path):
+    """Size and sha256 of path, read in 1024 byte blocks."""
+    import binascii
+    import hashlib
+    digest = hashlib.sha256()
+    size = 0
+    handle = open(path, "rb")
+    try:
+        while True:
+            block = handle.read(1024)
+            if not block:
+                break
+            digest.update(block)
+            size += len(block)
+    finally:
+        handle.close()
+    return size, binascii.hexlify(digest.digest()).decode()
+
+
+def _file_sha256(path):
+    _size, digest = _file_measure(path)
+    return digest
 
 
 def reset():
@@ -784,26 +869,6 @@ def _plan(manifest):
                 return None, "Refused a protected file"
         planned.append({"path": rel.replace("\\", "/"), "sha256": digest, "size": size})
     return planned, ""
-
-
-def _restore(sd, flash):
-    trial = _read(sd, "update/trial.json")
-    files = []
-    created = []
-    if isinstance(trial, dict):
-        files = trial.get("files") or []
-        created = trial.get("created") or []
-    for rel in files:
-        if not _safe_rel(rel):
-            continue
-        backup = _path(sd, "update/prev/" + rel)
-        if _exists(backup):
-            _write_bytes(_path(flash, rel), _read_bytes(backup))
-    for rel in created:
-        if _safe_rel(rel):
-            _remove(_path(flash, rel))
-    _clear(_path(sd, "update"))
-    _remove(_path(sd, "slept"))
 
 
 def _safe_rel(rel):
