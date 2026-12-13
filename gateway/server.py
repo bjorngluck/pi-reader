@@ -4,6 +4,7 @@
 
 import hashlib
 import hmac
+import html
 import json
 import logging
 import os
@@ -11,10 +12,11 @@ import signal
 import ssl
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote
+from urllib.parse import parse_qs, quote, unquote
 
 import gateway.books as books
 import gateway.jobs as jobmod
+import gateway.library as library
 import gateway.sign as sign
 import gateway.store as store
 import gateway.web as web
@@ -24,6 +26,7 @@ log = logging.getLogger("gateway")
 OPEN = {"/health"}
 UPLOAD_MAX = 32 * 1024 * 1024
 LOGIN_MAX = 4096
+BOOK_POST_MAX = 3 * 1024 * 1024
 
 
 def _safe(root, rel):
@@ -43,6 +46,7 @@ class Gateway:
         self.data_dir = data_dir
         self._now = now or __import__("time").time
         os.makedirs(self.data_dir, exist_ok=True)
+        self.books_dir = os.path.join(publish_dir, "books")
         self._jobs = None
         self._jobs_lock = threading.Lock()
         self.upload_lock = threading.Lock()
@@ -81,6 +85,18 @@ class Gateway:
             if name.endswith(".epbk") and os.path.isfile(os.path.join(folder, name)):
                 found.append(name)
         found.sort()
+        return found
+
+    def library(self):
+        """Name, byte size and cover id of every book. The reader uses this to see what changed."""
+        found = []
+        for name in self.book_names():
+            path = self.book_path(name)
+            try:
+                size = os.path.getsize(path)
+            except (OSError, TypeError):
+                continue
+            found.append({"name": name, "size": size, "cover": books.cover_hash(path)})
         return found
 
     def book_path(self, name):
@@ -187,6 +203,15 @@ def make_handler(gateway):
                 token = web.csrf_token(gateway.data_dir, self._ui_cookie())
                 self._ui_send(web.page("Upload", "upload", web.upload_body(gateway, token)))
                 return
+            if path.startswith("/ui/book/"):
+                title = path[len("/ui/book/"):]
+                token = web.csrf_token(gateway.data_dir, self._ui_cookie())
+                body = web.book_body(gateway, token, title)
+                if body is None:
+                    self._send(404, b"", "text/plain")
+                    return
+                self._ui_send(web.page(title, "books", body))
+                return
             if path == "/ui/jobs":
                 queue = gateway.jobs()
                 self._ui_send(web.page(
@@ -253,7 +278,82 @@ def make_handler(gateway):
             if path == "/ui/upload":
                 self._ui_upload(length)
                 return
+            if path == "/ui/book":
+                self._ui_book(length)
+                return
             self._send(404, b"", "text/plain")
+
+        def _ui_book(self, length):
+            if not self._ui_on():
+                return
+            cookie = self._ui_cookie()
+            if not web.valid_cookie(gateway.data_dir, cookie, gateway.now()):
+                self._drain(length)
+                self._ui_go("/ui/login")
+                return
+            query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            if not web.csrf_ok(gateway.data_dir, cookie, (query.get("t") or [""])[0]):
+                self._drain(length)
+                self._send(403, b"", "text/plain")
+                return
+            if length <= 0:
+                self._send(411, b"", "text/plain")
+                return
+            if length > BOOK_POST_MAX:
+                self._drain(length)
+                self._send(413, b"", "text/plain")
+                return
+            if not gateway.upload_lock.acquire(False):
+                self._drain(length)
+                self._send(503, b"", "text/plain")
+                return
+
+            def again(message, status=400):
+                self._ui_send(web.page(
+                    "Books", "books", "<p><b>%s</b></p>" % html.escape(message) + web.books_body(gateway)),
+                    status=status)
+
+            try:
+                body = self.rfile.read(length)
+                fields, why = web.check_book(web.parse_form(self.headers.get("Content-Type", ""), body))
+                del body
+                if fields is None:
+                    again(why)
+                    return
+                title = fields["title"]
+                queue = gateway.jobs()
+                if queue.busy(title):
+                    again("A job for this title is still running.", 409)
+                    return
+                where = "/ui/book/" + quote(title)
+                try:
+                    if fields["action"] == "delete":
+                        library.delete(gateway.data_dir, gateway.books_dir, fields["name"])
+                        where = "/ui/books"
+                    elif fields["action"] == "rename":
+                        new = library.rename(gateway.data_dir, gateway.books_dir, title, fields["new"])
+                        where = "/ui/book/" + quote(new)
+                    elif fields["action"] == "cover":
+                        library.set_cover(gateway.data_dir, gateway.books_dir, title, fields["cover"])
+                    else:
+                        if not books.renderer_ready():
+                            again("The renderer is not installed in this gateway.", 503)
+                            return
+                        job, why = queue.resize(title, fields["size"])
+                        if job is None:
+                            again(why, 409)
+                            return
+                        where = "/ui/jobs"
+                except (ValueError, RuntimeError) as exc:
+                    again(str(exc)[:200], 400)
+                    return
+                except OSError as exc:
+                    log.info("book change failed: %s", type(exc).__name__)
+                    again("The change failed.", 500)
+                    return
+            finally:
+                gateway.upload_lock.release()
+            self._ui_go(where)
 
         def _ui_upload(self, length):
             if not self._ui_on():
@@ -346,6 +446,12 @@ def make_handler(gateway):
                     self._send(404, b"", "text/plain")
                     return
                 self._send(200, body, "application/octet-stream")
+                return
+            if path == "/library":
+                if not gateway.accepts_code(self.headers.get("X-Code")):
+                    self._send(401, b"", "text/plain")
+                    return
+                self._send(200, json.dumps(gateway.library()).encode("utf-8"), "application/json")
                 return
             if path == "/books" or path.startswith("/books/"):
                 if not gateway.accepts_code(self.headers.get("X-Code")):
