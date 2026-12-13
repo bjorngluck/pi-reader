@@ -1785,17 +1785,17 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
             shelf -= 1
             return go(view)
         if key == "menu" and shelf == 0:
+            set_i = 0
+            return go("settings")
+        if key == "menu" and shelf == 1:
+            return go("titles")
+        if key == "menu" and shelf == 2:
             name = nav.get("resume") or ""
             opened = _open_saved(nav.get("root", "/sd"), titles, files, places, name, None)
             if opened is None:
                 return keep()
             t_i, s_i, new_page, new_count = opened
             return go("page", name, new_page, new_count, t_i=t_i, s_i=s_i)
-        if key == "menu" and shelf == 1:
-            return go("titles")
-        if key == "menu" and shelf == 2:
-            set_i = 0
-            return go("settings")
         return keep()
     if view == "settings":
         rows = home.settings_rows(home.station_saved(nav.get("root", "/sd")))
@@ -1808,18 +1808,13 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
             set_i -= 1
             return go(view)
         if key == "menu" and set_i == 0:
-            draft = nav.get("every", FULL_EVERY)
-            return go("refresh")
-        if key == "menu" and set_i == 1:
             try:
-                home.offer(panel)
+                nav["lines"] = home.check(nav.get("root", "/sd"), panel)
             except Exception as exc:
                 _report(exc)
-            return go(view)
-        if key == "menu" and set_i == 2:
-            nav["store"] = 0
-            return go("storage")
-        if key == "menu" and set_i == 3:
+                nav["lines"] = ["Check failed"]
+            return go("note")
+        if key == "menu" and set_i == 1:
             try:
                 nav["lines"] = home.fetch_books(nav.get("root", "/sd"), panel, pressed)
             except Exception as exc:
@@ -1827,13 +1822,18 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
                 nav["lines"] = ["Sync failed"]
             nav["rescan"] = True
             return go("note")
+        if key == "menu" and set_i == 2:
+            nav["store"] = 0
+            return go("storage")
+        if key == "menu" and set_i == 3:
+            draft = nav.get("every", FULL_EVERY)
+            return go("refresh")
         if key == "menu" and set_i == len(rows) - 1:
             try:
-                nav["lines"] = home.check(nav.get("root", "/sd"), panel)
+                home.offer(panel)
             except Exception as exc:
                 _report(exc)
-                nav["lines"] = ["Check failed"]
-            return go("note")
+            return go(view)
         if key == "menu":
             nav["lines"] = [home.later_line()]
             return go("note")

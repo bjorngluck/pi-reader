@@ -1,13 +1,13 @@
 # Labels for the top list. The book loop stays free of the radio.
 
-TOP = ("Continue reading", "Books", "Settings")
+TOP = ("Settings", "Books", "Continue reading")
 REFRESH_MIN = 1
 REFRESH_MAX = 99
 
 
 def settings_rows(saved):
     state = "saved" if saved else "not set"
-    return ("Refresh", "Wi-Fi, " + state, "Storage", "Sync books", "Check for updates")
+    return ("Check for updates", "Sync books", "Storage", "Refresh", "Wi-Fi, " + state)
 
 
 def later_line():
