@@ -2,6 +2,18 @@
 
 import json
 
+
+def _main():
+    try:
+        import __main__ as mod
+        if hasattr(mod, "draw"):
+            return mod
+    except ImportError:
+        pass
+    import main
+    return main
+
+
 SSID = "pi-reader"
 SETUP_URL = "http://192.168.4.1"
 GATEWAY_DEFAULT = "https://gateway.example.com:10443"
@@ -106,7 +118,7 @@ def layout(lines):
     Glyphs are twice the 8px font, so 16px. That is half the 32px block.
     Long sentences wrap. The block sits in the middle.
     """
-    import main
+    main = _main()
     scale = 2
     gap = 8
     pieces = []
@@ -434,7 +446,7 @@ def run(root="/sd"):
         if root != "/sd":
             print("setup failed")
             return
-        import main
+        main = _main()
         if main.mount_sd() is not True:
             print("setup failed")
             return
@@ -511,7 +523,7 @@ def _read_json(path):
 
 def portrait_setup(lines):
     """White 480x800 with the setup lines in the middle."""
-    import main
+    main = _main()
     buf = bytearray(b"\xff" * (main.PORTRAIT_ROW * main.PORTRAIT_H))
     for text, scale, x, y in layout(lines):
         _stamp(buf, text, x, y, scale)
@@ -519,7 +531,7 @@ def portrait_setup(lines):
 
 
 def _stamp(buf, text, x, y, scale):
-    import main
+    main = _main()
     try:
         import framebuf
     except ImportError:
@@ -568,7 +580,7 @@ def choice_for(key, _menu_down=False):
 
 def _wait_choice():
     """Home starts the access point. Menu opens the book. USB stays up."""
-    import main
+    main = _main()
     main.pressed["name"] = None
     pins = main.make_pins()
     last = {}
@@ -647,7 +659,7 @@ def show_lines(lines, held, kind="partial"):
     the bar moves. kind is partial or full. The corner mark is stamped
     from the station state at the moment of the draw.
     """
-    import main
+    main = _main()
     if held[0] is None:
         import epd
         held[0] = epd.EPD(10, 11, 9, 8, 12, 13)
