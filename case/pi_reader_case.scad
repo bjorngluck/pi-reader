@@ -424,7 +424,7 @@ cap_w = 10;  cap_h = 12;  cap_r = 2;
 //        (10.0 x 12.0 -> 10.3 x 12.3), so the gap to the unchanged lid hole (10.6 x 12.6) drops from 0.3 to 0.15 per side.
 //        The caps are also cap_taller higher on top (2 layers of 0.2): height 2.0 -> 2.4, the top stands 0.4 above the lid face.
 //        Colour swap moves up with it: body to 2.0, last 0.4 is the icon and the edge ring. Flange, lid holes and funnel unchanged.
-cap_grow = 0.15;
+cap_grow = 0.05;
 cap_taller = 0.4;
 cap_clear = 0.3;  cap_pretravel = 0.3;
 cap_flange_extra = 0.8;  cap_flange_t = 0.8;   // flange 0.8 wide past the stem, 0.8 thick, then a 45 degree cone (height = width) up to the stem
@@ -659,6 +659,28 @@ module ins_locator(c) {
 module lpost2d(p) { union() { translate(p) circle(d = boss_d); translate([case_x0 - 1, p[1] - boss_d / 2]) square([p[0] - case_x0 + 1, boss_d]); } }
 module rpost2d(p) { union() { translate(p) circle(d = boss_d); translate([p[0], p[1] - boss_d / 2]) square([case_x1 + 1 - p[0], boss_d]); } }
 module post2d(p) { if (p[0] < (case_x0 + case_x1) / 2) lpost2d(p); else rpost2d(p); }
+
+// ---- rev8 (Bjorn's rev 7 print feedback) ----
+// 1. Lid post roots: the bezel recess used to cut straight through every post footprint, so each post only hung on the plate outside the recess.
+//    The recess now leaves the post footprint (and the two ribs below) solid up to the plate skin, so the root is bonded over the whole footprint.
+// 2. Two small triangular ribs per post run along the inside wall strip (inside only, x stays 0.2 clear of the tray ledge, 0.9 clear of the glass ring).
+// 3. The black bezel is notched 0.3 per side around every post and rib footprint (all heights: body, ring, ears).
+// Outside footprint, post positions, hole sizes, post bottoms (z_boss), tongue, groove and everything on the tray stay as rev 7.
+rev8_clear = 0.3;            // bezel to post/rib clearance per side
+rib_in = 2.5;                // rib starts this far from the post centre line (inside the post)
+rib_len = 3.0;               // rib sticks out this far past the post edge (along the wall)
+rib_h = 4.0;                 // rib height below the plate underside at the post
+rib_xa = 6.7;  rib_xb = 9.0; // left rib x range (right posts mirror about the case centre): 0.2 clear of the tray ledge (6.5), 0.4 clear of the cell insert (10.4)
+function post_is_left(p) = p[0] < (case_x0 + case_x1) / 2;
+function rib_x(p) = post_is_left(p) ? [rib_xa, rib_xb] : [case_x0 + case_x1 - rib_xb, case_x0 + case_x1 - rib_xa];
+function rib_sides(p) = [for (s = [-1, 1]) if (p[1] + s * (boss_d / 2 + rib_len) > 4 && p[1] + s * (boss_d / 2 + rib_len) < case_h - 4) s];
+module rib_foot2d(p) { x = rib_x(p); for (s = rib_sides(p)) translate([x[0], min(p[1] + s * rib_in, p[1] + s * (boss_d / 2 + rib_len))]) square([x[1] - x[0], abs(boss_d / 2 + rib_len - rib_in)]); }
+module post_keep2d(p) { post2d(p); rib_foot2d(p); }
+module post_ribs(p) {
+    x = rib_x(p);
+    for (s = rib_sides(p)) translate([x[0], p[1], z_plate_in + 0.01]) rotate([90, 0, 90]) linear_extrude(x[1] - x[0])
+        polygon([[s * rib_in, 0], [s * rib_in, -rib_h - 0.01], [s * (boss_d / 2 + rib_len), 0]]);
+}
 module sd_box(q) { translate([q[0], q[1], q[2]]) cube([q[3] - q[0], q[4] - q[1], q[5] - q[2]]); }
 module sd_walls() {   // v0.4n microSD pocket walls, board frame as sd_coupon.scad, sunk 0.4 into the floor like the other pockets
     x0 = -sd_fit - sd_wall;  x1 = sd_l + sd_fit;  y0 = -sd_fit - sd_wall;  y1 = sd_w + sd_fit;  z0 = back_floor - 0.4;
@@ -739,11 +761,12 @@ module front() {   // the LID: flat plate with window, recess, holes, plus tongu
             translate([0, 0, z_plate_in]) linear_extrude(front_plate) outline2d();
             joint_tongue();
             for (p = wpost_pts) translate([0, 0, z_boss]) linear_extrude(z_split - z_boss + 0.01) intersection() { outline2d(); post2d(p); }
+            for (p = wpost_pts) post_ribs(p);
             for (p = spine_mags()) translate([p[0], p[1], p[2] - mag_pocket_t - mag_roof]) linear_extrude(z_plate_in - (p[2] - mag_pocket_t - mag_roof) + 0.01) square([mag_pad_w, mag_pad_l], center = true);
             if (btn_style == "strip") strip_lip();
         }
         // bezel recess on the INSIDE face of the plate (open toward the back, never on the bed face)
-        translate([0, 0, z_plate_in - 0.01]) linear_extrude(bez_t + 0.01) offset(delta = fit) bezel_outer2d();
+        translate([0, 0, z_plate_in - 0.01]) linear_extrude(bez_t + 0.01) difference() { offset(delta = fit) bezel_outer2d(); for (p = wpost_pts) post_keep2d(p); }   // rev8: posts and ribs stay solid through the recess
         // viewing window cut right through the clear plate (hazy PETG must not sit in front of the screen), chamfered outside edge
         hull() {
             translate([win_x0 - win_cut_extra, win_y0 - win_cut_extra, z_plate_in - 0.02]) cube([win_w + 2 * win_cut_extra, win_h + 2 * win_cut_extra, front_plate - win_chamfer + 0.02]);
@@ -759,7 +782,8 @@ module front() {   // the LID: flat plate with window, recess, holes, plus tongu
 // ============================ BEZEL (BLACK PETG, prints outer face down) ============================
 // 0.6 body in the recess, a ring around the glass and backer hanging down to the backer underside,
 // and two lugs that carry the left cover magnets (pockets open to the inside).
-module bezel() {
+module bezel() { difference() { bezel_rev7(); translate([0, 0, z_backer_bot - 1]) linear_extrude(z_plate_in + bez_t - z_backer_bot + 2) offset(delta = rev8_clear) for (p = wpost_pts) post_keep2d(p); } }   // rev8: notch around posts and ribs
+module bezel_rev7() {
     difference() {
         union() {
             translate([0, 0, z_plate_in]) linear_extrude(bez_t) bezel2d();
