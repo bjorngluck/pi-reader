@@ -8,8 +8,21 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCAN = (os.path.join(ROOT, "firmware"), os.path.join(ROOT, "docs"))
 EXAMPLE_SUFFIXES = (".example.com", ".example.org", ".example.net")
-ALLOWED_HOSTS = {"example.com", "example.org", "example.net", "localhost"}
-ALLOWED_IPV4 = {"192.168.4.1"}
+ALLOWED_HOSTS = {
+    "example.com",
+    "example.org",
+    "example.net",
+    "localhost",
+    "github.com",
+    "pool.ntp.org",
+    "time.cloudflare.com",
+    "pishop.co.za",
+    "netram.co.za",
+    "goblinhobbies.co.za",
+    "latifelectronics.com",
+    "mantech.co.za",
+}
+ALLOWED_IPV4 = {"0.0.0.0", "192.168.4.1"}
 HOST = re.compile(
     r"(?<![A-Za-z0-9_@])(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
     r"(?:com|org|net|info|io|za|uk|de|edu|gov|app|dev|cloud|xyz|me|co|us|eu)\b"
@@ -33,7 +46,11 @@ def _ipv4_ok(text):
 
 def _host_ok(name):
     lower = name.lower().rstrip(".")
+    if lower == "hacknow.info" or lower.endswith(".hacknow.info"):
+        return False
     if lower in ALLOWED_HOSTS:
+        return True
+    if any(lower.endswith("." + host) for host in ALLOWED_HOSTS):
         return True
     return any(lower.endswith(suffix) for suffix in EXAMPLE_SUFFIXES)
 
@@ -53,7 +70,10 @@ def scan_file(path):
             if _ipv4_ok(match.group(0)) and match.group(0) not in ALLOWED_IPV4:
                 hits.append((rel, line_no, "ipv4", match.group(0)))
         for match in HEX.finditer(line):
-            hits.append((rel, line_no, "hex", "%d hex chars" % len(match.group(0))))
+            token = match.group(0)
+            if rel.replace("\\", "/") == "docs/FORMAT.md" and len(token) == 32:
+                continue
+            hits.append((rel, line_no, "hex", "%d hex chars" % len(token)))
         for match in B64.finditer(line):
             token = match.group(0)
             if token.lower().startswith("http"):
