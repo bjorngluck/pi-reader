@@ -14,7 +14,7 @@ WORKDIR /opt/gateway
 COPY gateway/requirements-render.txt /opt/gateway/
 RUN pip install --no-cache-dir --root-user-action=ignore --only-binary=:all: -r /opt/gateway/requirements-render.txt
 
-COPY gateway/__init__.py gateway/__main__.py gateway/books.py gateway/cli.py gateway/config.py gateway/jobs.py gateway/server.py gateway/sign.py gateway/store.py gateway/web.py /opt/gateway/gateway/
+COPY gateway/__init__.py gateway/__main__.py gateway/books.py gateway/cli.py gateway/config.py gateway/jobs.py gateway/library.py gateway/server.py gateway/sign.py gateway/store.py gateway/web.py /opt/gateway/gateway/
 COPY renderer/render.py renderer/bookfmt.py /opt/gateway/renderer/
 COPY renderer/fonts/DejaVuSerif.ttf renderer/fonts/DejaVuSerif-Bold.ttf /opt/gateway/renderer/fonts/
 
