@@ -227,10 +227,11 @@ def books_body(gateway):
         cover = ""
         if jobs.cover_path(gateway.data_dir, title):
             cover = '<img src="/ui/cover/%s" alt="" width="48">' % html.escape(quote(title))
+        link = '<a href="/ui/book/%s">%s</a>' % (html.escape(quote(title)), html.escape(title))
         rows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            cover, html.escape(title), html.escape(size), html.escape(kb), html.escape(ident)))
+            cover, link, html.escape(size), html.escape(kb), html.escape(ident)))
     head = "<tr><th></th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
-        html.escape("Title"), html.escape("Size px"), html.escape("File size"), html.escape("Id"))
+        html.escape("Title"), html.escape("Text size px"), html.escape("File size"), html.escape("Id"))
     return "<table>%s%s</table>" % (head, "".join(rows))
 
 
@@ -359,7 +360,7 @@ def upload_body(gateway, token, message="", limit_mb=32):
         "%s<form method=\"post\" action=\"/ui/upload?t=%s\" enctype=\"multipart/form-data\">"
         "<p><label>Book (epub, pdf with text, or txt; up to %d MB) <input type=\"file\" name=\"book\" required></label></p>"
         "<p><label>Title <input name=\"title\" maxlength=\"80\"></label></p>"
-        "<p><label>Size px <select name=\"size\">%s</select></label></p>"
+        "<p><label>Text size px <select name=\"size\">%s</select></label></p>"
         "<p><label>Cover, optional (png or jpg, up to 2 MB) <input type=\"file\" name=\"cover\"></label></p>"
         "<p><button type=\"submit\">Convert</button></p></form>"
     ) % (note, html.escape(token), limit_mb, options)
@@ -376,5 +377,94 @@ def jobs_body(rows):
             html.escape(str(job.get("state", ""))), html.escape(str(job.get("error", ""))),
             html.escape(_utc(when))))
     head = "<tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
-        "Title", "Size px", "State", "Error", "Time")
+        "Title", "Text size px", "State", "Error", "Time")
     return "<table>%s%s</table>" % (head, "".join(out))
+
+
+def _book_form(token, title, action, inner):
+    return (
+        '<form method="post" action="/ui/book?t=%s" enctype="multipart/form-data">'
+        '<input type="hidden" name="action" value="%s"><input type="hidden" name="title" value="%s">%s</form>'
+    ) % (html.escape(token), action, html.escape(title), inner)
+
+
+def book_body(gateway, token, title, message=""):
+    """The page for one title, or None when no size of it exists."""
+    folder = os.path.join(gateway.publish_dir, "books")
+    files = books.title_files(folder, title)
+    if not files:
+        return None
+    note = "<p><b>%s</b></p>" % html.escape(message) if message else ""
+    shown = ""
+    if jobs.cover_path(gateway.data_dir, title):
+        shown = '<p><img src="/ui/cover/%s" alt="" width="96"></p>' % html.escape(quote(title))
+    rows = []
+    for size, name in files:
+        path = os.path.join(folder, name)
+        on_reader = "yes" if books.cover_hash(path) else "no"
+        gone = _book_form(token, title, "delete", (
+            '<input type="hidden" name="name" value="%s">'
+            '<label><input type="checkbox" name="sure" value="1" required> Delete</label> '
+            '<button type="submit">Delete</button>') % html.escape(name))
+        try:
+            nbytes = size_text(os.path.getsize(path))
+        except OSError:
+            nbytes = ""
+        rows.append("<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            size, html.escape(nbytes), on_reader, gone))
+    table = "<table><tr><th>Text size px</th><th>File size</th><th>Cover on reader</th><th></th></tr>%s</table>" % "".join(rows)
+    rename = _book_form(token, title, "rename", (
+        '<p><label>New title <input name="new" maxlength="80" required></label> '
+        '<button type="submit">Rename</button></p>'))
+    cover = _book_form(token, title, "cover", (
+        '<p><label>Cover (png or jpg, up to 2 MB) <input type="file" name="cover" required></label> '
+        '<button type="submit">Set cover</button></p>'))
+    if jobs.source_path(gateway.data_dir, title):
+        have = set(size for size, _name in files)
+        options = "".join('<option value="%d">%d</option>' % (n, n) for n in jobs.SIZES if n not in have)
+        again = _book_form(token, title, "size", (
+            '<p><label>Add text size px <select name="size">%s</select></label> '
+            '<button type="submit">Convert</button></p>') % options)
+    else:
+        again = "<p>%s</p>" % html.escape("The original file was not kept, so another text size needs a new upload.")
+    return note + shown + table + rename + cover + again
+
+
+def check_book(form):
+    """Returns (fields, "") or (None, reason). fields name the change to make."""
+    if form is None:
+        return None, "Bad form."
+
+    def text(name):
+        return form.get(name, ("", b""))[1].decode("utf-8", "replace").strip()
+
+    action = text("action")
+    title = text("title")
+    if action not in ("delete", "rename", "cover", "size") or jobs.clean_title(title) != title:
+        return None, "Bad request."
+    fields = {"action": action, "title": title}
+    if action == "delete":
+        name = text("name")
+        parts = books.split_name(name)
+        if parts is None or parts[0] != title or text("sure") != "1":
+            return None, "Tick the box to delete."
+        fields["name"] = name
+    elif action == "rename":
+        new = jobs.clean_title(text("new"))
+        if new is None:
+            return None, "The new title has no usable letters or digits."
+        fields["new"] = new
+    elif action == "cover":
+        data = form.get("cover", ("", b""))[1]
+        if jobs.cover_ext(data) is None:
+            return None, "The cover must be a png or jpg of 2 MB or less."
+        fields["cover"] = data
+    else:
+        try:
+            size = int(text("size"))
+        except ValueError:
+            size = 0
+        if size not in jobs.SIZES:
+            return None, "Text size must be %d to %d." % (jobs.SIZES[0], jobs.SIZES[-1])
+        fields["size"] = size
+    return fields, ""
