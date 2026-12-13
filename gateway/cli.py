@@ -135,7 +135,7 @@ def _key_bytes(path):
 
 def cmd_publish(argv, cfg):
     channel = "dev"
-    version = "0"
+    version = None
     src = None
     dest = None
     key_path = None
@@ -169,6 +169,13 @@ def cmd_publish(argv, cfg):
             return 2
     src = src or default_src(cfg)
     dest = dest or cfg["publish"]
+    if version is None:
+        previous = os.path.join(dest, "manifest.json")
+        if os.path.isfile(previous):
+            with open(previous, encoding="utf-8") as handle:
+                version = str(int(json.load(handle)["version"]) + 1)
+        else:
+            version = "1"
     if key_path:
         key = _key_bytes(key_path)
     else:
