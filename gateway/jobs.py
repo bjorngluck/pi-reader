@@ -26,6 +26,19 @@ def covers_dir(data_dir):
     return os.path.join(data_dir, "covers")
 
 
+def sources_dir(data_dir):
+    return os.path.join(data_dir, "sources")
+
+
+def source_path(data_dir, title):
+    """The kept original of a title, or None."""
+    for ext in BOOK_MAGIC:
+        path = os.path.join(sources_dir(data_dir), "%s.%s" % (title, ext))
+        if os.path.isfile(path):
+            return path
+    return None
+
+
 def clean_title(text, fallback=""):
     """The title as it will sit in the file name, or None when nothing is left."""
     text = (text or "").strip()[:TITLE_MAX] or str(fallback)[:TITLE_MAX]
@@ -120,6 +133,38 @@ class Jobs:
                 pass
         os.replace(pending, os.path.join(folder, "%s.%s" % (job["title"], job["cover"])))
 
+    def _keep_source(self, job):
+        """The original stays so the book can be rendered at another text size."""
+        folder = sources_dir(self.data_dir)
+        os.makedirs(folder, exist_ok=True)
+        for ext in BOOK_MAGIC:
+            try:
+                os.remove(os.path.join(folder, "%s.%s" % (job["title"], ext)))
+            except OSError:
+                pass
+        os.replace(self._src(job), os.path.join(folder, "%s.%s" % (job["title"], job["ext"])))
+
+    def busy(self, title):
+        with self._lock:
+            return any(
+                job.get("title") == title and job.get("state") in ACTIVE for job in self._jobs)
+
+    def resize(self, title, size):
+        """Queue the kept original of a title at another text size. Returns (job, "") or (None, reason)."""
+        found = source_path(self.data_dir, title)
+        if found is None:
+            return None, "The original file was not kept for this title."
+        with open(found, "rb") as handle:
+            data = handle.read()
+        cover = None
+        kind = None
+        stored = cover_path(self.data_dir, title)
+        if stored:
+            with open(stored, "rb") as handle:
+                cover = handle.read()
+            kind = stored.rsplit(".", 1)[-1]
+        return self.submit(title, size, found.rsplit(".", 1)[-1], data, cover=cover, cover_kind=kind)
+
     def _src(self, job):
         return os.path.join(uploads_dir(self.data_dir), "%s.%s" % (job["id"], job["ext"]))
 
@@ -192,6 +237,10 @@ class Jobs:
                 render=self._render, cover=pending if os.path.isfile(pending) else None)
             try:
                 self._keep_cover(job)
+            except OSError:
+                pass
+            try:
+                self._keep_source(job)
             except OSError:
                 pass
             self._update(jid, state="done", error="", finished=int(self._now()))
