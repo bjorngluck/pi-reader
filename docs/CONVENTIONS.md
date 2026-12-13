@@ -63,7 +63,7 @@ Buffer names: _stash
 
 Import allowlist: json, os, sys, gc, time, machine, network, socket, ssl, select, hashlib, binascii, struct, framebuf, micropython, errno, random, math, _thread, rp2, ntptime, __main__
 
-Other firmware modules may import each other. `hashlib` is sha256 only: `digest()` then `binascii.hexlify`. `hexdigest` is forbidden. `hmac` is forbidden. `traceback` is allowed only inside `try/except ImportError`, as a host fallback.
+Other firmware modules may import each other. `hashlib` is sha256 only: `digest()` then `binascii.hexlify`. `hexdigest` is forbidden. `hmac` is forbidden. `traceback` is allowed only as a host fallback: inside `try/except ImportError`, or in a block that checks `sys.print_exception` before the import.
 
 ## boot.py
 

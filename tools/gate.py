@@ -134,8 +134,43 @@ def _version_ok(binary):
     return True, detail
 
 
+def _strip_decorators(src_dir, dest_dir):
+    """Copy a firmware tree and drop viper/native decorators in the copy.
+
+    The unix port rejects those decorators. The real tree is left unchanged.
+    mpy-cross still compiles the original files for the Pico.
+    """
+    shutil.copytree(src_dir, dest_dir)
+    counts = {"micropython.viper": 0, "micropython.native": 0}
+    tokens = tuple("@" + name for name in counts)
+    for dirpath, dirnames, names in os.walk(dest_dir):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        for name in names:
+            if not name.endswith(".py"):
+                continue
+            path = os.path.join(dirpath, name)
+            with open(path, encoding="utf-8") as handle:
+                lines = handle.readlines()
+            kept = []
+            changed = False
+            for line in lines:
+                parts = line.strip().split()
+                head = parts[0] if parts else ""
+                if head in tokens:
+                    counts[head[1:]] += 1
+                    changed = True
+                    continue
+                kept.append(line)
+            if changed:
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.writelines(kept)
+    return counts
+
+
 def _sim_one(binary, heap, firmware_dir):
     with tempfile.TemporaryDirectory() as tmp:
+        sim_dir = os.path.join(tmp, "firmware")
+        stripped = _strip_decorators(firmware_dir, sim_dir)
         result = os.path.join(tmp, "result.txt")
         ok, detail = _run(
             [
@@ -144,7 +179,7 @@ def _sim_one(binary, heap, firmware_dir):
                 "heapsize=%s" % heap,
                 SIM,
                 FAKES,
-                firmware_dir,
+                sim_dir,
                 result,
             ],
             90,
@@ -153,10 +188,13 @@ def _sim_one(binary, heap, firmware_dir):
         if os.path.isfile(result):
             body = open(result, encoding="utf-8").read().strip()
         if body.startswith("fail"):
-            return {"passed": False, "largest_free_block": None, "detail": body}
-        if not ok:
-            return {"passed": False, "largest_free_block": None, "detail": detail or body}
-        return {"passed": True, "largest_free_block": None, "detail": body or "ok"}
+            out = {"passed": False, "largest_free_block": None, "detail": body}
+        elif not ok:
+            out = {"passed": False, "largest_free_block": None, "detail": detail or body}
+        else:
+            out = {"passed": True, "largest_free_block": None, "detail": body or "ok"}
+        out["decorators_stripped"] = stripped
+        return out
 
 
 def _upgrade(binary, heap, candidate):
@@ -234,6 +272,10 @@ def main():
         "largest_free_block": {
             "upgrade_from": upgrade_from.get("largest_free_block"),
             "upgrade_next": upgrade_next.get("largest_free_block"),
+        },
+        "decorators_stripped": {
+            "upgrade_from": upgrade_from.get("decorators_stripped"),
+            "upgrade_next": upgrade_next.get("decorators_stripped"),
         },
         "steps": steps,
         "passed": passed,
