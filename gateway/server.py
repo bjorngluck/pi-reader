@@ -440,7 +440,7 @@ def make_handler(gateway):
             if path == "/ui" or path.startswith("/ui/"):
                 self._ui_get(path)
                 return
-            if path.startswith("/files/") and path.endswith(".py"):
+            if path.startswith("/files/") and (path.endswith(".py") or path.endswith(".pem")):
                 body = gateway.file(path[len("/files/"):])
                 if body is None:
                     self._send(404, b"", "text/plain")
