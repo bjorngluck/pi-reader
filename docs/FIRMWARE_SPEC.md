@@ -30,11 +30,11 @@ Why: only main knows when the book view needs the memory back.
 Check: new. Same scan as 1.3 plus a sim assertion: after each setup screen returns, gc.mem_alloc() is back to within 0.002 MB of before it was called.
 
 1.5 MUST reserve the stash and every other install buffer once, early, and reuse them for every file in an install.
-Reserve point: boot.py, first thing after the sleep, calls tlsclient.reserve(): gc.collect(), then bytearray(32768) held in tlsclient. tlsclient._save MUST take the stash from tlsclient and MUST NOT allocate its own.
+Reserve point: update.prepare(), not boot.py. It frees buffers, runs gc.collect(), then tlsclient.reserve() holds bytearray(32768). tlsclient._save MUST take the stash from tlsclient and MUST NOT allocate its own.
 Why: fragmentation. The stash was allocated per file after headers, when the heap was already cut up.
 Check: exists partly (stash is allocated in _save now, which is the bug). New: unit test asserts _save contains no bytearray( call and uses the reserved object, and the sim asserts that id(stash) is the same for every file in a two-file install.
 
-1.6 MUST, before any OTA download (check for updates, install, recovery), free everything not needed for the update, collect, then reserve, in this order, before the TLS connection opens:
+1.6 MUST, before any OTA download (check for updates, install, recovery), free everything not needed for the update, collect, then reserve, in this order, before the TLS connection opens. The 32 KB stash is never reserved at boot. update.prepare() frees buffers, runs gc.collect(), then reserves it. Sync books and Check for updates call prepare() and tlsclient.drop() in finally. Reading must never run with the stash held.
 a. Drop setup screen buffers, open book page data, decoded page, caches, cover bitmaps, sync leftovers and any partial result lists. main exposes one function free_for_update() that sets every one of them to None.
 b. gc.collect() twice.
 c. Assert largest free block >= STASH + TLS_MIN, where TLS_MIN is the measured peak TLS allocation (two 16 KB records plus handshake, measured on the sim and on device via report). If it fails, do not connect: show code M1 (rule 6) and return to the menu.

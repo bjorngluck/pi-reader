@@ -324,11 +324,15 @@ def fetch_books(root="/sd", panel=None, pressed=None):
         pressed["name"] = None
     live[0] = True
     try:
+        update.prepare()
         lines = update.pull_books(root, show)
     except Cancelled:
         lines = ["Cancelled"]
     except Exception as exc:
         lines = ["Sync failed: %s" % exc_name(exc)]
+    finally:
+        import tlsclient
+        tlsclient.drop()
     live[0] = False
     if known is not None:
         try:
@@ -483,6 +487,7 @@ def check(root="/sd", panel=None):
         quiet()
         return result or ["Check failed"]
     finally:
+        tlsclient.drop()
         if shared:
             setup_ap._held[0] = None
         else:

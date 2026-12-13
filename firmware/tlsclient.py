@@ -52,6 +52,14 @@ def reserve():
     return _stash
 
 
+def drop():
+    """Free the save stash after a check or sync that did not install."""
+    global _stash
+    _stash = None
+    import gc
+    gc.collect()
+
+
 def tls_save(gateway, path, headers, dest, ssl_module=None, opener=None, progress=None):
     """GET path and write the body to dest. Returns the HTTP status.
 
