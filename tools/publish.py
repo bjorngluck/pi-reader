@@ -17,7 +17,6 @@ def main(argv):
     dest = None
     version = "0"
     key_path = None
-    core = False
     channel = "dev"
     i = 1
     while i < len(argv):
@@ -38,7 +37,6 @@ def main(argv):
             channel = argv[i + 1]
             i += 2
         elif arg == "--core":
-            core = True
             i += 1
         else:
             print("usage: publish.py --src DIR --dest DIR --version V --key FILE [--core]")
@@ -48,8 +46,6 @@ def main(argv):
         print("usage: publish.py --src DIR --dest DIR --version V --key FILE [--core]")
         return 2
     args = ["publish", "--src", src, "--dest", dest, "--version", version, "--key", key_path, "--channel", channel]
-    if core:
-        args.append("--core")
     return cli.main(args)
 
 

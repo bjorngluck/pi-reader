@@ -42,7 +42,7 @@ docker compose run --rm gateway pair
 docker compose run --rm gateway publish --channel dev
 ```
 
-`pair` prints a one-time code that expires in 10 minutes. The reader posts that code to `/pair` and stores the returned key in its protected config. A code that is expired or already used is rejected. `--core` is required before `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, or the CA PEMs can be included. A normal release omits them. `reader.json` and `wifi.json` are never published.
+`pair` prints a one-time code that expires in 10 minutes. The reader posts that code to `/pair` and stores the returned key in its protected config. A code that is expired or already used is rejected. Every publish is a full release and includes `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, and both root certs. The root certs land at the flash root. `--core` is accepted and changes nothing. `reader.json`, `wifi.json`, and `*.key` are never published.
 
 ## Run
 
