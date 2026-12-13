@@ -11,6 +11,7 @@ import getpass
 
 import gateway.books as books
 import gateway.config as config
+import gateway.jobs as jobs
 import gateway.library as library
 import gateway.server as server
 import gateway.sign as sign
@@ -175,12 +176,42 @@ def cmd_publish(argv, cfg):
     return 0
 
 
+def _recover_covers(cfg, folder):
+    """Rebuild every shelf cover from the picture kept for that title."""
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        names = []
+    seen = []
+    for name in names:
+        parts = books.split_name(name)
+        if parts is None or parts[0] in seen:
+            continue
+        seen.append(parts[0])
+    failed = False
+    for title in seen:
+        path = jobs.cover_path(cfg["data"], title)
+        if not path:
+            continue
+        try:
+            with open(path, "rb") as handle:
+                library.set_cover(cfg["data"], folder, title, handle.read())
+        except (ValueError, OSError, RuntimeError) as exc:
+            print("%s %s" % (title, str(exc) or type(exc).__name__))
+            failed = True
+            continue
+        print("%s ok" % title)
+    return 1 if failed else 0
+
+
 def cmd_library(argv, cfg):
-    need = {"rm": 2, "mv": 3, "cover": 3}[argv[0]]
+    need = {"rm": 2, "mv": 3, "cover": 3, "recover": 1}[argv[0]]
     if len(argv) != need:
-        print("usage: books rm FILE | books mv OLD_TITLE NEW_TITLE | books cover TITLE IMAGE")
+        print("usage: books rm FILE | books mv OLD_TITLE NEW_TITLE | books cover TITLE IMAGE | books recover")
         return 2
     folder = books.books_dir(cfg)
+    if argv[0] == "recover":
+        return _recover_covers(cfg, folder)
     try:
         if argv[0] == "rm":
             library.delete(cfg["data"], folder, argv[1])
@@ -197,7 +228,7 @@ def cmd_library(argv, cfg):
 
 
 def cmd_books(argv, cfg):
-    if argv and argv[0] in ("rm", "mv", "cover"):
+    if argv and argv[0] in ("rm", "mv", "cover", "recover"):
         return cmd_library(argv, cfg)
     if len(argv) < 2 or argv[0] != "add":
         print("usage: books add FILE --size 17 [--title TITLE] [--cover IMAGE]")

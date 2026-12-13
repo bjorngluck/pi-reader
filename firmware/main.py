@@ -33,8 +33,8 @@ MENU_PAD_X = 16
 MENU_PAD_Y = 12
 MENU_GAP = 14
 COVER_W = 184
-COVER_H = 204
-COVER_BYTES = 4692
+COVER_H = 276
+COVER_BYTES = 6348
 MARK_W = 8
 # Same 8px type as the battery number. A bitmap here never showed up.
 MARK_TEXT = {"up": "Wi-Fi", "wait": "...", "ap": "AP", "down": "No", "send": "Sync"}
@@ -1298,14 +1298,15 @@ def shelf_layout(titles, cursor, width=PORTRAIT_W, height=PORTRAIT_H):
     margin = 32
     cols = 2
     box_w = (width - margin * 2 - gap) // cols
-    box_h = 220
+    box_h = COVER_H + 8
+    LABEL_H = 8 + 3 * (GLYPH * MENU_SCALE) + 2 * 4
     rows = (len(shown) + cols - 1) // cols
     block_w = box_w if len(shown) == 1 else cols * box_w + gap
     x0 = (width - block_w) // 2
     head = GLYPH * MENU_SCALE
-    total = head + 16 + rows * box_h + (rows - 1) * gap
+    total = head + 16 + rows * (box_h + LABEL_H) + (rows - 1) * gap
     y = (height - total) // 2 + head + 16
-    chars = (box_w - 24) // (GLYPH * MENU_SCALE)
+    chars = box_w // (GLYPH * MENU_SCALE)
     boxes = []
     for offset, index in enumerate(shown):
         col = offset % cols
@@ -1314,7 +1315,7 @@ def shelf_layout(titles, cursor, width=PORTRAIT_W, height=PORTRAIT_H):
             x = x0
         else:
             x = x0 + col * (box_w + gap)
-        by = y + row * (box_h + gap)
+        by = y + row * (box_h + LABEL_H + gap)
         label = _wrap_title(titles[index], chars, 3)
         boxes.append((x, by, box_w, box_h, label, index == cursor))
     return letter, boxes
@@ -1420,6 +1421,7 @@ def shelf_portrait(titles, cursor, root=None, files=None):
         hx = (PORTRAIT_W - head * len(letter)) // 2
         hy = boxes[0][1] - 16 - head
         _scaled_text(fb, letter, hx, hy, 0, MENU_SCALE)
+    LABEL_H = 8 + 3 * (GLYPH * MENU_SCALE) + 2 * 4
     for offset, (x, y, w, h, label, selected) in enumerate(boxes):
         if art is not None and _shelf_cover(root, files.get(titles[first + offset], ()), art):
             if selected:
@@ -1428,6 +1430,7 @@ def shelf_portrait(titles, cursor, root=None, files=None):
                 fb.rect(x, y, w, h, 0)
                 fb.rect(x + 1, y + 1, w - 2, h - 2, 0)
             fb.blit(pic, x + (w - COVER_W) // 2, y + (h - COVER_H) // 2)
+            _draw_wrapped(fb, label, x, y + h + 8, w, LABEL_H - 8, 0)
         elif selected:
             fb.fill_rect(x, y, w, h, 0)
             _draw_wrapped(fb, label, x, y, w, h, 1)
@@ -2231,7 +2234,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             paint("partial")
             remember()
         elif prev_view == "page" and view != "page":
-            paint("partial")
+            paint("full" if view == "titles" else "partial")
         elif view == "page":
             if _cold(panel):
                 kind = "full"
@@ -2240,7 +2243,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             paint(kind)
             remember()
         else:
-            kind = "full" if from_sleep else "partial"
+            kind = "full" if from_sleep or view == "titles" else "partial"
             paint(kind)
 
 
