@@ -8,6 +8,8 @@ import time
 import home
 
 PAGE = 48000
+# Decoded page, then the partial image. release() drops both before a download.
+_frames = [None, None]
 WIDTH = 800
 HEIGHT = 480
 PORTRAIT_W = 480
@@ -621,15 +623,27 @@ def plan(partials, every):
     return "partial", partials + 1
 
 
+def _frame(slot):
+    """The reused page buffer. Slot 0 is the decoded page, slot 1 the partial."""
+    buf = _frames[slot]
+    if buf is None or len(buf) != PAGE:
+        import gc
+        gc.collect()
+        buf = bytearray(PAGE)
+        _frames[slot] = buf
+    return buf
+
+
 def partial_image(page, polarity):
     """Same bytes 02 sends to display_partial. Polarity 1 is inverted once.
 
     A Python walk of the 48000 bytes is about half a second on the Pico.
+    The invert lands in the reused partial buffer.
     """
     if polarity != 1:
         return page
     if _invert_into is not None and len(page) == PAGE:
-        dst = bytearray(PAGE)
+        dst = _frame(1)
         _invert_into(page, dst)
         return dst
     return bytes(b ^ 0xFF for b in page)
@@ -1009,6 +1023,14 @@ def read_page(path, n):
         handle.seek(fields[11] + n * 24)
         offset, comp_len, _crc, _anchor, _start, codec, _flags, _res = struct.unpack(ENTRY, handle.read(24))
         handle.seek(offset)
+        if codec == 0:
+            if comp_len != PAGE:
+                raise ValueError("raw page length")
+            page = _frame(0)
+            got = handle.readinto(page)
+            if got != PAGE:
+                raise OSError("short read")
+            return page, polarity, count
         payload = bytearray(comp_len)
         got = handle.readinto(payload)
     finally:
@@ -1016,12 +1038,8 @@ def read_page(path, n):
     if got != comp_len:
         raise OSError("short read")
     if codec == 1:
-        page = bytearray(PAGE)
+        page = _frame(0)
         packbits_into(payload, page)
-    elif codec == 0:
-        if len(payload) != PAGE:
-            raise ValueError("raw page length")
-        page = payload
     else:
         raise ValueError("codec")
     return page, polarity, count
@@ -2018,6 +2036,8 @@ def _cut(panel):
 
 def release():
     """Drop decoded pages and any large buffer this module still holds."""
+    _frames[0] = None
+    _frames[1] = None
     gl = globals()
     for key in list(gl):
         value = gl[key]
