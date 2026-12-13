@@ -1,8 +1,10 @@
 # The radio stays off. A saved network is joined only for a sync or an update.
-# The short pause lets a USB flash interrupt boot.
+# The pause only runs with USB in, so a USB flash can interrupt boot.
 
+from machine import Pin
 import time
-time.sleep(8)
+if Pin(6, Pin.IN).value() == 1:
+    time.sleep(8)
 
 try:
     import update
