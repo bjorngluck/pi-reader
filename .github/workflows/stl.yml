@@ -49,32 +49,18 @@ jobs:
           case/stl/battery_insert.stl
           case/stl/amigo_pwr_plunger.stl
           case/stl/caps.stl
+          case/stl/caps_black.stl
+          case/stl/caps_white.stl
           case/stl/coupon_back_corner.stl
           case/stl/coupon_corner.stl
           case/stl/coupon_bezel_corner.stl
           case/stl/coupon_button_front.stl
           case/stl/coupon_pad.stl
           case/stl/coupon_cover_corner.stl
-          case/stl/print/back.stl
-          case/stl/print/front.stl
-          case/stl/print/bezel.stl
-          case/stl/print/cover.stl
-          case/stl/print/backer.stl
-          case/stl/print/screen_pad.stl
-          case/stl/print/battery_insert.stl
-          case/stl/print/amigo_pwr_plunger.stl
-          case/stl/print/caps_black.stl
-          case/stl/print/caps_white.stl
-          case/stl/print/coupon_back_corner.stl
-          case/stl/print/coupon_corner.stl
-          case/stl/print/coupon_bezel_corner.stl
-          case/stl/print/coupon_button_front.stl
-          case/stl/print/coupon_pad.stl
-          case/stl/print/coupon_cover_corner.stl
-          case/stl/print/coupon_cap_black.stl
-          case/stl/print/coupon_cap_white.stl
-          case/stl/print/coupons/coupon_fit_zip_anchor.stl
-          case/stl/print/coupons/coupon_fit_pwr.stl
+          case/stl/coupon_cap_black.stl
+          case/stl/coupon_cap_white.stl
+          case/stl/coupon_fit_zip_anchor.stl
+          case/stl/coupon_fit_pwr.stl
           EOF
           exit "$missing"
 
