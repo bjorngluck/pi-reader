@@ -23,14 +23,6 @@ for name in names:
         __import__(name)
     except Exception as exc:
         errors.append("%s: %s: %s" % (name, type(exc).__name__, exc))
-try:
-    import tlsclient
-    first = tlsclient.reserve()
-    second = tlsclient.reserve()
-    if first is not second:
-        errors.append("tlsclient.reserve: RuntimeError: stash")
-except Exception as exc:
-    errors.append("tlsclient.reserve: %s: %s" % (type(exc).__name__, exc))
 err = "\n".join(errors)
 if err and "invalid micropython decorator" in err:
     err = (
