@@ -10,10 +10,12 @@ _bufs = [None, None]
 
 
 def _main():
-    import sys
-    mod = sys.modules.get("__main__")
-    if mod is not None and hasattr(mod, "draw"):
-        return mod
+    try:
+        import __main__ as mod
+        if hasattr(mod, "draw"):
+            return mod
+    except ImportError:
+        pass
     import main
     return main
 
