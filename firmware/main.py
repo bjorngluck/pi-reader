@@ -2185,7 +2185,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         else:
             try:
                 if home.day_due(root):
-                    home.post_day(root, panel, wait=True)
+                    home.post_day(root, panel)
             except Exception:
                 pass
             key = poll(pins, last)
