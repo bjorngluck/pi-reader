@@ -149,8 +149,134 @@ def post_day(root="/sd", panel=None, wait=False):
     return False
 
 
+COVER_TAIL = 4700
+
+
+def _holds(root):
+    """({name: (bytes, cover id)}, "") from the gateway, or (None, reason). A reason means Wi-Fi is down.
+
+    None with no reason means the list was not usable, and nothing on the card is touched.
+    """
+    import json
+    import setup_ap
+    import tlsclient
+    import update
+    reason = update._wait_joined(root, setup_ap)
+    if reason:
+        return None, reason
+    gateway = update._gateway(root)
+    code = update._secret(root)
+    if not gateway.startswith("https://") or code is None or not update._set_clock():
+        return None, ""
+    try:
+        status, body = tlsclient.tls_get(gateway, "/library", {"X-Code": code.decode("utf-8")})
+        rows = json.loads(body.decode("utf-8")) if status == 200 and body else None
+    except (OSError, ValueError, UnicodeError):
+        return None, ""
+    if not isinstance(rows, list) or not rows:
+        return None, ""
+    held = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            return None, ""
+        name = row.get("name")
+        size = row.get("size")
+        cover = row.get("cover")
+        if not isinstance(name, str) or not update._wanted(name) or not isinstance(cover, str):
+            return None, ""
+        if isinstance(size, bool) or not isinstance(size, int):
+            return None, ""
+        held[name] = (size, cover)
+    return held, ""
+
+
+def _cover_id(path, size):
+    """16 hex digits of the last 4700 bytes of a book, the same id the gateway gives its cover."""
+    import binascii
+    import hashlib
+    if size < COVER_TAIL:
+        return ""
+    handle = open(path, "rb")
+    try:
+        handle.seek(size - COVER_TAIL)
+        data = handle.read(COVER_TAIL)
+    finally:
+        handle.close()
+    return binascii.hexlify(hashlib.sha256(data).digest()).decode()[:16]
+
+
+def _settle(root, held):
+    """A book set aside as .old goes when its new copy is whole. Otherwise it comes back."""
+    import os
+    import update
+    folder = update._path(root, "books")
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for name in names:
+        if not name.endswith(".epbk.old"):
+            continue
+        old = update._path(folder, name)
+        keep = update._path(folder, name[:-4])
+        try:
+            size = os.stat(keep)[6]
+        except OSError:
+            size = -1
+        want = held.get(name[:-4])
+        try:
+            if want is not None and size == want[0]:
+                os.remove(old)
+                continue
+            if size >= 0:
+                os.remove(keep)
+            os.rename(old, keep)
+        except OSError:
+            pass
+
+
+def _tidy(root, held):
+    """Remove books the gateway no longer holds and set aside changed ones as .old. Returns (removed, changed).
+
+    Reading places live in the profiles and are not touched.
+    """
+    import os
+    import update
+    _settle(root, held)
+    folder = update._path(root, "books")
+    gone = 0
+    changed = 0
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return 0, 0
+    for name in names:
+        if not name.endswith(".epbk"):
+            continue
+        head, mid, tail = name[:-5].rpartition(".s")
+        if not (head and mid and tail.isdigit()):
+            continue
+        path = update._path(folder, name)
+        want = held.get(name)
+        try:
+            if want is None:
+                os.remove(path)
+                gone += 1
+                continue
+            size = os.stat(path)[6]
+            if size != want[0] or (want[1] != "" and _cover_id(path, size) != want[1]):
+                os.rename(path, path + ".old")
+                changed += 1
+        except OSError:
+            pass
+    return gone, changed
+
+
 def fetch_books(root="/sd", panel=None):
-    """Download missing books. The panel names each file and fills a bar."""
+    """Download missing books. The panel names each file and fills a bar.
+
+    Books the gateway dropped are removed, and books it changed are fetched again.
+    """
     import setup_ap
     import update
     _wait_quiet()
@@ -163,10 +289,30 @@ def fetch_books(root="/sd", panel=None):
             pass
 
     show(["Syncing"])
+    known = None
+    gone = 0
     try:
-        return update.pull_books(root, show)
+        known, reason = _holds(root)
+        if reason:
+            setup_ap.radio_off()
+            return [reason]
+        if known is not None:
+            gone, _changed = _tidy(root, known)
     except Exception:
-        return ["Sync failed"]
+        known = None
+    try:
+        lines = update.pull_books(root, show)
+    except Exception:
+        lines = ["Sync failed"]
+    if known is not None:
+        try:
+            _settle(root, known)
+        except Exception:
+            pass
+    if gone:
+        note = "Removed %d" % gone
+        lines = [note] if lines == ["Up to date"] else list(lines) + [note]
+    return lines
 
 
 def station_saved(root="/sd"):
