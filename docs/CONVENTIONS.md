@@ -47,7 +47,7 @@ The reader uses previous, next, menu, home, the reed, USB-present, the gauge, th
 
 `firmware/epd.py` is this tree, not a copy of `bench/pico/epd75.py` at `8755baa`. `firmware/sdcard.py` is `bench/pico/sdcard.py` at `7452ff6`, unchanged. `mpremote reset` runs last. Every `mpremote` call uses stdin from `/dev/null`. Bench scripts are not copied. `wifi.json` and `reader.json` are not copied.
 
-Known-good, pending device confirmation: `07f641a`.
+firmware restored to 4321a92 on 13 Dec 2026. 84a658a to 24df28d parked on park/2026-12-13, not known-good.
 
 A new firmware tree is also served from the gateway. Publish it with `tools/publish.py --src firmware --dest gateway/deploy/local/releases --key gateway/deploy/local/code`. That writes `files/` and `manifest.json`. Publish counts up from the last published manifest by itself, `--version` is an optional override, and the reader only installs a higher number. Every publish is a full release with the core files. The root certs land at the flash root. Check for updates then copies the same scripts. Update files stream to /sd/update/incoming with tls_save and are hashed and copied in 4 KB blocks. update.py is core, so this change ships by ./flash.sh or a publish. `wifi.json` and `reader.json` are never published. The publisher's protected list must match firmware/update.py CORE and NEVER by base name. `--core` is accepted and changes nothing. `/files/` serves `.py` and `.pem` without a signature because the signed manifest hashes each file. A git push does not update the gateway. On the gateway host, run `tools/setup_gate.sh` once, then `tools/gate.py` before `tools/publish.py`.
 

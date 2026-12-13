@@ -692,28 +692,6 @@ CORE = {
 NEVER = {"wifi.json", "reader.json"}
 
 
-def _exc_name(exc):
-    """MemoryError, or OSError 28 when the error carries an errno."""
-    name = type(exc).__name__
-    if isinstance(exc, OSError) and exc.args and isinstance(exc.args[0], int):
-        return "%s %s" % (name, exc.args[0])
-    return name
-
-
-def prepare():
-    """Free screen buffers and reader caches, then collect, before a download."""
-    import gc
-    import setup_ap
-    setup_ap.free_buffers()
-    mod = setup_ap._main()
-    drop = getattr(mod, "release", None)
-    if drop is not None:
-        drop()
-    gc.collect()
-    import tlsclient
-    tlsclient.reserve()
-
-
 def install(sd, flash, manifest, fetch_file):
     """Copy a verified manifest onto flash. The previous files stay on the card."""
     planned, reason = _plan(manifest)
@@ -726,23 +704,19 @@ def install(sd, flash, manifest, fetch_file):
     saved = []
     created = []
     try:
-        prepare()
-        import gc
         for item in planned:
-            gc.collect()
             rel = item["path"]
-            dest = _path(incoming, rel)
-            folder = dest.rsplit("/", 1)[0]
-            if folder and folder != dest:
-                _mkdirs(folder)
-            fetch_file(rel, dest)
-            digest, size = _hash_file(dest)
-            if digest != item["sha256"] or size != item["size"]:
+            data = fetch_file(rel)
+            if not isinstance(data, (bytes, bytearray)):
+                data = bytes(data)
+            digest = _mac_bytes(data)
+            if digest != item["sha256"] or len(data) != item["size"]:
                 _clear(incoming)
                 return ["Bad file hash"]
+            _write_bytes(_path(incoming, rel), data)
             target = _path(flash, rel)
             if _exists(target):
-                _copy_file(target, _path(prev, rel))
+                _write_bytes(_path(prev, rel), _read_bytes(target))
                 saved.append(rel)
             else:
                 created.append(rel)
@@ -754,10 +728,10 @@ def install(sd, flash, manifest, fetch_file):
         })
         for item in planned:
             rel = item["path"]
-            _copy_file(_path(incoming, rel), _path(flash, rel))
-    except Exception as exc:
+            _write_bytes(_path(flash, rel), _read_bytes(_path(incoming, rel)))
+    except Exception:
         _restore(sd, flash)
-        return ["Install failed: %s" % _exc_name(exc)]
+        return ["Install failed"]
     return ["Installed", str(manifest.get("version")), "Close the cover once"]
 
 
@@ -824,7 +798,7 @@ def _restore(sd, flash):
             continue
         backup = _path(sd, "update/prev/" + rel)
         if _exists(backup):
-            _copy_file(backup, _path(flash, rel))
+            _write_bytes(_path(flash, rel), _read_bytes(backup))
     for rel in created:
         if _safe_rel(rel):
             _remove(_path(flash, rel))
@@ -845,47 +819,6 @@ def _mac_bytes(data):
     import binascii
     import hashlib
     return binascii.hexlify(hashlib.sha256(data).digest()).decode()
-
-
-def _hash_file(path):
-    """sha256 hex and byte size. One 4 KB block is in memory at a time."""
-    import binascii
-    import hashlib
-    digest = hashlib.sha256()
-    buf = bytearray(4096)
-    total = 0
-    handle = open(path, "rb")
-    try:
-        while True:
-            got = handle.readinto(buf)
-            if not got:
-                break
-            digest.update(memoryview(buf)[:got])
-            total += got
-    finally:
-        handle.close()
-    return binascii.hexlify(digest.digest()).decode(), total
-
-
-def _copy_file(src, dst):
-    """Copy src onto dst in 4 KB blocks. The folder of dst is created."""
-    folder = dst.rsplit("/", 1)[0]
-    if folder and folder != dst:
-        _mkdirs(folder)
-    buf = bytearray(4096)
-    src_h = open(src, "rb")
-    try:
-        dst_h = open(dst, "wb")
-        try:
-            while True:
-                got = src_h.readinto(buf)
-                if not got:
-                    break
-                dst_h.write(memoryview(buf)[:got])
-        finally:
-            dst_h.close()
-    finally:
-        src_h.close()
 
 
 def _write_json(path, obj):

@@ -370,20 +370,20 @@ class ReaderTests(unittest.TestCase):
         kinds = [call if call in ("init", "sleep") else call[0] for call in panel.calls]
         self.assertEqual(kinds, [
             "init", "display",
-            "display_partial",
-            "display_partial",
+            "init", "display",
+            "init", "display",
             "display_partial",
             "display_partial",
             "display_partial",
             "display_partial",
             "display_partial",
             "init", "display",
-            "display_partial",
+            "init", "display",
             "display_partial",
         ])
         opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
-        self.assertEqual(opened[2][1], b"\x5f")
-        self.assertEqual(opened[8][1], b"\x4f")
+        self.assertEqual(opened[0][1], b"\x5f")
+        self.assertEqual(opened[5][1], b"\x4f")
 
     def _two_books(self, tmp):
         _lib(tmp, "a", (0xA0, 0xA1))

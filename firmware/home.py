@@ -276,14 +276,6 @@ class Cancelled(BaseException):
     pass
 
 
-def exc_name(exc):
-    """MemoryError, or OSError 28 when the error carries an errno."""
-    name = type(exc).__name__
-    if isinstance(exc, OSError) and exc.args and isinstance(exc.args[0], int):
-        return "%s %s" % (name, exc.args[0])
-    return name
-
-
 def fetch_books(root="/sd", panel=None, pressed=None):
     """Download missing books. The panel names each file and fills a bar.
 
@@ -324,15 +316,11 @@ def fetch_books(root="/sd", panel=None, pressed=None):
         pressed["name"] = None
     live[0] = True
     try:
-        update.prepare()
         lines = update.pull_books(root, show)
     except Cancelled:
         lines = ["Cancelled"]
-    except Exception as exc:
-        lines = ["Sync failed: %s" % exc_name(exc)]
-    finally:
-        import tlsclient
-        tlsclient.drop()
+    except Exception:
+        lines = ["Sync failed"]
     live[0] = False
     if known is not None:
         try:
@@ -419,7 +407,6 @@ def check(root="/sd", panel=None):
     try:
         show(["Checking"])
         try:
-            update.prepare()
             verdict = update.lines(
                 root, up, connect, clock, fetch,
                 version=_local_version(), details=True, paint=mark)
@@ -458,16 +445,11 @@ def check(root="/sd", panel=None):
         manifest = verdict[1] if isinstance(verdict, tuple) else None
         gateway = verdict[2] if isinstance(verdict, tuple) else ""
 
-        def fetch_file(rel, dest):
-            import os
-            status = tlsclient.tls_save(gateway, "/files/" + rel, {}, dest)
-            try:
-                os.stat(dest)
-                present = True
-            except OSError:
-                present = False
-            if status != 200 or not present:
+        def fetch_file(rel):
+            status, body = tlsclient.tls_get(gateway, "/files/" + rel, {})
+            if status != 200 or not body:
                 raise OSError("file")
+            return body
 
         show(["Updating"], "full")
         try:
@@ -487,7 +469,6 @@ def check(root="/sd", panel=None):
         quiet()
         return result or ["Check failed"]
     finally:
-        tlsclient.drop()
         if shared:
             setup_ap._held[0] = None
         else:

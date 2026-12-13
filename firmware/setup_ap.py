@@ -4,20 +4,8 @@ import json
 
 SSID = "pi-reader"
 SETUP_URL = "http://192.168.4.1"
-GATEWAY_DEFAULT = ""
+GATEWAY_DEFAULT = "https://pi-reader.hacknow.info:10443"
 _ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
-_bufs = [None, None]
-
-
-def _main():
-    try:
-        import __main__ as mod
-        if hasattr(mod, "draw"):
-            return mod
-    except ImportError:
-        pass
-    import main
-    return main
 
 
 def need_setup(wifi, reader, config=None):
@@ -118,7 +106,7 @@ def layout(lines):
     Glyphs are twice the 8px font, so 16px. That is half the 32px block.
     Long sentences wrap. The block sits in the middle.
     """
-    main = _main()
+    import main
     scale = 2
     gap = 8
     pieces = []
@@ -446,7 +434,7 @@ def run(root="/sd"):
         if root != "/sd":
             print("setup failed")
             return
-        main = _main()
+        import main
         if main.mount_sd() is not True:
             print("setup failed")
             return
@@ -521,35 +509,17 @@ def _read_json(path):
         handle.close()
 
 
-def free_buffers():
-    """Drop any screen buffer still held, then collect."""
-    _bufs[0] = None
-    _bufs[1] = None
-    try:
-        import gc
-        gc.collect()
-    except Exception:
-        pass
-
-
 def portrait_setup(lines):
-    """White 480x800 with the setup lines in the middle. The caller lets it go."""
-    main = _main()
-    buf = bytearray(main.PORTRAIT_ROW * main.PORTRAIT_H)
-    white = b"\xff" * main.PORTRAIT_ROW
-    view = memoryview(buf)
-    row = main.PORTRAIT_ROW
-    y = 0
-    while y < main.PORTRAIT_H:
-        view[y * row:(y + 1) * row] = white
-        y += 1
+    """White 480x800 with the setup lines in the middle."""
+    import main
+    buf = bytearray(b"\xff" * (main.PORTRAIT_ROW * main.PORTRAIT_H))
     for text, scale, x, y in layout(lines):
         _stamp(buf, text, x, y, scale)
     return buf
 
 
 def _stamp(buf, text, x, y, scale):
-    main = _main()
+    import main
     try:
         import framebuf
     except ImportError:
@@ -598,7 +568,7 @@ def choice_for(key, _menu_down=False):
 
 def _wait_choice():
     """Home starts the access point. Menu opens the book. USB stays up."""
-    main = _main()
+    import main
     main.pressed["name"] = None
     pins = main.make_pins()
     last = {}
@@ -677,17 +647,11 @@ def show_lines(lines, held, kind="partial"):
     the bar moves. kind is partial or full. The corner mark is stamped
     from the station state at the moment of the draw.
     """
-    main = _main()
+    import main
     if held[0] is None:
         import epd
         held[0] = epd.EPD(10, 11, 9, 8, 12, 13)
-    try:
-        _bufs[0] = portrait_setup(lines)
-        _bufs[1] = bytearray(main.PAGE)
-        main._rotate270_into(_bufs[0], _bufs[1])
-        main.draw(held[0], _bufs[1], 0, kind)
-    finally:
-        free_buffers()
+    main.draw(held[0], main.rotate270(portrait_setup(lines)), 0, kind)
 
 
 def _show(lines, kind="partial"):
