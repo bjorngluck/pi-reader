@@ -30,7 +30,7 @@ def book_filename(title, size):
     return "%s.s%d.epbk" % (safe_title(title), pixels)
 
 
-COVER_TOTAL = 4700
+COVER_TOTAL = 8 + 184 // 8 * 276  # 6356
 _NAME = re.compile(r"^(.+)\.s(\d+)\.epbk$")
 
 
@@ -182,7 +182,7 @@ def cover_hash(path):
 
 
 def make_cover(image, timeout=60):
-    """The 4700 byte cover block for an image file, made by the renderer."""
+    """The 6356 byte cover block for an image file, made by the renderer."""
     out = image + ".bin"
     cmd = [_python(), RENDER, "cover", image, "-o", out]
     try:

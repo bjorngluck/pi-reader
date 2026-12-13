@@ -207,7 +207,7 @@ whose `start_char` is less than or equal to the saved offset.
 
 ## Shelf cover (optional)
 
-A book may end with a cover block at `file_size`: `EPCV`, u16 width 184, u16 height 204, then 4692 bytes, 23 bytes a row, MSB first, 1 = white, upright portrait. `file_size` stays the end of the page data, so a reader that does not know the block ignores it. The header and its CRC do not change.
+A book may end with a cover block at `file_size`: `EPCV`, u16 width 184, u16 height 276, then 6348 bytes, 23 bytes a row, MSB first, 1 = white, upright portrait. The block with its header is 6356 bytes. `file_size` stays the end of the page data, so a reader that does not know the block ignores it. The header and its CRC do not change.
 
 ## Not in v0 (candidates for v1)
 

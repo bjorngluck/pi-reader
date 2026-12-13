@@ -623,7 +623,7 @@ def cmd_preview(args):
 
 
 def cover_bits(path):
-    """Shelf cover: crop to 184x204, Floyd-Steinberg to 1 bit. Upright, rows MSB first, 1 = white."""
+    """Shelf cover: crop to 184x276, Floyd-Steinberg to 1 bit. Upright, rows MSB first, 1 = white."""
     im = ImageOps.exif_transpose(Image.open(path))
     if im.mode in ("RGBA", "LA", "P"):
         im = im.convert("RGBA")

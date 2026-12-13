@@ -149,7 +149,7 @@ def post_day(root="/sd", panel=None, wait=False):
     return False
 
 
-COVER_TAIL = 4700
+COVER_TAIL = 6356
 
 
 def _holds(root):
@@ -191,7 +191,7 @@ def _holds(root):
 
 
 def _cover_id(path, size):
-    """16 hex digits of the last 4700 bytes of a book, the same id the gateway gives its cover."""
+    """16 hex digits of the last 6356 bytes of a book, the same id the gateway gives its cover."""
     import binascii
     import hashlib
     if size < COVER_TAIL:
