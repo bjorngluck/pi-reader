@@ -23,10 +23,12 @@ PROTECTED = {
     "update.py",
     "setup_ap.py",
     "tlsclient.py",
-    "wifi.json",
-    "reader.json",
+    "isrgrootx1.pem",
+    "isrgrootx2.pem",
     "ca/isrg-root-x1.pem",
     "ca/isrg-root-x2.pem",
+    "wifi.json",
+    "reader.json",
 }
 
 
@@ -41,7 +43,8 @@ def _protected(rel):
     norm = rel.replace("\\", "/").lstrip("/")
     if norm.startswith("app/"):
         norm = norm[4:]
-    return norm in PROTECTED or ("app/" + norm) in PROTECTED
+    base = norm.rsplit("/", 1)[-1]
+    return norm in PROTECTED or ("app/" + norm) in PROTECTED or base in PROTECTED
 
 
 def collect(src_dir, core=False):

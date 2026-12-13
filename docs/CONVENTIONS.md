@@ -37,7 +37,7 @@ The device image is three files, copied by `./flash.sh`:
 
 `mpremote cp` still skips a file when the hash matches. The script then runs `mpremote rm :boot.py` and ignores a missing file. `mpremote reset` runs last. Every `mpremote` call uses stdin from `/dev/null`. Bench scripts are not copied.
 
-A new firmware tree is also served from the gateway. Publish it with `tools/publish.py --src firmware --dest gateway/deploy/local/releases --version V --key gateway/deploy/local/code --core`. That writes `files/` and `manifest.json`. Check for updates then copies the same scripts. `wifi.json` and `reader.json` are never published. A git push does not update the gateway.
+A new firmware tree is also served from the gateway. Publish it with `tools/publish.py --src firmware --dest gateway/deploy/local/releases --version V --key gateway/deploy/local/code --core`. That writes `files/` and `manifest.json`. Check for updates then copies the same scripts. `wifi.json` and `reader.json` are never published. The publisher's protected list must match firmware/update.py CORE and NEVER by base name. A git push does not update the gateway.
 
 ## boot.py
 
