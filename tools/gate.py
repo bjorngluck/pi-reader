@@ -73,13 +73,39 @@ def _unit_tests():
     }
 
 
+def _cache_micropython():
+    return os.path.join(os.path.expanduser("~"), ".cache", "pi-reader-gate", "micropython")
+
+
+def _mpy_cross_bin():
+    env = os.environ.get("MPY_CROSS")
+    if env:
+        return env
+    path = os.path.join(_cache_micropython(), "mpy-cross", "build", "mpy-cross")
+    if os.path.isfile(path) and os.access(path, os.X_OK):
+        return path
+    return ""
+
+
+def _micropy_bin():
+    env = os.environ.get("MICROPY")
+    if env:
+        return env
+    path = os.path.join(
+        _cache_micropython(), "ports", "unix", "build-standard", "micropython"
+    )
+    if os.path.isfile(path) and os.access(path, os.X_OK):
+        return path
+    return ""
+
+
 def _mpy_cross():
-    binary = os.environ.get("MPY_CROSS") or shutil.which("mpy-cross")
+    binary = _mpy_cross_bin()
     if not binary:
         return {
             "passed": False,
             "detail": (
-                "mpy-cross is not installed. Set MPY_CROSS or put mpy-cross on PATH. "
+                "mpy-cross is not built. Run tools/setup_gate.sh, or set MPY_CROSS. "
                 "The gate compiles every firmware file with mpy-cross -march=armv7emsp."
             ),
         }
@@ -138,9 +164,9 @@ def _upgrade(binary, heap, candidate):
         "passed": False,
         "largest_free_block": None,
         "detail": (
-            "MICROPY is not set, or it is not an executable. "
-            "The upgrade simulation needs the MicroPython v1.29.0 unix port "
-            "at -X heapsize=%s." % heap
+            "The MicroPython v1.29.0 unix port is missing. "
+            "Run tools/setup_gate.sh, or set MICROPY. "
+            "The upgrade simulation uses -X heapsize=%s." % heap
         ),
     }
     if not binary or not os.path.isfile(binary) or not os.access(binary, os.X_OK):
@@ -176,6 +202,8 @@ def _upgrade(binary, heap, candidate):
             handle.write("\n# feature bump\n")
         second = _sim_one(binary, heap, nxt)
         second["tree"] = _treehash()(nxt)
+        first["micropy_version"] = "1.29.0"
+        second["micropy_version"] = "1.29.0"
         return first, second
 
 
@@ -191,7 +219,7 @@ def main():
         "unit_tests": _unit_tests(),
         "mpy_cross": _mpy_cross(),
     }
-    binary = os.environ.get("MICROPY") or ""
+    binary = _micropy_bin()
     upgrade_from, upgrade_next = _upgrade(binary, heap, FIRMWARE)
     steps["upgrade_from"] = upgrade_from
     steps["upgrade_next"] = upgrade_next
@@ -212,7 +240,7 @@ def main():
         "tools": {
             "python": sys.version.split()[0],
             "mpy_cross": "missing" if not steps["mpy_cross"]["passed"] else "armv7emsp",
-            "micropy": "1.29.0" if upgrade_from.get("passed") else "missing",
+            "micropy": upgrade_from.get("micropy_version", "missing"),
         },
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }

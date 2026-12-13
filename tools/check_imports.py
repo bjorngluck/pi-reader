@@ -37,24 +37,53 @@ def firmware_files():
     return found
 
 
+def _is_import_error(expr):
+    if isinstance(expr, ast.Name):
+        return expr.id == "ImportError"
+    if isinstance(expr, ast.Attribute):
+        return expr.attr == "ImportError"
+    if isinstance(expr, ast.Tuple):
+        return any(_is_import_error(elt) for elt in expr.elts)
+    return False
+
+
+def _host_traceback(parents):
+    """traceback is a host fallback only inside try/except ImportError."""
+    for parent in parents:
+        if not isinstance(parent, ast.Try):
+            continue
+        for handler in parent.handlers:
+            if handler.type is not None and _is_import_error(handler.type):
+                return True
+    return False
+
+
+def _walk(node, parents, allowed, hits):
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            root = alias.name.split(".", 1)[0]
+            if root == "traceback" and _host_traceback(parents):
+                continue
+            if root == "hmac" or root not in allowed:
+                hits.append((node.lineno, "import %s" % alias.name))
+    elif isinstance(node, ast.ImportFrom):
+        if node.module is not None:
+            root = node.module.split(".", 1)[0]
+            if root == "traceback" and _host_traceback(parents):
+                pass
+            elif root == "hmac" or root not in allowed:
+                hits.append((node.lineno, "from %s" % node.module))
+    elif isinstance(node, ast.Attribute) and node.attr == "hexdigest":
+        hits.append((node.lineno, ".hexdigest"))
+    for child in ast.iter_child_nodes(node):
+        _walk(child, parents + (node,), allowed, hits)
+
+
 def _hits(path, allowed):
     text = open(path, encoding="utf-8").read()
     tree = ast.parse(text, filename=path)
     hits = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                root = alias.name.split(".", 1)[0]
-                if root == "hmac" or root not in allowed:
-                    hits.append((node.lineno, "import %s" % alias.name))
-        elif isinstance(node, ast.ImportFrom):
-            if node.module is None:
-                continue
-            root = node.module.split(".", 1)[0]
-            if root == "hmac" or root not in allowed:
-                hits.append((node.lineno, "from %s" % node.module))
-        elif isinstance(node, ast.Attribute) and node.attr == "hexdigest":
-            hits.append((node.lineno, ".hexdigest"))
+    _walk(tree, (), allowed, hits)
     return hits
 
 
