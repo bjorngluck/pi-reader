@@ -272,21 +272,34 @@ def _tidy(root, held):
     return gone, changed
 
 
+class Cancelled(BaseException):
+    pass
+
+
 def fetch_books(root="/sd", panel=None):
     """Download missing books. The panel names each file and fills a bar.
 
     Books the gateway dropped are removed, and books it changed are fetched again.
+    Home cancels; a cancelled book keeps its old copy.
     """
     import setup_ap
     import update
     _wait_quiet()
     held = [panel]
+    failed = [None]
+    live = [False]
 
     def show(lines):
+        import gc
+        import main
+        if live[0] and main.pressed["name"] == "home":
+            main.pressed["name"] = None
+            raise Cancelled
+        gc.collect()
         try:
             setup_ap.show_lines(lines, held)
-        except Exception:
-            pass
+        except Exception as exc:
+            failed[0] = type(exc).__name__
 
     show(["Syncing"])
     known = None
@@ -300,10 +313,16 @@ def fetch_books(root="/sd", panel=None):
             gone, _changed = _tidy(root, known)
     except Exception:
         known = None
+    import main
+    main.pressed["name"] = None
+    live[0] = True
     try:
         lines = update.pull_books(root, show)
+    except Cancelled:
+        lines = ["Cancelled"]
     except Exception:
         lines = ["Sync failed"]
+    live[0] = False
     if known is not None:
         try:
             _settle(root, known)
@@ -312,6 +331,8 @@ def fetch_books(root="/sd", panel=None):
     if gone:
         note = "Removed %d" % gone
         lines = [note] if lines == ["Up to date"] else list(lines) + [note]
+    if failed[0]:
+        lines = list(lines) + ["Screen: " + failed[0]]
     return lines
 
 

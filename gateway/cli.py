@@ -108,7 +108,8 @@ def _setup_log(level):
     logging.basicConfig(
         level=getattr(logging, str(level).upper(), logging.INFO),
         stream=sys.stdout,
-        format="%(message)s",
+        format="%(asctime)s %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
     )
 
 
