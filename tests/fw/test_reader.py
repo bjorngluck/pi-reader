@@ -361,7 +361,7 @@ class ReaderTests(unittest.TestCase):
             ("a.s17.epbk", 0),
             ("a.s17.epbk", 1),
             ("a.s17.epbk", 0),
-            ("Continue reading", None),
+            ("Settings", None),
             ("Books", None),
             ("a", None),
             ("b", None),
@@ -398,11 +398,13 @@ class ReaderTests(unittest.TestCase):
     def test_saved_page_survives_reopen(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._two_books(tmp)
-            first = self._run(tmp, ["menu", "menu", "next", "home", "menu"])
+            first = self._run(tmp, ["menu", "menu", "next", "home", "next", "next", "menu"])
             self.assertEqual(first, [
                 ("a", None),
                 ("a.s17.epbk", 0),
                 ("a.s17.epbk", 1),
+                ("Settings", None),
+                ("Books", None),
                 ("Continue reading", None),
                 ("a.s17.epbk", 1),
             ])
@@ -441,7 +443,7 @@ class ReaderTests(unittest.TestCase):
             got_b = _entry(tmp, "b")["offset"]
         self.assertEqual(screens, [
             ("a.s17.epbk", 1),
-            ("Continue reading", None),
+            ("Settings", None),
             ("Books", None),
             ("a", None),
             ("b", None),
@@ -1395,7 +1397,7 @@ class LibraryTests(unittest.TestCase):
             path = os.path.join(tmp, "config.json")
             with open(path, "w", encoding="utf-8") as handle:
                 json.dump({"full_every": 10, "other": 1}, handle)
-            self._screens(tmp, ["home", "next", "next", "menu", "menu", "next", "menu"])
+            self._screens(tmp, ["home", "menu", "next", "next", "next", "menu", "next", "menu"])
             with open(path, encoding="utf-8") as handle:
                 saved = json.load(handle)
             self.assertFalse(main.save_full_every(tmp, 0))
@@ -1418,7 +1420,7 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(names, [name])
             self.assertIn("Demo", rows[1])
             screens = self._screens(tmp, [
-                "home", "next", "next", "menu", "next", "next", "menu",
+                "home", "menu", "next", "next", "menu",
                 "next", "menu", "home",
             ])
             self.assertFalse(os.path.exists(path))
@@ -1437,7 +1439,7 @@ class LibraryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
                 screens = self._screens(tmp, [
-                    "home", "next", "next", "menu", "next", "next", "next", "menu", "menu",
+                    "home", "menu", "next", "menu", "menu",
                 ])
         finally:
             main.home.offer = real
@@ -1455,7 +1457,7 @@ class LibraryTests(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
-                screens = self._screens(tmp, ["home", "next", "next", "menu", "next", "menu"])
+                screens = self._screens(tmp, ["home", "menu", "next", "next", "next", "next", "menu"])
         finally:
             main.home.offer = real
         self.assertEqual(len(called), 1)
@@ -1476,7 +1478,7 @@ class LibraryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
                 screens = self._screens(tmp, [
-                    "home", "next", "next", "menu", "next", "next", "next", "next", "menu",
+                    "home", "menu", "menu",
                 ])
         finally:
             main.home.check = real
@@ -1498,9 +1500,9 @@ class LibraryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "Old", (0xA0,))
                 screens = self._screens(tmp, [
-                    "home", "next", "next", "menu",
-                    "next", "next", "next", "menu",
-                    "home", "prev", "menu",
+                    "home", "menu",
+                    "next", "menu",
+                    "home", "next", "menu",
                 ])
         finally:
             main.home.fetch_books = real
