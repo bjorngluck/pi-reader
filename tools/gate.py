@@ -1,0 +1,230 @@
+# Spec 3. Writes gate/<candidate firmware tree hash>.json.
+# A missing unix-port binary fails the gate. There is no skip flag.
+
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+FIRMWARE = os.path.join(ROOT, "firmware")
+CONVENTIONS = os.path.join(ROOT, "docs", "CONVENTIONS.md")
+FAKES = os.path.join(ROOT, "tests", "hw_fakes")
+SIM = os.path.join(ROOT, "tests", "hw_sim.py")
+KNOWN_GOOD = "07f641a6c9c61c209344444b1e44f8a9f6b12ef8"
+HEAP_EXPECTED = 457076
+
+
+def _treehash():
+    path = os.path.join(os.path.dirname(__file__), "treehash.py")
+    spec = importlib.util.spec_from_file_location("pi_reader_treehash", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.firmware_tree_hash
+
+
+def heap_bytes():
+    for line in open(CONVENTIONS, encoding="utf-8"):
+        if line.startswith("HEAP_BYTES:"):
+            return int(line.split(":", 1)[1].strip())
+    raise SystemExit("HEAP_BYTES is missing from docs/CONVENTIONS.md. The gate will not run.")
+
+
+def _run(argv, timeout):
+    try:
+        proc = subprocess.run(
+            argv,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return False, "timed out"
+    except OSError as exc:
+        return False, exc.__class__.__name__
+    detail = (proc.stdout + proc.stderr).strip()
+    if len(detail) > 4000:
+        detail = detail[-4000:]
+    return proc.returncode == 0, detail
+
+
+def _step_script(script):
+    ok, detail = _run([sys.executable, os.path.join(ROOT, "tools", script)], 120)
+    return {"passed": ok, "detail": detail}
+
+
+def _unit_tests():
+    reader = _run([sys.executable, "-m", "unittest", "tests.fw.test_reader"], 180)
+    gateway = _run(
+        [sys.executable, "-m", "unittest", "discover", "-s", "tests/gateway"],
+        180,
+    )
+    return {
+        "passed": reader[0] and gateway[0],
+        "reader": {"passed": reader[0], "detail": reader[1]},
+        "gateway": {"passed": gateway[0], "detail": gateway[1]},
+    }
+
+
+def _mpy_cross():
+    binary = os.environ.get("MPY_CROSS") or shutil.which("mpy-cross")
+    if not binary:
+        return {
+            "passed": False,
+            "detail": (
+                "mpy-cross is not installed. Set MPY_CROSS or put mpy-cross on PATH. "
+                "The gate compiles every firmware file with mpy-cross -march=armv7emsp."
+            ),
+        }
+    files = []
+    for dirpath, dirnames, names in os.walk(FIRMWARE):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        for name in names:
+            if name.endswith(".py"):
+                files.append(os.path.join(dirpath, name))
+    failed = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for path in sorted(files):
+            out = os.path.join(tmp, os.path.basename(path) + ".mpy")
+            ok, detail = _run([binary, "-march=armv7emsp", "-o", out, path], 60)
+            if not ok:
+                failed.append(os.path.relpath(path, ROOT) + " " + detail)
+    return {"passed": not failed, "detail": "\n".join(failed)}
+
+
+def _version_ok(binary):
+    ok, detail = _run([binary, "-c", "import sys; print(sys.version)"], 30)
+    if not ok:
+        return False, "could not read the unix port version"
+    if "1.29.0" not in detail:
+        return False, "unix port version string is not 1.29.0"
+    return True, detail
+
+
+def _sim_one(binary, heap, firmware_dir):
+    with tempfile.TemporaryDirectory() as tmp:
+        result = os.path.join(tmp, "result.txt")
+        ok, detail = _run(
+            [
+                binary,
+                "-X",
+                "heapsize=%s" % heap,
+                SIM,
+                FAKES,
+                firmware_dir,
+                result,
+            ],
+            90,
+        )
+        body = ""
+        if os.path.isfile(result):
+            body = open(result, encoding="utf-8").read().strip()
+        if body.startswith("fail"):
+            return {"passed": False, "largest_free_block": None, "detail": body}
+        if not ok:
+            return {"passed": False, "largest_free_block": None, "detail": detail or body}
+        return {"passed": True, "largest_free_block": None, "detail": body or "ok"}
+
+
+def _upgrade(binary, heap, candidate):
+    missing = {
+        "passed": False,
+        "largest_free_block": None,
+        "detail": (
+            "MICROPY is not set, or it is not an executable. "
+            "The upgrade simulation needs the MicroPython v1.29.0 unix port "
+            "at -X heapsize=%s." % heap
+        ),
+    }
+    if not binary or not os.path.isfile(binary) or not os.access(binary, os.X_OK):
+        return missing, dict(missing)
+    ok, detail = _version_ok(binary)
+    if not ok:
+        bad = {"passed": False, "largest_free_block": None, "detail": detail}
+        return bad, dict(bad)
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = subprocess.run(
+            ["git", "archive", KNOWN_GOOD, "firmware"],
+            cwd=ROOT,
+            capture_output=True,
+        )
+        if archive.returncode != 0:
+            bad = {
+                "passed": False,
+                "largest_free_block": None,
+                "detail": "could not read firmware from known-good 07f641a",
+            }
+            return bad, dict(bad)
+        tar = tarfile.open(fileobj=io.BytesIO(archive.stdout))
+        tar.extractall(tmp, filter="data")
+        from_dir = os.path.join(tmp, "firmware")
+        from_hash = _treehash()(from_dir)
+        first = _sim_one(binary, heap, from_dir)
+        first["from_commit"] = "07f641a"
+        first["from_tree"] = from_hash
+        nxt = os.path.join(tmp, "candidate-plus")
+        shutil.copytree(candidate, nxt)
+        home = os.path.join(nxt, "home.py")
+        with open(home, "a", encoding="utf-8") as handle:
+            handle.write("\n# feature bump\n")
+        second = _sim_one(binary, heap, nxt)
+        second["tree"] = _treehash()(nxt)
+        return first, second
+
+
+def main():
+    heap = heap_bytes()
+    if heap != HEAP_EXPECTED:
+        print("HEAP_BYTES is %s, the gate expects %s" % (heap, HEAP_EXPECTED))
+    tree = _treehash()(FIRMWARE)
+    steps = {
+        "imports": _step_script("check_imports.py"),
+        "buffers": _step_script("check_buffers.py"),
+        "secrets": _step_script("check_secrets.py"),
+        "unit_tests": _unit_tests(),
+        "mpy_cross": _mpy_cross(),
+    }
+    binary = os.environ.get("MICROPY") or ""
+    upgrade_from, upgrade_next = _upgrade(binary, heap, FIRMWARE)
+    steps["upgrade_from"] = upgrade_from
+    steps["upgrade_next"] = upgrade_next
+    passed = all(step.get("passed") for step in steps.values())
+    record = {
+        "tree": tree,
+        "from_tree": upgrade_from.get("from_tree"),
+        "from_commit": "07f641a",
+        "version": None,
+        "from_version": None,
+        "heap_bytes": heap,
+        "largest_free_block": {
+            "upgrade_from": upgrade_from.get("largest_free_block"),
+            "upgrade_next": upgrade_next.get("largest_free_block"),
+        },
+        "steps": steps,
+        "passed": passed,
+        "tools": {
+            "python": sys.version.split()[0],
+            "mpy_cross": "missing" if not steps["mpy_cross"]["passed"] else "armv7emsp",
+            "micropy": "1.29.0" if upgrade_from.get("passed") else "missing",
+        },
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    out_dir = os.path.join(ROOT, "gate")
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, tree + ".json")
+    with open(out_path, "w", encoding="utf-8") as handle:
+        json.dump(record, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    print("gate %s passed=%s" % (os.path.relpath(out_path, ROOT), passed))
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
