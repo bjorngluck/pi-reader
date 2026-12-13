@@ -407,6 +407,9 @@ class SetupTests(unittest.TestCase):
             def connect(self, addr):
                 seen["addr"] = addr
 
+            def settimeout(self, _seconds):
+                return None
+
             def close(self):
                 return None
 
@@ -461,6 +464,9 @@ class SetupTests(unittest.TestCase):
 
         class _Sock:
             def connect(self, _addr):
+                return None
+
+            def settimeout(self, _seconds):
                 return None
 
             def close(self):
@@ -523,6 +529,9 @@ class SetupTests(unittest.TestCase):
 
         class _Sock:
             def connect(self, _addr):
+                return None
+
+            def settimeout(self, _seconds):
                 return None
 
             def close(self):

@@ -142,6 +142,7 @@ def _save(ctx, host, port, request, dest, progress=None):
     import socket
     family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
     sock = socket.socket(family, kind, proto)
+    sock.settimeout(20)
     secured = None
     handle = None
     tmp = dest + ".tmp"
@@ -223,6 +224,7 @@ def _finish(ctx, host, port, request):
     # address getaddrinfo already resolved.
     family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
     sock = socket.socket(family, kind, proto)
+    sock.settimeout(20)
     secured = None
     try:
         sock.connect(addr)
