@@ -49,7 +49,7 @@ The reader uses previous, next, menu, home, the reed, USB-present, the gauge, th
 
 Known-good, pending device confirmation: `07f641a`.
 
-A new firmware tree is also served from the gateway. Publish it with `tools/publish.py --src firmware --dest gateway/deploy/local/releases --key gateway/deploy/local/code`. That writes `files/` and `manifest.json`. Publish counts up from the last published manifest by itself, `--version` is an optional override, and the reader only installs a higher number. Every publish is a full release with the core files. The root certs land at the flash root. Check for updates then copies the same scripts. Update files stream to /sd/update/incoming with tls_save and are hashed and copied in 4 KB blocks. update.py is core, so this change ships by ./flash.sh or a publish. `wifi.json` and `reader.json` are never published. The publisher's protected list must match firmware/update.py CORE and NEVER by base name. `--core` is accepted and changes nothing. `/files/` serves `.py` and `.pem` without a signature because the signed manifest hashes each file. A git push does not update the gateway.
+A new firmware tree is also served from the gateway. Publish it with `tools/publish.py --src firmware --dest gateway/deploy/local/releases --key gateway/deploy/local/code`. That writes `files/` and `manifest.json`. Publish counts up from the last published manifest by itself, `--version` is an optional override, and the reader only installs a higher number. Every publish is a full release with the core files. The root certs land at the flash root. Check for updates then copies the same scripts. Update files stream to /sd/update/incoming with tls_save and are hashed and copied in 4 KB blocks. update.py is core, so this change ships by ./flash.sh or a publish. `wifi.json` and `reader.json` are never published. The publisher's protected list must match firmware/update.py CORE and NEVER by base name. `--core` is accepted and changes nothing. `/files/` serves `.py` and `.pem` without a signature because the signed manifest hashes each file. A git push does not update the gateway. On the gateway host, run `tools/setup_gate.sh` once, then `tools/gate.py` before `tools/publish.py`.
 
 ## Memory and allowlists
 
@@ -61,9 +61,9 @@ Buffer names: _stash
 
 `_stash` is the tlsclient save stash (0.032 MB). The panel buffer (`main.PAGE`, 0.048 MB) and the portrait scratch (0.048 MB) are the other two allowed permanent buffers when a module global holds them. No other permanent buffer of 0.004 MB or more is allowed.
 
-Import allowlist: json, os, sys, gc, time, machine, network, socket, ssl, select, hashlib, binascii, struct, framebuf, micropython, errno, random, math
+Import allowlist: json, os, sys, gc, time, machine, network, socket, ssl, select, hashlib, binascii, struct, framebuf, micropython, errno, random, math, _thread, rp2, ntptime, __main__
 
-Other firmware modules may import each other. `hashlib` is sha256 only: `digest()` then `binascii.hexlify`. `hexdigest` is forbidden. `hmac` is forbidden.
+Other firmware modules may import each other. `hashlib` is sha256 only: `digest()` then `binascii.hexlify`. `hexdigest` is forbidden. `hmac` is forbidden. `traceback` is allowed only inside `try/except ImportError`, as a host fallback.
 
 ## boot.py
 
