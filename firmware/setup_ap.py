@@ -533,13 +533,9 @@ def free_buffers():
 
 
 def portrait_setup(lines):
-    """White 480x800 with the setup lines in the middle."""
+    """White 480x800 with the setup lines in the middle. The caller lets it go."""
     main = _main()
-    if _bufs[0] is None:
-        import gc
-        gc.collect()
-        _bufs[0] = bytearray(main.PORTRAIT_ROW * main.PORTRAIT_H)
-    buf = _bufs[0]
+    buf = bytearray(main.PORTRAIT_ROW * main.PORTRAIT_H)
     white = b"\xff" * main.PORTRAIT_ROW
     view = memoryview(buf)
     row = main.PORTRAIT_ROW
@@ -685,21 +681,13 @@ def show_lines(lines, held, kind="partial"):
     if held[0] is None:
         import epd
         held[0] = epd.EPD(10, 11, 9, 8, 12, 13)
-    src = portrait_setup(lines)
-    if _bufs[1] is None:
-        import gc
-        gc.collect()
+    try:
+        _bufs[0] = portrait_setup(lines)
         _bufs[1] = bytearray(main.PAGE)
-    page = _bufs[1]
-    blank = b"\x00" * (main.WIDTH // 8)
-    view = memoryview(page)
-    row = main.WIDTH // 8
-    y = 0
-    while y < main.HEIGHT:
-        view[y * row:(y + 1) * row] = blank
-        y += 1
-    main._rotate270_into(src, page)
-    main.draw(held[0], page, 0, kind)
+        main._rotate270_into(_bufs[0], _bufs[1])
+        main.draw(held[0], _bufs[1], 0, kind)
+    finally:
+        free_buffers()
 
 
 def _show(lines, kind="partial"):
