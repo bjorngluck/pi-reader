@@ -692,6 +692,26 @@ CORE = {
 NEVER = {"wifi.json", "reader.json"}
 
 
+def _exc_name(exc):
+    """MemoryError, or OSError 28 when the error carries an errno."""
+    name = type(exc).__name__
+    if isinstance(exc, OSError) and exc.args and isinstance(exc.args[0], int):
+        return "%s %s" % (name, exc.args[0])
+    return name
+
+
+def prepare():
+    """Free screen buffers and reader caches, then collect, before a download."""
+    import gc
+    import setup_ap
+    setup_ap.free_buffers()
+    mod = setup_ap._main()
+    drop = getattr(mod, "release", None)
+    if drop is not None:
+        drop()
+    gc.collect()
+
+
 def install(sd, flash, manifest, fetch_file):
     """Copy a verified manifest onto flash. The previous files stay on the card."""
     planned, reason = _plan(manifest)
@@ -704,6 +724,7 @@ def install(sd, flash, manifest, fetch_file):
     saved = []
     created = []
     try:
+        prepare()
         import gc
         for item in planned:
             gc.collect()
@@ -732,9 +753,9 @@ def install(sd, flash, manifest, fetch_file):
         for item in planned:
             rel = item["path"]
             _copy_file(_path(incoming, rel), _path(flash, rel))
-    except Exception:
+    except Exception as exc:
         _restore(sd, flash)
-        return ["Install failed"]
+        return ["Install failed: %s" % _exc_name(exc)]
     return ["Installed", str(manifest.get("version")), "Close the cover once"]
 
 

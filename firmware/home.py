@@ -276,6 +276,14 @@ class Cancelled(BaseException):
     pass
 
 
+def exc_name(exc):
+    """MemoryError, or OSError 28 when the error carries an errno."""
+    name = type(exc).__name__
+    if isinstance(exc, OSError) and exc.args and isinstance(exc.args[0], int):
+        return "%s %s" % (name, exc.args[0])
+    return name
+
+
 def fetch_books(root="/sd", panel=None, pressed=None):
     """Download missing books. The panel names each file and fills a bar.
 
@@ -319,8 +327,8 @@ def fetch_books(root="/sd", panel=None, pressed=None):
         lines = update.pull_books(root, show)
     except Cancelled:
         lines = ["Cancelled"]
-    except Exception:
-        lines = ["Sync failed"]
+    except Exception as exc:
+        lines = ["Sync failed: %s" % exc_name(exc)]
     live[0] = False
     if known is not None:
         try:
@@ -407,6 +415,7 @@ def check(root="/sd", panel=None):
     try:
         show(["Checking"])
         try:
+            update.prepare()
             verdict = update.lines(
                 root, up, connect, clock, fetch,
                 version=_local_version(), details=True, paint=mark)

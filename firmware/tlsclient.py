@@ -41,6 +41,15 @@ def tls_get(gateway, path, headers, ssl_module=None, opener=None):
 
 # One write is many SD sectors, so the card stays in a multi-block write.
 _SAVE_CHUNK = 32768
+_stash = None
+
+
+def reserve():
+    """Allocate the save stash once, before the heap breaks up."""
+    global _stash
+    if _stash is None:
+        _stash = bytearray(_SAVE_CHUNK)
+    return _stash
 
 
 def tls_save(gateway, path, headers, dest, ssl_module=None, opener=None, progress=None):
@@ -162,7 +171,7 @@ def _save(ctx, host, port, request, dest, progress=None):
         if status != 200:
             return status
         total = _length(head)
-        stash = bytearray(_SAVE_CHUNK)
+        stash = reserve()
         view = memoryview(stash)
         used = len(rest)
         stash[:used] = rest
