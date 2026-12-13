@@ -445,11 +445,16 @@ def check(root="/sd", panel=None):
         manifest = verdict[1] if isinstance(verdict, tuple) else None
         gateway = verdict[2] if isinstance(verdict, tuple) else ""
 
-        def fetch_file(rel):
-            status, body = tlsclient.tls_get(gateway, "/files/" + rel, {})
-            if status != 200 or not body:
+        def fetch_file(rel, dest):
+            import os
+            status = tlsclient.tls_save(gateway, "/files/" + rel, {}, dest)
+            try:
+                os.stat(dest)
+                present = True
+            except OSError:
+                present = False
+            if status != 200 or not present:
                 raise OSError("file")
-            return body
 
         show(["Updating"], "full")
         try:

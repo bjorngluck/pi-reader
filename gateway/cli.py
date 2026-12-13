@@ -47,7 +47,7 @@ def _protected(rel):
     return norm in PROTECTED or ("app/" + norm) in PROTECTED or base in PROTECTED
 
 
-def collect(src_dir, core=False):
+def collect(src_dir, core=True):
     found = []
     src_dir = os.path.abspath(src_dir)
     for dirpath, _dirs, names in os.walk(src_dir):
@@ -60,8 +60,12 @@ def collect(src_dir, core=False):
                 continue
             if _protected(rel) and not core:
                 continue
+            parent = rel.rsplit("/", 1)[0] if "/" in rel else ""
+            if parent == "certs" or parent.endswith("/certs"):
+                rel = name
             with open(full, "rb") as handle:
                 found.append((rel, handle.read()))
+    found.sort(key=lambda item: item[0])
     return found
 
 
@@ -136,7 +140,7 @@ def cmd_publish(argv, cfg):
     dest = None
     key_path = None
     device = None
-    core = False
+    core = True
     i = 0
     while i < len(argv):
         arg = argv[i]
@@ -159,7 +163,6 @@ def cmd_publish(argv, cfg):
             device = argv[i + 1]
             i += 2
         elif arg == "--core":
-            core = True
             i += 1
         else:
             print("usage: publish --channel dev [--core]")
