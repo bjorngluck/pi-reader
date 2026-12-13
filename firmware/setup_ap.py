@@ -4,7 +4,7 @@ import json
 
 SSID = "pi-reader"
 SETUP_URL = "http://192.168.4.1"
-GATEWAY_DEFAULT = "https://pi-reader.hacknow.info:10443"
+GATEWAY_DEFAULT = "https://gateway.example.com:10443"
 _ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
 
 
