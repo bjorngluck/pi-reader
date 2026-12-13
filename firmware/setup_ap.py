@@ -98,7 +98,7 @@ def failure_lines(reason, password, ssid=""):
 
 
 def panel_lines(password, gateway=""):
-    lines = [
+    return [
         "Please connect to WiFi to setup the Pi Reader",
         "",
         "Wifi Network:",
@@ -107,11 +107,9 @@ def panel_lines(password, gateway=""):
         password,
         "Open Browser and go to",
         "192.168.4.1",
-    ]
-    shown = str(gateway or GATEWAY_DEFAULT or "").strip()
-    if not shown:
-        return lines
-    return lines + ["", "Gateway:"] + _chunks(shown, 26)
+        "",
+        "Gateway:",
+    ] + _chunks(gateway or GATEWAY_DEFAULT, 26)
 
 
 def layout(lines):
@@ -218,7 +216,7 @@ def form_fields(form):
     found = {"ssid": chosen}
     for key in ("password", "gateway", "code"):
         found[key] = str(form.get(key) or "").strip()
-    for key in ("ssid", "password", "code"):
+    for key in ("ssid", "password", "gateway", "code"):
         if not found[key]:
             return None
     return found
@@ -350,7 +348,7 @@ def form_html(networks=None, notice="", previous=None):
     earlier = previous if isinstance(previous, dict) else {}
     ssid = str(earlier.get("ssid") or "").strip()
     password = str(earlier.get("password") or "")
-    gateway = str(earlier.get("gateway") or "").strip()
+    gateway = str(earlier.get("gateway") or "").strip() or GATEWAY_DEFAULT
     code = str(earlier.get("code") or "")
     names = []
     for name in list(networks or []):
@@ -398,7 +396,7 @@ def form_html(networks=None, notice="", previous=None):
         "<label>Gateway</label>"
         "<input name=gateway value=\""
         + _html(gateway)
-        + "\" placeholder=\"https://your-gateway.example:10443\" autocapitalize=none autocorrect=off>"
+        + "\" autocapitalize=none autocorrect=off>"
         "<label>Code</label>"
         "<input name=code value=\""
         + _html(code)
@@ -1079,10 +1077,6 @@ def _handle(conn, ident, found, notice):
     try:
         if method == "POST":
             fields = form_fields(parse_form(rest[:length]))
-            if fields is not None and not fields["gateway"]:
-                kept = str(_previous_fields().get("gateway") or "").strip()
-                if kept:
-                    fields["gateway"] = kept
             if fields:
                 _show(["Joining", fields["ssid"]])
             outcome = apply(
