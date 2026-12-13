@@ -710,6 +710,8 @@ def prepare():
     if drop is not None:
         drop()
     gc.collect()
+    import tlsclient
+    tlsclient.reserve()
 
 
 def install(sd, flash, manifest, fetch_file):
