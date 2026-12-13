@@ -5,6 +5,12 @@ import time
 time.sleep(8)
 
 try:
+    import tlsclient
+    tlsclient.reserve()
+except Exception:
+    pass
+
+try:
     import update
     update.boot("/sd", "/")
 except Exception:

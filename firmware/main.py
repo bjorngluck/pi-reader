@@ -1824,7 +1824,7 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
                 nav["lines"] = home.fetch_books(nav.get("root", "/sd"), panel, pressed)
             except Exception as exc:
                 _report(exc)
-                nav["lines"] = ["Sync failed"]
+                nav["lines"] = ["Sync failed: %s" % home.exc_name(exc)]
             nav["rescan"] = True
             return go("note")
         if key == "menu" and set_i == len(rows) - 1:
@@ -2016,6 +2016,15 @@ def _cut(panel):
         pass
 
 
+def release():
+    """Drop decoded pages and any large buffer this module still holds."""
+    gl = globals()
+    for key in list(gl):
+        value = gl[key]
+        if isinstance(value, bytearray) and len(value) > 4096:
+            gl[key] = None
+
+
 def run(root="/sd", presses=None, screens=None, panel=None):
     live = [panel]
     try:
@@ -2025,7 +2034,21 @@ def run(root="/sd", presses=None, screens=None, panel=None):
         raise
     except Exception as exc:
         _report(exc)
-        _cut(live[0])
+        try:
+            show_text(live[0], type(exc).__name__)
+        except Exception:
+            pass
+        try:
+            import machine
+            import time
+            time.sleep(5)
+            machine.reset()
+        except ImportError:
+            _cut(live[0])
+            return
+        except Exception:
+            _cut(live[0])
+            raise
 
 
 def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
