@@ -633,6 +633,12 @@ def cover_bits(path):
     return im.convert("1", dither=Image.Dither.FLOYDSTEINBERG).tobytes()
 
 
+def cmd_cover(args):
+    block = bookfmt.COVER_HEAD.pack(bookfmt.COVER_MAGIC, bookfmt.COVER_W, bookfmt.COVER_H) + cover_bits(args.input)
+    with open(args.output, "wb") as handle:
+        handle.write(block)
+
+
 def build(args):
     t0 = time.perf_counter()
     blocks, images = load_input(args.input)
@@ -726,6 +732,10 @@ def build_parser():
     p.add_argument("--hs-lookahead", type=int, default=4)
     p.add_argument("--cover", default="", help="png or jpg for the reader shelf")
     p.set_defaults(func=cmd_build)
+    p = sub.add_parser("cover")
+    p.add_argument("input")
+    p.add_argument("-o", "--output", required=True)
+    p.set_defaults(func=cmd_cover)
     return ap
 
 

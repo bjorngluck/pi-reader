@@ -1,6 +1,9 @@
 # Turn a text file, an EPUB, or a PDF into a reader book and store it.
 
+import hashlib
 import os
+import re
+import struct
 import subprocess
 import sys
 
@@ -25,6 +28,18 @@ def book_filename(title, size):
     if pixels < 1:
         raise SystemExit("size")
     return "%s.s%d.epbk" % (safe_title(title), pixels)
+
+
+COVER_TOTAL = 4700
+_NAME = re.compile(r"^(.+)\.s(\d+)\.epbk$")
+
+
+def split_name(name):
+    """(title, text size) from a book file name, or None."""
+    found = _NAME.match(str(name))
+    if found is None or os.path.basename(name) != name:
+        return None
+    return found.group(1), int(found.group(2))
 
 
 def books_dir(cfg):
@@ -121,3 +136,88 @@ def add_book(src, dest_dir, size, title=None, render=None, cover=None):
     if not os.path.isfile(dest):
         raise SystemExit("render")
     return dest
+
+
+def title_files(dest_dir, title):
+    """Sorted (text size, file name) for every size of this exact title."""
+    try:
+        names = os.listdir(dest_dir)
+    except OSError:
+        return []
+    found = []
+    for name in names:
+        parts = split_name(name)
+        if parts is not None and parts[0] == title and os.path.isfile(os.path.join(dest_dir, name)):
+            found.append((parts[1], name))
+    found.sort()
+    return found
+
+
+def _end(path):
+    """file_size from the header, or None when this is not a book."""
+    with open(path, "rb") as handle:
+        head = handle.read(72)
+    if len(head) < 72 or not head.startswith(b"EPBK"):
+        return None
+    end = struct.unpack_from("<I", head, 48)[0]
+    if end < 72 or end > os.path.getsize(path):
+        return None
+    return end
+
+
+def cover_hash(path):
+    """16 hex digits that name the cover block of a book, or "" when it has none."""
+    try:
+        end = _end(path)
+        if end is None:
+            return ""
+        with open(path, "rb") as handle:
+            handle.seek(end)
+            tail = handle.read(COVER_TOTAL + 1)
+    except OSError:
+        return ""
+    if len(tail) != COVER_TOTAL or not tail.startswith(b"EPCV"):
+        return ""
+    return hashlib.sha256(tail).hexdigest()[:16]
+
+
+def make_cover(image, timeout=60):
+    """The 4700 byte cover block for an image file, made by the renderer."""
+    out = image + ".bin"
+    cmd = [_python(), RENDER, "cover", image, "-o", out]
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        if done.returncode != 0:
+            raise RuntimeError("cover failed")
+        with open(out, "rb") as handle:
+            block = handle.read()
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("timed out")
+    finally:
+        _drop(out)
+    if len(block) != COVER_TOTAL:
+        raise RuntimeError("cover failed")
+    return block
+
+
+def put_cover(path, block):
+    """Rewrite one book with this cover block. The pages are not touched."""
+    end = _end(path)
+    if end is None:
+        raise ValueError("not a book")
+    if len(block) != COVER_TOTAL:
+        raise ValueError("cover size")
+    part = path + ".part"
+    try:
+        with open(path, "rb") as src, open(part, "wb") as dst:
+            left = end
+            while left > 0:
+                chunk = src.read(min(left, 65536))
+                if not chunk:
+                    raise ValueError("short book")
+                dst.write(chunk)
+                left -= len(chunk)
+            dst.write(block)
+        os.replace(part, path)
+    finally:
+        _drop(part)
