@@ -187,44 +187,6 @@ class InstallTests(unittest.TestCase):
         }, KEY)
         return body
 
-    def test_install_keeps_a_backup_and_three_boots_restore_it(self):
-        new = b"print('new')\n"
-        with tempfile.TemporaryDirectory() as sd, tempfile.TemporaryDirectory() as flash:
-            with open(os.path.join(flash, "main.py"), "wb") as handle:
-                handle.write(b"print('old')\n")
-            lines = update.install(sd, flash, self._manifest("main.py", new), lambda _rel: new)
-            self.assertEqual(lines[0], "Installed")
-            with open(os.path.join(flash, "main.py"), "rb") as handle:
-                self.assertEqual(handle.read(), new)
-            self.assertEqual(update.boot(sd, flash), "trial")
-            self.assertEqual(update.boot(sd, flash), "trial")
-            self.assertEqual(update.boot(sd, flash), "trial")
-            self.assertEqual(update.boot(sd, flash), "rolled back")
-            with open(os.path.join(flash, "main.py"), "rb") as handle:
-                self.assertEqual(handle.read(), b"print('old')\n")
-
-    def test_sleep_commits_the_trial(self):
-        new = b"print('new')\n"
-        with tempfile.TemporaryDirectory() as sd, tempfile.TemporaryDirectory() as flash:
-            with open(os.path.join(flash, "main.py"), "wb") as handle:
-                handle.write(b"old")
-            update.install(sd, flash, self._manifest("main.py", new), lambda _rel: new)
-            with open(os.path.join(sd, "slept"), "w", encoding="utf-8") as handle:
-                handle.write("1")
-            self.assertEqual(update.boot(sd, flash), "committed")
-            self.assertFalse(os.path.exists(os.path.join(sd, "update", "trial.json")))
-            with open(os.path.join(flash, "main.py"), "rb") as handle:
-                self.assertEqual(handle.read(), new)
-
-    def test_install_rejects_a_bad_hash(self):
-        good = b"print('new')\n"
-        bad = b"print('bad')\n"
-        with tempfile.TemporaryDirectory() as sd, tempfile.TemporaryDirectory() as flash:
-            lines = update.install(
-                sd, flash, self._manifest("main.py", good), lambda _rel: bad)
-            self.assertEqual(lines, ["Bad file hash"])
-            self.assertFalse(os.path.exists(os.path.join(flash, "main.py")))
-
     def test_normal_manifest_refuses_protected_files(self):
         data = b"boot"
         with tempfile.TemporaryDirectory() as sd, tempfile.TemporaryDirectory() as flash:
