@@ -78,6 +78,8 @@ docker compose run --rm gateway web-passwd
 
 The command asks for the password twice. It must be 8 or more characters, and both entries must match.
 
+/ui/book/TITLE changes one title: delete one text size, rename, set a new cover, or add a text size. Rename and cover keep the book id, so reading places stay. The original upload is kept in /data/sources so another text size can be made. The books command also takes: rm FILE, mv OLD NEW, cover TITLE IMAGE. GET /library (X-Code) lists name, byte size and cover id for the reader.
+
 `/ui/upload` takes an epub, a pdf with text, or a txt file, up to 32 MB.
 It also takes a title, a size from 12 to 30, and an optional png or jpg cover.
 `/ui/jobs` shows queued, running, done, and failed.

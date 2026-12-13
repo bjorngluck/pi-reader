@@ -11,6 +11,7 @@ import getpass
 
 import gateway.books as books
 import gateway.config as config
+import gateway.library as library
 import gateway.server as server
 import gateway.sign as sign
 import gateway.store as store
@@ -173,7 +174,30 @@ def cmd_publish(argv, cfg):
     return 0
 
 
+def cmd_library(argv, cfg):
+    need = {"rm": 2, "mv": 3, "cover": 3}[argv[0]]
+    if len(argv) != need:
+        print("usage: books rm FILE | books mv OLD_TITLE NEW_TITLE | books cover TITLE IMAGE")
+        return 2
+    folder = books.books_dir(cfg)
+    try:
+        if argv[0] == "rm":
+            library.delete(cfg["data"], folder, argv[1])
+        elif argv[0] == "mv":
+            library.rename(cfg["data"], folder, argv[1], argv[2])
+        else:
+            with open(argv[2], "rb") as handle:
+                library.set_cover(cfg["data"], folder, argv[1], handle.read())
+    except (ValueError, OSError, RuntimeError) as exc:
+        print(str(exc) or type(exc).__name__)
+        return 1
+    print("ok")
+    return 0
+
+
 def cmd_books(argv, cfg):
+    if argv and argv[0] in ("rm", "mv", "cover"):
+        return cmd_library(argv, cfg)
     if len(argv) < 2 or argv[0] != "add":
         print("usage: books add FILE --size 17 [--title TITLE] [--cover IMAGE]")
         print("FILE is a .txt, .epub, or .pdf")
