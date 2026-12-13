@@ -276,7 +276,7 @@ class Cancelled(BaseException):
     pass
 
 
-def fetch_books(root="/sd", panel=None):
+def fetch_books(root="/sd", panel=None, pressed=None):
     """Download missing books. The panel names each file and fills a bar.
 
     Books the gateway dropped are removed, and books it changed are fetched again.
@@ -291,9 +291,8 @@ def fetch_books(root="/sd", panel=None):
 
     def show(lines):
         import gc
-        import main
-        if live[0] and main.pressed["name"] == "home":
-            main.pressed["name"] = None
+        if live[0] and pressed is not None and pressed["name"] == "home":
+            pressed["name"] = None
             raise Cancelled
         gc.collect()
         try:
@@ -313,8 +312,8 @@ def fetch_books(root="/sd", panel=None):
             gone, _changed = _tidy(root, known)
     except Exception:
         known = None
-    import main
-    main.pressed["name"] = None
+    if pressed is not None:
+        pressed["name"] = None
     live[0] = True
     try:
         lines = update.pull_books(root, show)
