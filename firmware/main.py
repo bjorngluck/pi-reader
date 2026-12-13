@@ -1934,6 +1934,19 @@ def _file_for_place(files, ids, book_key, size):
     return ""
 
 
+def _latest_file(profile, files, ids):
+    """The file of the book this profile read last, or "" when it is not on the card."""
+    best = None
+    for key, entry in profile.items():
+        if not _good_entry(entry):
+            continue
+        if best is None or entry.get("last_read", 0) > profile[best].get("last_read", 0):
+            best = key
+    if best is None:
+        return ""
+    return _file_for_place(files, ids, best, profile[best]["size_px"])
+
+
 def _open_saved(root, titles, files, places, filename, saved_page=None):
     """(title index, size index, page, count) for a file saved last time.
 
@@ -1957,7 +1970,7 @@ def _open_saved(root, titles, files, places, filename, saved_page=None):
     page = None
     if saved_page is not None:
         page = saved_page
-    elif place is not None and len(place) > 2 and isinstance(place[2], int) and not isinstance(place[2], bool):
+    elif place is not None and len(place) > 2 and isinstance(place[2], int) and not isinstance(place[2], bool) and place[0] == parsed[1]:
         page = place[2]
     try:
         if page is None and place is not None:
@@ -2172,6 +2185,11 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         if nav.pop("rescan", False):
             titles, files = list_library(root)
             ids = _title_ids(root, files)
+            profile = load_profile(root, active)
+            places = _places(profile, ids)
+            if nav.get("resume") and nav["resume"] not in _known_names(files):
+                nav["resume"] = _latest_file(profile, files, ids)
+                nav["last"][active] = nav["resume"]
             if titles and title_i >= len(titles):
                 title_i = len(titles) - 1
             if titles and size_i >= len(files[titles[title_i]]):
