@@ -1818,7 +1818,7 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
             return go("storage")
         if key == "menu" and set_i == 3:
             try:
-                nav["lines"] = home.fetch_books(nav.get("root", "/sd"), panel)
+                nav["lines"] = home.fetch_books(nav.get("root", "/sd"), panel, pressed)
             except Exception as exc:
                 _report(exc)
                 nav["lines"] = ["Sync failed"]

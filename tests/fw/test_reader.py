@@ -1476,7 +1476,7 @@ class LibraryTests(unittest.TestCase):
     def test_sync_reloads_the_shelf(self):
         real = main.home.fetch_books
 
-        def fake(root, panel=None):
+        def fake(root, panel=None, pressed=None):
             self.assertIsNotNone(panel)
             _lib(root, "New", (0xB0,), size=16)
             return ["Synced", "1"]
