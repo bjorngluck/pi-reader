@@ -1824,7 +1824,7 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
                 nav["lines"] = home.fetch_books(nav.get("root", "/sd"), panel, pressed)
             except Exception as exc:
                 _report(exc)
-                nav["lines"] = ["Sync failed: %s" % home.exc_name(exc)]
+                nav["lines"] = ["Sync failed"]
             nav["rescan"] = True
             return go("note")
         if key == "menu" and set_i == len(rows) - 1:
@@ -2016,15 +2016,6 @@ def _cut(panel):
         pass
 
 
-def release():
-    """Drop decoded pages and any large buffer this module still holds."""
-    gl = globals()
-    for key in list(gl):
-        value = gl[key]
-        if isinstance(value, bytearray) and len(value) > 4096:
-            gl[key] = None
-
-
 def run(root="/sd", presses=None, screens=None, panel=None):
     live = [panel]
     try:
@@ -2034,21 +2025,7 @@ def run(root="/sd", presses=None, screens=None, panel=None):
         raise
     except Exception as exc:
         _report(exc)
-        try:
-            show_text(live[0], type(exc).__name__)
-        except Exception:
-            pass
-        try:
-            import machine
-            import time
-            time.sleep(5)
-            machine.reset()
-        except ImportError:
-            _cut(live[0])
-            return
-        except Exception:
-            _cut(live[0])
-            raise
+        _cut(live[0])
 
 
 def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
@@ -2151,8 +2128,6 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         nav["last"][profiles[profile_i]] = book
 
     paint("full")
-    if view == "titles":
-        nav["group"] = title_i // 4
     nav["mark"] = link_mark()
     print("mark", nav["mark"] or "none")
     acted = _ticks()
@@ -2185,7 +2160,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         else:
             try:
                 if home.day_due(root):
-                    home.post_day(root, panel)
+                    home.post_day(root, panel, wait=True)
             except Exception:
                 pass
             key = poll(pins, last)
@@ -2259,12 +2234,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             paint("partial")
             remember()
         elif prev_view == "page" and view != "page":
-            if view == "titles":
-                partials = 0
-                nav["group"] = title_i // 4
-                paint("full")
-            else:
-                paint("partial")
+            paint("full" if view == "titles" else "partial")
         elif view == "page":
             if _cold(panel):
                 kind = "full"
@@ -2272,21 +2242,9 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 kind, partials = plan(partials, every)
             paint(kind)
             remember()
-        elif view == "titles" and (from_sleep or prev_view != "titles"):
-            partials = 0
-            nav["group"] = title_i // 4
-            paint("full")
-        elif view == "titles":
-            group = title_i // 4
-            if _cold(panel) or group != nav.get("group"):
-                partials = 0
-                kind = "full"
-            else:
-                kind, partials = plan(partials, every)
-            nav["group"] = group
-            paint(kind)
         else:
-            paint("full" if from_sleep else "partial")
+            kind = "full" if from_sleep or view == "titles" else "partial"
+            paint(kind)
 
 
 def main():

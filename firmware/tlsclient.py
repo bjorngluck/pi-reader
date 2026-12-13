@@ -41,23 +41,6 @@ def tls_get(gateway, path, headers, ssl_module=None, opener=None):
 
 # One write is many SD sectors, so the card stays in a multi-block write.
 _SAVE_CHUNK = 32768
-_stash = None
-
-
-def reserve():
-    """Allocate the save stash once, before the heap breaks up."""
-    global _stash
-    if _stash is None:
-        _stash = bytearray(_SAVE_CHUNK)
-    return _stash
-
-
-def drop():
-    """Free the save stash after a check or sync that did not install."""
-    global _stash
-    _stash = None
-    import gc
-    gc.collect()
 
 
 def tls_save(gateway, path, headers, dest, ssl_module=None, opener=None, progress=None):
@@ -159,7 +142,6 @@ def _save(ctx, host, port, request, dest, progress=None):
     import socket
     family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
     sock = socket.socket(family, kind, proto)
-    sock.settimeout(20)
     secured = None
     handle = None
     tmp = dest + ".tmp"
@@ -179,7 +161,7 @@ def _save(ctx, host, port, request, dest, progress=None):
         if status != 200:
             return status
         total = _length(head)
-        stash = reserve()
+        stash = bytearray(_SAVE_CHUNK)
         view = memoryview(stash)
         used = len(rest)
         stash[:used] = rest
@@ -241,7 +223,6 @@ def _finish(ctx, host, port, request):
     # address getaddrinfo already resolved.
     family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
     sock = socket.socket(family, kind, proto)
-    sock.settimeout(20)
     secured = None
     try:
         sock.connect(addr)
