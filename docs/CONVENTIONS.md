@@ -1,3 +1,5 @@
+[docs/FIRMWARE_SPEC.md](FIRMWARE_SPEC.md) is binding for firmware and for OTA. Where this file and the spec disagree, the spec wins.
+
 Coding agents read this file before any change.
 
 The stage order lives in `docs/architecture.md`. This file is the contract for the image that is flashed now.
@@ -27,21 +29,45 @@ The reader uses previous, next, menu, home, the reed, USB-present, the gauge, th
 
 ## Flash
 
-The device image is three files, copied by `./flash.sh`:
+`./flash.sh` copies 11 files and then resets. It removes nothing. It does not write `version.py`. Publish this same tree to the gateway before flashing, so the card and the gateway carry the same files.
 
-| Repo file | On the device | Source |
-| --- | --- | --- |
-| `firmware/epd.py` | `:epd.py` | this tree. Not a copy of `bench/pico/epd75.py` at `8755baa` |
-| `firmware/sdcard.py` | `:sdcard.py` | `bench/pico/sdcard.py` at `7452ff6`, unchanged |
-| `firmware/main.py` | `:main.py` | the book list and page loop |
+| Repo file | On the device |
+| --- | --- |
+| `firmware/boot.py` | `:boot.py` |
+| `firmware/setup_ap.py` | `:setup_ap.py` |
+| `firmware/tlsclient.py` | `:tlsclient.py` |
+| `firmware/update.py` | `:update.py` |
+| `firmware/certs/isrgrootx1.pem` | `:isrgrootx1.pem` |
+| `firmware/certs/isrgrootx2.pem` | `:isrgrootx2.pem` |
+| `firmware/epd.py` | `:epd.py` |
+| `firmware/sdcard.py` | `:sdcard.py` |
+| `firmware/link.py` | `:link.py` |
+| `firmware/home.py` | `:home.py` |
+| `firmware/main.py` | `:main.py` |
 
-`mpremote cp` still skips a file when the hash matches. The script then runs `mpremote rm :boot.py` and ignores a missing file. `mpremote reset` runs last. Every `mpremote` call uses stdin from `/dev/null`. Bench scripts are not copied.
+`firmware/epd.py` is this tree, not a copy of `bench/pico/epd75.py` at `8755baa`. `firmware/sdcard.py` is `bench/pico/sdcard.py` at `7452ff6`, unchanged. `mpremote reset` runs last. Every `mpremote` call uses stdin from `/dev/null`. Bench scripts are not copied. `wifi.json` and `reader.json` are not copied.
+
+Known-good, pending device confirmation: `07f641a`.
 
 A new firmware tree is also served from the gateway. Publish it with `tools/publish.py --src firmware --dest gateway/deploy/local/releases --key gateway/deploy/local/code`. That writes `files/` and `manifest.json`. Publish counts up from the last published manifest by itself, `--version` is an optional override, and the reader only installs a higher number. Every publish is a full release with the core files. The root certs land at the flash root. Check for updates then copies the same scripts. Update files stream to /sd/update/incoming with tls_save and are hashed and copied in 4 KB blocks. update.py is core, so this change ships by ./flash.sh or a publish. `wifi.json` and `reader.json` are never published. The publisher's protected list must match firmware/update.py CORE and NEVER by base name. `--core` is accepted and changes nothing. `/files/` serves `.py` and `.pem` without a signature because the signed manifest hashes each file. A git push does not update the gateway.
 
+## Memory and allowlists
+
+HEAP_BYTES: 457076
+
+That is the rp2 heap. The gate passes it to the MicroPython v1.29.0 unix port as `-X heapsize`. A device report still has to confirm the number.
+
+Buffer names: _stash
+
+`_stash` is the tlsclient save stash (0.032 MB). The panel buffer (`main.PAGE`, 0.048 MB) and the portrait scratch (0.048 MB) are the other two allowed permanent buffers when a module global holds them. No other permanent buffer of 0.004 MB or more is allowed.
+
+Import allowlist: json, os, sys, gc, time, machine, network, socket, ssl, select, hashlib, binascii, struct, framebuf, micropython, errno, random, math
+
+Other firmware modules may import each other. `hashlib` is sha256 only: `digest()` then `binascii.hexlify`. `hexdigest` is forbidden. `hmac` is forbidden.
+
 ## boot.py
 
-`firmware/boot.py` runs first. When `/sd/wifi.json` or `/sd/config.json` already has an `ssid` and a `password`, boot leaves the radio off and opens the book. The gateway is not contacted. Sync books and Check for updates turn the station on for that step and turn it off again when the step finishes. The corner stays blank while the radio is off. A failed join does not open the setup access point. A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1` on the panel. Menu opens the book and leaves the radio off. `./flash.sh` copies `boot.py`, `setup_ap.py`, `tlsclient.py`, and the two public ISRG roots. It does not copy `wifi.json` or `reader.json`. The station join sets pm=0xa11140 (no power save), and book downloads use readinto into a 32 KB stash. No permanent buffer over 4 KB is kept outside that save stash. The stash is reserved at boot. The updater frees memory and runs gc.collect before downloading. Setup screens never import main.
+`firmware/boot.py` runs first. When `/sd/wifi.json` or `/sd/config.json` already has an `ssid` and a `password`, boot leaves the radio off and opens the book. The gateway is not contacted. Sync books and Check for updates turn the station on for that step and turn it off again when the step finishes. The corner stays blank while the radio is off. A failed join does not open the setup access point. A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1` on the panel. Menu opens the book and leaves the radio off. `./flash.sh` copies the 11 files listed under Flash. It does not copy `wifi.json` or `reader.json`. The station join sets pm=0xa11140 (no power save), and book downloads use readinto into a 32 KB stash. No permanent buffer over 4 KB is kept outside that save stash. The stash is reserved at boot. The updater frees memory and runs gc.collect before downloading. Setup screens never import main.
 
 ## Config
 
