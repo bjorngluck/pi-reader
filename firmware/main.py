@@ -2151,6 +2151,8 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         nav["last"][profiles[profile_i]] = book
 
     paint("full")
+    if view == "titles":
+        nav["group"] = title_i // 4
     nav["mark"] = link_mark()
     print("mark", nav["mark"] or "none")
     acted = _ticks()
@@ -2259,6 +2261,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         elif prev_view == "page" and view != "page":
             if view == "titles":
                 partials = 0
+                nav["group"] = title_i // 4
                 paint("full")
             else:
                 paint("partial")
@@ -2271,12 +2274,16 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             remember()
         elif view == "titles" and (from_sleep or prev_view != "titles"):
             partials = 0
+            nav["group"] = title_i // 4
             paint("full")
         elif view == "titles":
-            if _cold(panel):
+            group = title_i // 4
+            if _cold(panel) or group != nav.get("group"):
+                partials = 0
                 kind = "full"
             else:
                 kind, partials = plan(partials, every)
+            nav["group"] = group
             paint(kind)
         else:
             paint("full" if from_sleep else "partial")
