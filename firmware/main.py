@@ -1175,7 +1175,7 @@ def _menu_box(fb, x, y, w, h, label, selected):
 
 def menu_portrait(names, cursor):
     """480x800 list. Boxes sit in the middle. The selected row is filled."""
-    buf = _frame(0)
+    buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
     try:
         import framebuf
     except ImportError:
@@ -1189,7 +1189,7 @@ def menu_portrait(names, cursor):
 
 def portrait_text(lines):
     """480x800, MSB first, 1 = white. Same layout the renderer rotates."""
-    buf = _frame(0)
+    buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
     try:
         import framebuf
     except ImportError:
@@ -1242,26 +1242,13 @@ except ImportError:
         _rotate270_py(src, dst)
 
 
-def _blank(buf):
-    """Zero a panel buffer. The rotate loop only sets bits."""
-    blank = b"\x00" * (WIDTH // 8)
-    view = memoryview(buf)
-    row = WIDTH // 8
-    y = 0
-    while y < HEIGHT:
-        view[y * row:(y + 1) * row] = blank
-        y += 1
-
-
 def rotate270(src):
     """Portrait 480x800 to 800x480 in one pass.
 
     Renderer default: PIL ROTATE_90, then ROTATE_180. That is ROTATE_270.
     dest (x, y) is source (y, 799 - x). Stored pages are not passed through here.
-    The destination is the reused partial buffer.
     """
-    dst = _frame(1)
-    _blank(dst)
+    dst = bytearray(PAGE)
     _rotate270_into(src, dst)
     return dst
 
@@ -1434,7 +1421,7 @@ def _shelf_cover(root, pairs, buf):
 
 def shelf_portrait(titles, cursor, root=None, files=None):
     """480x800 shelf. Up to four books, with the position above them."""
-    buf = _frame(0)
+    buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
     try:
         import framebuf
     except ImportError:
@@ -1475,7 +1462,7 @@ def shelf_portrait(titles, cursor, root=None, files=None):
 
 def size_portrait(labels, cursor):
     """480x800 row of text-size boxes. The selected size is filled."""
-    buf = _frame(0)
+    buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
     try:
         import framebuf
     except ImportError:
