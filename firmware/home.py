@@ -302,13 +302,16 @@ def fetch_books(root="/sd", panel=None, pressed=None):
                 gc.collect()
                 setup_ap.show_lines(lines, held, reuse=None)
             else:
-                if screens[0] is None:
+                if live[0] and screens[0] is None:
                     mod = setup_ap._main()
                     screens[0] = [
                         bytearray(mod.PORTRAIT_ROW * mod.PORTRAIT_H),
                         bytearray(mod.PAGE),
                     ]
-                setup_ap.show_lines(lines, held, reuse=screens[0])
+                if screens[0] is None:
+                    setup_ap.show_lines(lines, held, reuse=None)
+                else:
+                    setup_ap.show_lines(lines, held, reuse=screens[0])
         except Exception as exc:
             failed[0] = type(exc).__name__
 
