@@ -1677,6 +1677,18 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
     return "timeout", None
 
 
+def _set_rows(root, nav):
+    """Settings rows with a live cover line before Wi-Fi."""
+    rows = list(home.settings_rows(home.station_saved(root)))
+    reed = nav.get("reed")
+    if reed is None:
+        state = "unknown"
+    else:
+        state = "closed" if reed.value() == 0 else "open"
+    rows.insert(len(rows) - 1, "Cover: %s, closes %d" % (state, nav.get("lows", [0])[0]))
+    return rows
+
+
 def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, view, book, page, screens, kind, nav):
     caption = ""
     if view == "page":
@@ -1689,7 +1701,7 @@ def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, vie
         shown = (home.TOP[nav["shelf"]], None)
         polarity = 0
     elif view == "settings":
-        rows = home.settings_rows(home.station_saved(root))
+        rows = _set_rows(root, nav)
         image = list_image(rows, nav["set"])
         shown = (rows[nav["set"]], None)
         polarity = 0
@@ -1816,7 +1828,7 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
             return go("page", name, new_page, new_count, t_i=t_i, s_i=s_i)
         return keep()
     if view == "settings":
-        rows = home.settings_rows(home.station_saved(nav.get("root", "/sd")))
+        rows = _set_rows(nav.get("root", "/sd"), nav)
         if key == "home":
             return go(top)
         if key == "next" and set_i < len(rows) - 1:
@@ -1846,6 +1858,8 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
         if key == "menu" and set_i == 3:
             draft = nav.get("every", FULL_EVERY)
             return go("refresh")
+        if key == "menu" and set_i == len(rows) - 2:
+            return go(view)
         if key == "menu" and set_i == len(rows) - 1:
             try:
                 home.offer(panel)
@@ -2052,6 +2066,8 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         panel = epd.EPD(10, 11, 9, 8, 12, 13)
     if live is not None:
         live[0] = panel
+    reed = None
+    lows = [0]
     if presses is None:
         mounted = mount_sd()
         if mounted is not True:
@@ -2063,6 +2079,15 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         pressed["name"] = None
         pins = make_pins()
         reed, usb = make_cover()
+
+        def _low(_pin):
+            lows[0] += 1
+
+        try:
+            from machine import Pin
+            reed.irq(_low, trigger=Pin.IRQ_FALLING)
+        except Exception:
+            pass
         last = {}
         for name, pin in pins:
             last[name] = pin.value()
@@ -2106,6 +2131,8 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         "root": root,
         "resume": resume if resume else "",
         "last": {active: resume} if resume else {},
+        "reed": reed,
+        "lows": lows,
     }
 
     def paint(kind):
