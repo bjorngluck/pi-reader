@@ -2234,6 +2234,9 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         if nav.pop("rescan", False):
             titles, files = list_library(root)
             ids = _title_ids(root, files)
+            profiles = list_profiles(root)
+            many = len(profiles) > 1
+            profile_i = profiles.index(active) if active in profiles else 0
             profile = load_profile(root, active)
             places = _places(profile, ids)
             if nav.get("resume") and nav["resume"] not in _known_names(files):
