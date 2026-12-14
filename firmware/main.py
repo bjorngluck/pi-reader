@@ -2256,7 +2256,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             save_active(root, active)
             profile = load_profile(root, active)
             places = _places(profile, ids)
-            nav["resume"] = nav["last"].get(active, "")
+            nav["resume"] = nav["last"].get(active) or _latest_file(profile, files, ids)
         if view == "page" and prev_view != "page":
             path = _book_path(root, book)
             place = places.get(titles[title_i]) if titles else None
