@@ -7,6 +7,7 @@ import ipaddress
 import json
 import os
 import re
+import struct
 import time
 from email import policy
 from email.parser import BytesParser
@@ -247,8 +248,9 @@ def profiles_body(gateway, token, message=""):
         picture = ""
         if store.profile_picture(gateway.data_dir, name):
             picture = '<img src="/ui/profile-picture/%s" alt="" width="48">' % html.escape(quote(name))
+        link = '<a href="/ui/profile/%s">%s</a>' % (html.escape(quote(name)), html.escape(name))
         rows.append("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            picture, html.escape(name), html.escape(str(count))))
+            picture, link, html.escape(str(count))))
     head = "<tr><th></th><th>%s</th><th>%s</th></tr>" % (
         html.escape("Name"), html.escape("Books"))
     form = (
@@ -263,6 +265,73 @@ def profiles_body(gateway, token, message=""):
         html.escape("Create"),
     )
     return "%s<table>%s%s</table>%s" % (note, head, "".join(rows), form)
+
+
+def profile_body(gateway, name):
+    """One profile: picture, books still being read, then books finished."""
+    if name not in store.profile_names(gateway.data_dir):
+        return None
+    stored = store._read_json(store.progress_path(gateway.data_dir))
+    profiles = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
+    here = profiles.get(name)
+    if not isinstance(here, dict):
+        here = {}
+    known = {}
+    for filename in gateway.book_names():
+        path = gateway.book_path(filename)
+        if not path:
+            continue
+        try:
+            with open(path, "rb") as handle:
+                head = handle.read(72)
+        except OSError:
+            continue
+        if len(head) < 72 or not head.startswith(b"EPBK"):
+            continue
+        found = _BOOK.match(filename)
+        title = found.group(1) if found else filename
+        known[head[52:68].hex()] = (title, path, struct.unpack_from("<I", head, 20)[0])
+    progress = []
+    finished = []
+    for key, entry in here.items():
+        page = entry.get("page") if isinstance(entry, dict) else None
+        when = entry.get("last_read", 0) if isinstance(entry, dict) else 0
+        if isinstance(when, bool) or not isinstance(when, int) or when <= 0:
+            when = 0
+        info = known.get(key) if isinstance(key, str) else None
+        if info is None:
+            label = "Unknown book " + key[:8] if isinstance(key, str) else "Unknown book"
+            title_html = html.escape(label)
+            count = None
+        else:
+            title, _path, count = info
+            title_html = '<a href="/ui/book/%s">%s</a>' % (
+                html.escape(quote(title)), html.escape(title))
+        page_ok = not isinstance(page, bool) and isinstance(page, int)
+        if page_ok and count is not None:
+            page_text = "page %d of %d" % (page + 1, count)
+        else:
+            page_text = "-"
+        when_text = _utc(when) if when else "-"
+        row = "<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            title_html, html.escape(page_text), html.escape(when_text))
+        done = info is not None and page_ok and page >= count - 1
+        (finished if done else progress).append((when, row))
+    progress.sort(key=lambda item: item[0], reverse=True)
+    finished.sort(key=lambda item: item[0], reverse=True)
+
+    def table(rows):
+        if not rows:
+            return "<p>%s</p>" % html.escape("None.")
+        head = "<tr><th>%s</th><th>%s</th><th>%s</th></tr>" % (
+            html.escape("Title"), html.escape("Page"), html.escape("Last read"))
+        return "<table>%s%s</table>" % (head, "".join(item[1] for item in rows))
+
+    shown = ""
+    if store.profile_picture(gateway.data_dir, name):
+        shown = '<p><img src="/ui/profile-picture/%s" alt="" width="96"></p>' % html.escape(quote(name))
+    return "%s<h2>%s</h2>%s<h2>%s</h2>%s" % (
+        shown, html.escape("In progress"), table(progress), html.escape("Finished"), table(finished))
 
 
 def check_profile(form):

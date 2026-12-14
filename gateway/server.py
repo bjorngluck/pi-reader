@@ -224,6 +224,14 @@ def make_handler(gateway):
                     ("X-Content-Type-Options", "nosniff"),
                 ))
                 return
+            if path.startswith("/ui/profile/"):
+                name = path[len("/ui/profile/"):]
+                body = web.profile_body(gateway, name)
+                if body is None:
+                    self._send(404, b"", "text/plain")
+                    return
+                self._ui_send(web.page(name, "profiles", body))
+                return
             if path.startswith("/ui/book/"):
                 title = path[len("/ui/book/"):]
                 token = web.csrf_token(gateway.data_dir, self._ui_cookie())
