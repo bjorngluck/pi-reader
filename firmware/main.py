@@ -2200,6 +2200,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             if not getattr(panel, "rail_on", True):
                 from_sleep = True
         prev_view = view
+        prev_title = title_i
         profile_i, title_i, size_i, view, book, page, count, changed = _press(
             profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key,
             places, many, nav, panel)
@@ -2261,7 +2262,8 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             paint(kind)
             remember()
         else:
-            kind = "full" if from_sleep or view == "titles" else "partial"
+            moved = prev_view != "titles" or prev_title // 4 != title_i // 4
+            kind = "full" if from_sleep or (view == "titles" and moved) else "partial"
             paint(kind)
 
 
