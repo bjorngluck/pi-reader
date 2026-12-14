@@ -297,16 +297,22 @@ def fetch_books(root="/sd", panel=None, pressed=None):
             raise Cancelled
         gc.collect()
         try:
-            setup_ap.show_lines(lines, held, reuse=screens[0])
+            if lines[-1] == "Starting":
+                screens[0] = None
+                gc.collect()
+                setup_ap.show_lines(lines, held, reuse=None)
+            else:
+                if screens[0] is None:
+                    mod = setup_ap._main()
+                    screens[0] = [
+                        bytearray(mod.PORTRAIT_ROW * mod.PORTRAIT_H),
+                        bytearray(mod.PAGE),
+                    ]
+                setup_ap.show_lines(lines, held, reuse=screens[0])
         except Exception as exc:
             failed[0] = type(exc).__name__
 
     show(["Syncing"])
-    mod = setup_ap._main()
-    screens[0] = [
-        bytearray(mod.PORTRAIT_ROW * mod.PORTRAIT_H),
-        bytearray(mod.PAGE),
-    ]
     known = None
     gone = 0
     try:
@@ -326,8 +332,8 @@ def fetch_books(root="/sd", panel=None, pressed=None):
             lines = update.pull_books(root, show)
         except Cancelled:
             lines = ["Cancelled"]
-        except Exception:
-            lines = ["Sync failed"]
+        except Exception as exc:
+            lines = ["Sync failed", type(exc).__name__]
         live[0] = False
         if known is not None:
             try:
