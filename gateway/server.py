@@ -203,6 +203,27 @@ def make_handler(gateway):
                 token = web.csrf_token(gateway.data_dir, self._ui_cookie())
                 self._ui_send(web.page("Upload", "upload", web.upload_body(gateway, token)))
                 return
+            if path == "/ui/profiles":
+                token = web.csrf_token(gateway.data_dir, self._ui_cookie())
+                self._ui_send(web.page("Profiles", "profiles", web.profiles_body(gateway, token)))
+                return
+            if path.startswith("/ui/profile-picture/"):
+                found = store.profile_picture(gateway.data_dir, path[len("/ui/profile-picture/"):])
+                if found is None:
+                    self._send(404, b"", "text/plain")
+                    return
+                try:
+                    with open(found, "rb") as handle:
+                        data = handle.read()
+                except OSError:
+                    self._send(404, b"", "text/plain")
+                    return
+                kind = "image/png" if found.endswith(".png") else "image/jpeg"
+                self._send(200, data, kind, (
+                    ("Cache-Control", "private, max-age=300"),
+                    ("X-Content-Type-Options", "nosniff"),
+                ))
+                return
             if path.startswith("/ui/book/"):
                 title = path[len("/ui/book/"):]
                 token = web.csrf_token(gateway.data_dir, self._ui_cookie())
@@ -281,6 +302,9 @@ def make_handler(gateway):
             if path == "/ui/book":
                 self._ui_book(length)
                 return
+            if path == "/ui/profile":
+                self._ui_profile(length)
+                return
             self._send(404, b"", "text/plain")
 
         def _ui_book(self, length):
@@ -354,6 +378,60 @@ def make_handler(gateway):
             finally:
                 gateway.upload_lock.release()
             self._ui_go(where)
+
+        def _ui_profile(self, length):
+            if not self._ui_on():
+                return
+            cookie = self._ui_cookie()
+            if not web.valid_cookie(gateway.data_dir, cookie, gateway.now()):
+                self._drain(length)
+                self._ui_go("/ui/login")
+                return
+            query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            if not web.csrf_ok(gateway.data_dir, cookie, (query.get("t") or [""])[0]):
+                self._drain(length)
+                self._send(403, b"", "text/plain")
+                return
+            if length <= 0:
+                self._send(411, b"", "text/plain")
+                return
+            if length > BOOK_POST_MAX:
+                self._drain(length)
+                self._send(413, b"", "text/plain")
+                return
+            if not gateway.upload_lock.acquire(False):
+                self._drain(length)
+                self._send(503, b"", "text/plain")
+                return
+            token = web.csrf_token(gateway.data_dir, cookie)
+
+            def again(message, status=400):
+                self._ui_send(web.page(
+                    "Profiles", "profiles", web.profiles_body(gateway, token, message)),
+                    status=status)
+
+            try:
+                body = self.rfile.read(length)
+                fields, why = web.check_profile(web.parse_form(self.headers.get("Content-Type", ""), body))
+                del body
+                if fields is None:
+                    again(why)
+                    return
+                try:
+                    store.add_profile(gateway.data_dir, fields["name"])
+                    if fields["picture"] is not None:
+                        store.save_profile_picture(
+                            gateway.data_dir, fields["name"], fields["picture"], fields["kind"])
+                except ValueError as exc:
+                    again(str(exc)[:200])
+                    return
+                except OSError as exc:
+                    log.info("profile change failed: %s", type(exc).__name__)
+                    again("The change failed.", 500)
+                    return
+            finally:
+                gateway.upload_lock.release()
+            self._ui_go("/ui/profiles")
 
         def _ui_upload(self, length):
             if not self._ui_on():

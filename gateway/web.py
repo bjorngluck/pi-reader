@@ -147,6 +147,7 @@ def _utc(stamp):
 def page(title, active, body, refresh=0):
     links = (
         ("books", "Books", "/ui/books"),
+        ("profiles", "Profiles", "/ui/profiles"),
         ("upload", "Upload", "/ui/upload"),
         ("jobs", "Jobs", "/ui/jobs"),
         ("devices", "Devices", "/ui/devices"),
@@ -233,6 +234,52 @@ def books_body(gateway):
     head = "<tr><th></th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
         html.escape("Title"), html.escape("Text size px"), html.escape("File size"), html.escape("Id"))
     return "<table>%s%s</table>" % (head, "".join(rows))
+
+
+def profiles_body(gateway, token, message=""):
+    note = "<p><b>%s</b></p>" % html.escape(message) if message else ""
+    stored = store._read_json(store.progress_path(gateway.data_dir))
+    profiles = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
+    rows = []
+    for name in store.profile_names(gateway.data_dir):
+        books_here = profiles.get(name)
+        count = len(books_here) if isinstance(books_here, dict) else 0
+        picture = ""
+        if store.profile_picture(gateway.data_dir, name):
+            picture = '<img src="/ui/profile-picture/%s" alt="" width="48">' % html.escape(quote(name))
+        rows.append("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            picture, html.escape(name), html.escape(str(count))))
+    head = "<tr><th></th><th>%s</th><th>%s</th></tr>" % (
+        html.escape("Name"), html.escape("Books"))
+    form = (
+        '<form method="post" action="/ui/profile?t=%s" enctype="multipart/form-data">'
+        "<p><label>%s <input name=\"name\" maxlength=\"32\" required></label></p>"
+        "<p><label>%s <input type=\"file\" name=\"picture\"></label></p>"
+        "<p><button type=\"submit\">%s</button></p></form>"
+    ) % (
+        html.escape(token),
+        html.escape("Name"),
+        html.escape("Picture, optional (png or jpg, up to 2 MB)"),
+        html.escape("Create"),
+    )
+    return "%s<table>%s%s</table>%s" % (note, head, "".join(rows), form)
+
+
+def check_profile(form):
+    """Returns (fields, "") or (None, reason)."""
+    if form is None:
+        return None, "Bad form."
+    name = form.get("name", ("", b""))[1].decode("utf-8", "replace").strip()
+    if not store._stem(name):
+        return None, "Name must be 1 to 32 characters with no dots or slashes."
+    picture = None
+    kind = None
+    if "picture" in form and form["picture"][1]:
+        picture = form["picture"][1]
+        kind = jobs.cover_ext(picture)
+        if kind is None:
+            return None, "The picture must be a png or jpg of 2 MB or less."
+    return {"name": name, "picture": picture, "kind": kind}, ""
 
 
 def devices_body(gateway):
