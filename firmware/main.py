@@ -240,6 +240,44 @@ def save_full_every(root, value):
     return True
 
 
+def save_idle_min(root, value):
+    """Write idle_min and keep every other key. Reject a value outside 1 to 30."""
+    if (
+        isinstance(value, bool) or not isinstance(value, int)
+        or value < home.IDLE_MIN_MIN or value > home.IDLE_MIN_MAX
+    ):
+        return False
+    path = _join(root, "config.json")
+    data = _read_json(path)
+    if not isinstance(data, dict):
+        data = {}
+    data["idle_min"] = value
+    _replace_json(path, data)
+    return True
+
+
+def load_idle_min(root):
+    """idle_min from config.json. Missing or bad uses the default. Prints nothing."""
+    try:
+        handle = open(_join(root, "config.json"), "rb")
+        try:
+            data = json.loads(handle.read().decode("utf-8"))
+        finally:
+            handle.close()
+        if isinstance(data, dict) and "idle_min" in data:
+            value = data["idle_min"]
+            if (
+                isinstance(value, int) and not isinstance(value, bool)
+                and home.IDLE_MIN_MIN <= value <= home.IDLE_MIN_MAX
+            ):
+                return value
+    except KeyboardInterrupt:
+        raise
+    except Exception:
+        pass
+    return IDLE_MS // 60000
+
+
 def load_full_every(root):
     """full_every from /sd/config.json. Missing or bad uses the default."""
     try:
@@ -1729,6 +1767,11 @@ def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, vie
         image = list_image([label], 0)
         shown = (label, None)
         polarity = 0
+    elif view == "sleep":
+        label = "%d min" % nav.get("idle_draft", IDLE_MS // 60000)
+        image = list_image([label], 0)
+        shown = (label, None)
+        polarity = 0
     elif view == "note":
         lines = nav.get("lines") or [home.later_line()]
         image = text_image(lines)
@@ -1858,6 +1901,9 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
         if key == "menu" and set_i == 3:
             draft = nav.get("every", FULL_EVERY)
             return go("refresh")
+        if key == "menu" and set_i == 4:
+            nav["idle_draft"] = nav.get("idle_min", IDLE_MS // 60000)
+            return go("sleep")
         if key == "menu" and set_i == len(rows) - 2:
             return go(view)
         if key == "menu" and set_i == len(rows) - 1:
@@ -1909,6 +1955,22 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
             if save_full_every(nav.get("root", "/sd"), draft):
                 nav["every"] = draft
             return go("settings")
+        return keep()
+    if view == "sleep":
+        mins = nav.get("idle_draft", IDLE_MS // 60000)
+        if key == "home":
+            return go(top)
+        if key == "next" and mins < home.IDLE_MIN_MAX:
+            nav["idle_draft"] = mins + 1
+            return go(view)
+        if key == "prev" and mins > home.IDLE_MIN_MIN:
+            nav["idle_draft"] = mins - 1
+            return go(view)
+        if key == "menu":
+            if save_idle_min(nav.get("root", "/sd"), mins):
+                nav["idle_min"] = mins
+                return go("settings")
+            return keep()
         return keep()
     if view == "note":
         if key == "home":
@@ -2128,6 +2190,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         "set": 0,
         "draft": every,
         "every": every,
+        "idle_min": load_idle_min(root),
         "root": root,
         "resume": resume if resume else "",
         "last": {active: resume} if resume else {},
@@ -2212,7 +2275,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             if key is None:
                 if not getattr(panel, "rail_on", True):
                     continue
-                if _elapsed(_ticks(), acted) >= IDLE_MS:
+                if _elapsed(_ticks(), acted) >= nav["idle_min"] * 60000:
                     if hasattr(panel, "power_off"):
                         panel.power_off()
                     partials = 0

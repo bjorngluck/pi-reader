@@ -1457,7 +1457,7 @@ class LibraryTests(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
-                screens = self._screens(tmp, ["home", "menu", "next", "next", "next", "next", "next", "menu"])
+                screens = self._screens(tmp, ["home", "menu", "next", "next", "next", "next", "next", "next", "menu"])
         finally:
             main.home.offer = real
         self.assertEqual(len(called), 1)
