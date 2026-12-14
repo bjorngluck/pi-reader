@@ -692,6 +692,112 @@ def show_lines(lines, held, kind="partial", reuse=None):
     main.draw(held[0], image, 0, kind)
 
 
+def _row_of(lines, index):
+    """Layout row for one input line. A blank line has none."""
+    rows = layout(lines)
+    seen = 0
+    at = 0
+    while at < len(lines):
+        text = lines[at]
+        parts = [""] if text == "" else _wrap(text, 26)
+        part_i = 0
+        while part_i < len(parts):
+            if parts[part_i] != "":
+                if at == index:
+                    return rows[seen]
+                seen += 1
+            part_i += 1
+        at += 1
+    return None
+
+
+def _stamp_strip(buf, text, x, y, scale, height):
+    """Black glyphs in a short portrait strip. Same bits as _stamp."""
+    main = _main()
+    try:
+        import framebuf
+    except ImportError:
+        return
+    width = 8 * len(text)
+    row = width // 8
+    if row < 1:
+        return
+    small = bytearray(row * 8)
+    fb = framebuf.FrameBuffer(small, width, 8, framebuf.MONO_HLSB)
+    fb.fill(0xFF)
+    fb.text(text, 0, 0, 0)
+    sy = 0
+    while sy < 8:
+        sx = 0
+        while sx < width:
+            bit = (small[sy * row + (sx >> 3)] >> (7 - (sx & 7))) & 1
+            if bit == 0:
+                py = y + sy * scale
+                px = x + sx * scale
+                _block(buf, px, py, scale, main.PORTRAIT_W, height, main.PORTRAIT_ROW)
+            sx += 1
+        sy += 1
+
+
+def _turn_strip(src, src_y, window, win_x, win_w):
+    """Portrait strip into a panel window. Same map as rotate270.
+
+    dest (x, y) is source (y, 799 - x). White bits are 1. window starts at 0.
+    """
+    main = _main()
+    row_bytes = main.PORTRAIT_ROW
+    height = len(src) // row_bytes
+    wb = win_w // 8
+    sy = 0
+    while sy < height:
+        dx = (main.WIDTH - 1 - (src_y + sy)) - win_x
+        if 0 <= dx < win_w:
+            dbyte = dx >> 3
+            dmask = 1 << (7 - (dx & 7))
+            base = sy * row_bytes
+            sx = 0
+            while sx < main.PORTRAIT_W:
+                if (src[base + (sx >> 3)] >> (7 - (sx & 7))) & 1:
+                    window[sx * wb + dbyte] |= dmask
+                sx += 1
+        sy += 1
+
+
+def show_bar(lines, held):
+    """Redraw only the bar line as a partial window.
+
+    lines[2] is the bar. That one layout row is drawn into a 480-wide strip
+    of line height, turned the same way as rotate270, and sent with
+    display_partial. x and w are multiples of 8. White is 1. No full page.
+    """
+    main = _main()
+    if held[0] is None:
+        import epd
+        held[0] = epd.EPD(10, 11, 9, 8, 12, 13)
+    if len(lines) < 3:
+        return
+    placed = _row_of(lines, 2)
+    if placed is None:
+        return
+    text, scale, x, y = placed
+    line_h = 8 * scale
+    left = (main.WIDTH - 1) - (y + line_h - 1)
+    right = left + line_h
+    win_x = left - (left & 7)
+    rem = right & 7
+    win_right = right if rem == 0 else right + (8 - rem)
+    win_w = win_right - win_x
+    src_y = (main.WIDTH - 1) - (win_right - 1)
+    strip_h = win_w
+    strip = bytearray(main.PORTRAIT_ROW * strip_h)
+    _fill(strip, 0xFF)
+    _stamp_strip(strip, text, x, y - src_y, scale, strip_h)
+    window = bytearray((win_w // 8) * main.HEIGHT)
+    _turn_strip(strip, src_y, window, win_x, win_w)
+    strip = None
+    held[0].display_partial(window, win_x, 0, win_w, main.HEIGHT)
+
+
 def _show(lines, kind="partial"):
     show_lines(lines, _held, kind)
 

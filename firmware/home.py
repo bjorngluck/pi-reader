@@ -288,7 +288,6 @@ def fetch_books(root="/sd", panel=None, pressed=None):
     held = [panel]
     failed = [None]
     live = [False]
-    screens = [None]
 
     def show(lines):
         import gc
@@ -298,20 +297,12 @@ def fetch_books(root="/sd", panel=None, pressed=None):
         gc.collect()
         try:
             if lines[-1] == "Starting":
-                screens[0] = None
                 gc.collect()
                 setup_ap.show_lines(lines, held, reuse=None)
+            elif live[0]:
+                setup_ap.show_bar(lines, held)
             else:
-                if live[0] and screens[0] is None:
-                    mod = setup_ap._main()
-                    screens[0] = [
-                        bytearray(mod.PORTRAIT_ROW * mod.PORTRAIT_H),
-                        bytearray(mod.PAGE),
-                    ]
-                if screens[0] is None:
-                    setup_ap.show_lines(lines, held, reuse=None)
-                else:
-                    setup_ap.show_lines(lines, held, reuse=screens[0])
+                setup_ap.show_lines(lines, held, reuse=None)
         except Exception as exc:
             failed[0] = type(exc).__name__
 
@@ -336,6 +327,8 @@ def fetch_books(root="/sd", panel=None, pressed=None):
         except Cancelled:
             lines = ["Cancelled"]
         except Exception as exc:
+            import gc
+            gc.collect()
             lines = ["Sync failed", type(exc).__name__]
         live[0] = False
         if known is not None:
@@ -350,12 +343,6 @@ def fetch_books(root="/sd", panel=None, pressed=None):
             lines = list(lines) + ["Screen: " + failed[0]]
         return lines
     finally:
-        pair = screens[0]
-        screens[0] = None
-        if pair is not None:
-            pair[0] = None
-            pair[1] = None
-        pair = None
         import gc
         gc.collect()
 
