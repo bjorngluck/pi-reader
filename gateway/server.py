@@ -226,7 +226,8 @@ def make_handler(gateway):
                 return
             if path.startswith("/ui/profile/"):
                 name = path[len("/ui/profile/"):]
-                body = web.profile_body(gateway, name)
+                token = web.csrf_token(gateway.data_dir, self._ui_cookie())
+                body = web.profile_body(gateway, token, name)
                 if body is None:
                     self._send(404, b"", "text/plain")
                     return
@@ -312,6 +313,9 @@ def make_handler(gateway):
                 return
             if path == "/ui/profile":
                 self._ui_profile(length)
+                return
+            if path == "/ui/profile-action":
+                self._ui_profile_action(length)
                 return
             self._send(404, b"", "text/plain")
 
@@ -440,6 +444,79 @@ def make_handler(gateway):
             finally:
                 gateway.upload_lock.release()
             self._ui_go("/ui/profiles")
+
+        def _ui_profile_action(self, length):
+            if not self._ui_on():
+                return
+            cookie = self._ui_cookie()
+            if not web.valid_cookie(gateway.data_dir, cookie, gateway.now()):
+                self._drain(length)
+                self._ui_go("/ui/login")
+                return
+            query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            if not web.csrf_ok(gateway.data_dir, cookie, (query.get("t") or [""])[0]):
+                self._drain(length)
+                self._send(403, b"", "text/plain")
+                return
+            if length <= 0:
+                self._send(411, b"", "text/plain")
+                return
+            if length > BOOK_POST_MAX:
+                self._drain(length)
+                self._send(413, b"", "text/plain")
+                return
+            if not gateway.upload_lock.acquire(False):
+                self._drain(length)
+                self._send(503, b"", "text/plain")
+                return
+            token = web.csrf_token(gateway.data_dir, cookie)
+
+            def show(message, name, status=400):
+                body = web.profile_body(gateway, token, name) if name else None
+                if body is None:
+                    self._ui_send(web.page(
+                        "Profiles", "profiles", web.profiles_body(gateway, token, message)),
+                        status=status)
+                    return
+                note = "<p><b>%s</b></p>" % html.escape(message)
+                self._ui_send(web.page(name, "profiles", note + body), status=status)
+
+            where = None
+            try:
+                body = self.rfile.read(length)
+                form = web.parse_form(self.headers.get("Content-Type", ""), body)
+                fields, why = web.check_profile_action(form)
+                del body
+                if fields is None:
+                    guessed = ""
+                    if form and "name" in form:
+                        guessed = form["name"][1].decode("utf-8", "replace").strip()
+                    show(why, guessed)
+                    return
+                try:
+                    if fields["action"] == "delete":
+                        store.delete_profile(gateway.data_dir, fields["name"])
+                        where = "/ui/profiles"
+                    else:
+                        store.move_book(
+                            gateway.data_dir, fields["name"], fields["to"], fields["book"])
+                        where = "/ui/profile/" + quote(fields["name"])
+                except ValueError as exc:
+                    if fields["action"] == "delete":
+                        show(str(exc)[:200], "")
+                    else:
+                        show(str(exc)[:200], fields["name"])
+                    return
+                except OSError as exc:
+                    log.info("profile change failed: %s", type(exc).__name__)
+                    if fields["action"] == "delete":
+                        show("The change failed.", "", 500)
+                    else:
+                        show("The change failed.", fields["name"], 500)
+                    return
+            finally:
+                gateway.upload_lock.release()
+            self._ui_go(where)
 
         def _ui_upload(self, length):
             if not self._ui_on():

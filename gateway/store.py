@@ -137,22 +137,80 @@ def saved_card(data_dir):
     return card if isinstance(card, dict) else None
 
 
+def _flags(stored):
+    """removed is {profile: {book_key: 1}}. gone is a list of profile names."""
+    removed = stored.get("removed") if isinstance(stored, dict) else None
+    gone = stored.get("gone") if isinstance(stored, dict) else None
+    if not isinstance(removed, dict):
+        removed = {}
+    if not isinstance(gone, list):
+        gone = []
+    return removed, gone
+
+
+def _last_read(entry):
+    if not isinstance(entry, dict):
+        return 0
+    when = entry.get("last_read", 0)
+    if isinstance(when, bool) or not isinstance(when, int) or when < 0:
+        return 0
+    return when
+
+
 def merge_progress(data_dir, incoming, card=None):
-    """Keep the newer last_read for each book. A tie keeps the stored place."""
+    """Keep the newer last_read for each book. A tie keeps the stored place.
+
+    A profile in gone, or a book in removed, is dropped from what the reader
+    sent. A tombstone is cleared once a sync no longer sends that profile or book.
+    """
     stored = _read_json(progress_path(data_dir))
     if not isinstance(stored, dict):
         stored = {}
     have = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
     sent = incoming if isinstance(incoming, dict) else {}
+    removed, gone = _flags(stored)
+    blocked = set(name for name in gone if isinstance(name, str))
+    filtered = {}
+    for name, books in sent.items():
+        if isinstance(name, str) and name in blocked:
+            continue
+        if isinstance(books, dict):
+            drop = removed.get(name)
+            if isinstance(drop, dict) and drop:
+                books = {
+                    key: value for key, value in books.items() if key not in drop
+                }
+        filtered[name] = books
     profiles = {}
-    for name in set(have) | set(sent):
+    for name in set(have) | set(filtered):
         if not _stem(name):
             continue
-        profiles[name] = _merge_books(have.get(name), sent.get(name))
+        profiles[name] = _merge_books(have.get(name), filtered.get(name))
+    still_gone = []
+    seen = set()
+    for name in gone:
+        if not isinstance(name, str) or name in seen or name not in sent:
+            continue
+        seen.add(name)
+        still_gone.append(name)
+    still_removed = {}
+    for name, books in removed.items():
+        if not isinstance(books, dict):
+            continue
+        sent_books = sent.get(name)
+        kept = {}
+        for key in books:
+            if not isinstance(key, str):
+                continue
+            if isinstance(sent_books, dict) and key not in sent_books:
+                continue
+            kept[key] = 1
+        if kept:
+            still_removed[name] = kept
     cleaned = _clean_card(card)
     if cleaned is None:
         cleaned = _clean_card(stored.get("card"))
-    obj = {"profiles": profiles}
+    obj = {"profiles": profiles, "removed": still_removed, "gone": still_gone}
     if cleaned is not None:
         obj["card"] = cleaned
     _write(progress_path(data_dir), json.dumps(obj).encode("utf-8"))
@@ -182,7 +240,90 @@ def add_profile(data_dir, name):
     if name in profiles:
         raise ValueError("That profile already exists.")
     profiles[name] = {}
+    removed, gone = _flags(stored)
+    stored["profiles"] = profiles
+    stored["removed"] = removed
+    stored["gone"] = [item for item in gone if item != name]
     _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
+
+
+def move_book(data_dir, src, dst, key):
+    """Move one book onto another profile. The target position is replaced."""
+    if not _stem(src) or not _stem(dst):
+        raise ValueError("Name must be 1 to 32 characters with no dots or slashes.")
+    if src == dst:
+        raise ValueError("Pick a different profile.")
+    if not _hex_key(key):
+        raise ValueError("That book is not on this profile.")
+    stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
+    profiles = stored.get("profiles")
+    if not isinstance(profiles, dict):
+        profiles = {}
+    if src not in profiles or dst not in profiles:
+        raise ValueError("That profile does not exist.")
+    source = profiles.get(src)
+    if not isinstance(source, dict) or key not in source:
+        raise ValueError("That book is not on this profile.")
+    target = profiles.get(dst)
+    if not isinstance(target, dict):
+        target = {}
+        profiles[dst] = target
+    entry = source[key]
+    copied = dict(entry) if isinstance(entry, dict) else {}
+    copied["last_read"] = max(_last_read(entry), _last_read(target.get(key)), 0)
+    target[key] = copied
+    del source[key]
+    removed, gone = _flags(stored)
+    source_marks = removed.get(src)
+    if not isinstance(source_marks, dict):
+        source_marks = {}
+    else:
+        source_marks = dict(source_marks)
+    source_marks[key] = 1
+    removed[src] = source_marks
+    target_marks = removed.get(dst)
+    if isinstance(target_marks, dict) and key in target_marks:
+        target_marks = dict(target_marks)
+        del target_marks[key]
+        if target_marks:
+            removed[dst] = target_marks
+        else:
+            removed.pop(dst, None)
+    stored["profiles"] = profiles
+    stored["removed"] = removed
+    stored["gone"] = gone
+    _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
+
+
+def delete_profile(data_dir, name):
+    """Drop a profile, its progress, and its picture. The last one stays."""
+    if not _stem(name):
+        raise ValueError("Name must be 1 to 32 characters with no dots or slashes.")
+    stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
+    profiles = stored.get("profiles")
+    if not isinstance(profiles, dict) or name not in profiles:
+        raise ValueError("That profile does not exist.")
+    if len([item for item in profiles if _stem(item)]) <= 1:
+        raise ValueError("The last profile can not be deleted.")
+    del profiles[name]
+    removed, gone = _flags(stored)
+    removed.pop(name, None)
+    gone = [item for item in gone if item != name]
+    gone.append(name)
+    stored["profiles"] = profiles
+    stored["removed"] = removed
+    stored["gone"] = gone
+    _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
+    folder = profiles_dir(data_dir)
+    for ext in ("png", "jpg"):
+        try:
+            os.remove(os.path.join(folder, "%s.%s" % (name, ext)))
+        except OSError:
+            pass
 
 
 def profile_picture(data_dir, name):
