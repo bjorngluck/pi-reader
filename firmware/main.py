@@ -1224,13 +1224,31 @@ except ImportError:
         _rotate270_py(src, dst)
 
 
-def rotate270(src):
+def _zero(buf):
+    """Clear buf in place. The turn ORs white bits, so a reused buffer must start at 0."""
+    block = bytes(256)
+    size = len(buf)
+    pos = 0
+    while pos + 256 <= size:
+        buf[pos:pos + 256] = block
+        pos += 256
+    rest = size - pos
+    if rest:
+        buf[pos:size] = block[:rest]
+
+
+def rotate270(src, dst=None):
     """Portrait 480x800 to 800x480 in one pass.
 
     Renderer default: PIL ROTATE_90, then ROTATE_180. That is ROTATE_270.
     dest (x, y) is source (y, 799 - x). Stored pages are not passed through here.
+    dst, when given, is cleared and written in place. Otherwise a new buffer
+    is allocated.
     """
-    dst = bytearray(PAGE)
+    if dst is None:
+        dst = bytearray(PAGE)
+    else:
+        _zero(dst)
     _rotate270_into(src, dst)
     return dst
 
