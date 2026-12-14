@@ -159,6 +159,56 @@ def merge_progress(data_dir, incoming, card=None):
     return profiles
 
 
+def profiles_dir(data_dir):
+    return os.path.join(data_dir, "profiles")
+
+
+def profile_names(data_dir):
+    stored = _read_json(progress_path(data_dir))
+    profiles = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
+    return sorted(name for name in profiles if _stem(name))
+
+
+def add_profile(data_dir, name):
+    if not _stem(name):
+        raise ValueError("Name must be 1 to 32 characters with no dots or slashes.")
+    stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
+    profiles = stored.get("profiles")
+    if not isinstance(profiles, dict):
+        profiles = {}
+        stored["profiles"] = profiles
+    if name in profiles:
+        raise ValueError("That profile already exists.")
+    profiles[name] = {}
+    _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
+
+
+def profile_picture(data_dir, name):
+    if not _stem(name):
+        return None
+    folder = profiles_dir(data_dir)
+    for ext in ("png", "jpg"):
+        path = os.path.join(folder, "%s.%s" % (name, ext))
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def save_profile_picture(data_dir, name, data, ext):
+    if not _stem(name) or ext not in ("png", "jpg"):
+        raise ValueError("Name must be 1 to 32 characters with no dots or slashes.")
+    folder = profiles_dir(data_dir)
+    for old in ("png", "jpg"):
+        path = os.path.join(folder, "%s.%s" % (name, old))
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    _write(os.path.join(folder, "%s.%s" % (name, ext)), data)
+
+
 def load_codes(data_dir):
     return _read_json(codes_path(data_dir))
 
