@@ -288,6 +288,7 @@ def fetch_books(root="/sd", panel=None, pressed=None):
     held = [panel]
     failed = [None]
     live = [False]
+    screens = [None]
 
     def show(lines):
         import gc
@@ -296,43 +297,58 @@ def fetch_books(root="/sd", panel=None, pressed=None):
             raise Cancelled
         gc.collect()
         try:
-            setup_ap.show_lines(lines, held)
+            setup_ap.show_lines(lines, held, reuse=screens[0])
         except Exception as exc:
             failed[0] = type(exc).__name__
 
     show(["Syncing"])
+    mod = setup_ap._main()
+    screens[0] = [
+        bytearray(mod.PORTRAIT_ROW * mod.PORTRAIT_H),
+        bytearray(mod.PAGE),
+    ]
     known = None
     gone = 0
     try:
-        known, reason = _holds(root)
-        if reason:
-            setup_ap.radio_off()
-            return [reason]
-        if known is not None:
-            gone, _changed = _tidy(root, known)
-    except Exception:
-        known = None
-    if pressed is not None:
-        pressed["name"] = None
-    live[0] = True
-    try:
-        lines = update.pull_books(root, show)
-    except Cancelled:
-        lines = ["Cancelled"]
-    except Exception:
-        lines = ["Sync failed"]
-    live[0] = False
-    if known is not None:
         try:
-            _settle(root, known)
+            known, reason = _holds(root)
+            if reason:
+                setup_ap.radio_off()
+                return [reason]
+            if known is not None:
+                gone, _changed = _tidy(root, known)
         except Exception:
-            pass
-    if gone:
-        note = "Removed %d" % gone
-        lines = [note] if lines == ["Up to date"] else list(lines) + [note]
-    if failed[0]:
-        lines = list(lines) + ["Screen: " + failed[0]]
-    return lines
+            known = None
+        if pressed is not None:
+            pressed["name"] = None
+        live[0] = True
+        try:
+            lines = update.pull_books(root, show)
+        except Cancelled:
+            lines = ["Cancelled"]
+        except Exception:
+            lines = ["Sync failed"]
+        live[0] = False
+        if known is not None:
+            try:
+                _settle(root, known)
+            except Exception:
+                pass
+        if gone:
+            note = "Removed %d" % gone
+            lines = [note] if lines == ["Up to date"] else list(lines) + [note]
+        if failed[0]:
+            lines = list(lines) + ["Screen: " + failed[0]]
+        return lines
+    finally:
+        pair = screens[0]
+        screens[0] = None
+        if pair is not None:
+            pair[0] = None
+            pair[1] = None
+        pair = None
+        import gc
+        gc.collect()
 
 
 def station_saved(root="/sd"):

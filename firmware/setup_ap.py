@@ -521,10 +521,31 @@ def _read_json(path):
         handle.close()
 
 
-def portrait_setup(lines):
-    """White 480x800 with the setup lines in the middle."""
+def _fill(buf, value):
+    """Paint buf in place. A full-size temporary is what the sync bar cannot spare."""
+    block = bytes((value,)) * 256
+    size = len(buf)
+    pos = 0
+    while pos + 256 <= size:
+        buf[pos:pos + 256] = block
+        pos += 256
+    rest = size - pos
+    if rest:
+        buf[pos:size] = block[:rest]
+
+
+def portrait_setup(lines, reuse=None):
+    """White 480x800 with the setup lines in the middle.
+
+    reuse is [portrait, turned]. The portrait buffer is cleared and filled
+    in place. Without it, a new buffer is allocated as before.
+    """
     main = _main()
-    buf = bytearray(b"\xff" * (main.PORTRAIT_ROW * main.PORTRAIT_H))
+    if reuse is None:
+        buf = bytearray(b"\xff" * (main.PORTRAIT_ROW * main.PORTRAIT_H))
+    else:
+        buf = reuse[0]
+        _fill(buf, 0xFF)
     for text, scale, x, y in layout(lines):
         _stamp(buf, text, x, y, scale)
     return buf
@@ -652,18 +673,23 @@ def _panel_off():
         pass
 
 
-def show_lines(lines, held, kind="partial"):
+def show_lines(lines, held, kind="partial", reuse=None):
     """Draw lines. The first call builds the panel. Later calls reuse it.
 
     A new panel resets the controller. Progress must not do that each time
     the bar moves. kind is partial or full. The corner mark is stamped
-    from the station state at the moment of the draw.
+    from the station state at the moment of the draw. reuse is the portrait
+    buffer and the turned buffer; both are filled in place instead of allocated.
     """
     main = _main()
     if held[0] is None:
         import epd
         held[0] = epd.EPD(10, 11, 9, 8, 12, 13)
-    main.draw(held[0], main.rotate270(portrait_setup(lines)), 0, kind)
+    if reuse is None:
+        image = main.rotate270(portrait_setup(lines))
+    else:
+        image = main.rotate270(portrait_setup(lines, reuse), reuse[1])
+    main.draw(held[0], image, 0, kind)
 
 
 def _show(lines, kind="partial"):
