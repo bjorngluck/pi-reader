@@ -267,9 +267,10 @@ def profiles_body(gateway, token, message=""):
     return "%s<table>%s%s</table>%s" % (note, head, "".join(rows), form)
 
 
-def profile_body(gateway, name):
+def profile_body(gateway, token, name):
     """One profile: picture, books still being read, then books finished."""
-    if name not in store.profile_names(gateway.data_dir):
+    names = store.profile_names(gateway.data_dir)
+    if name not in names:
         return None
     stored = store._read_json(store.progress_path(gateway.data_dir))
     profiles = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
@@ -291,6 +292,26 @@ def profile_body(gateway, name):
         found = _BOOK.match(filename)
         title = found.group(1) if found else filename
         known[head[52:68].hex()] = (title, path, struct.unpack_from("<I", head, 20)[0])
+    others = [item for item in names if item != name]
+    options = "".join(
+        '<option value="%s">%s</option>' % (html.escape(item), html.escape(item))
+        for item in others)
+
+    def move_cell(book):
+        if not others:
+            return "<td></td>"
+        form = (
+            '<form method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
+            '<input type="hidden" name="action" value="move">'
+            '<input type="hidden" name="name" value="%s">'
+            '<input type="hidden" name="book" value="%s">'
+            '<select name="to">%s</select> '
+            '<button type="submit">%s</button></form>'
+        ) % (
+            html.escape(token), html.escape(name), html.escape(book),
+            options, html.escape("Move"))
+        return "<td>%s</td>" % form
+
     progress = []
     finished = []
     for key, entry in here.items():
@@ -303,18 +324,20 @@ def profile_body(gateway, name):
             label = "Unknown book " + key[:8] if isinstance(key, str) else "Unknown book"
             title_html = html.escape(label)
             count = None
+            move = "<td></td>"
         else:
             title, _path, count = info
             title_html = '<a href="/ui/book/%s">%s</a>' % (
                 html.escape(quote(title)), html.escape(title))
+            move = move_cell(key)
         page_ok = not isinstance(page, bool) and isinstance(page, int)
         if page_ok and count is not None:
             page_text = "page %d of %d" % (page + 1, count)
         else:
             page_text = "-"
         when_text = _utc(when) if when else "-"
-        row = "<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            title_html, html.escape(page_text), html.escape(when_text))
+        row = "<tr><td>%s</td><td>%s</td><td>%s</td>%s</tr>" % (
+            title_html, html.escape(page_text), html.escape(when_text), move)
         done = info is not None and page_ok and page >= count - 1
         (finished if done else progress).append((when, row))
     progress.sort(key=lambda item: item[0], reverse=True)
@@ -323,15 +346,28 @@ def profile_body(gateway, name):
     def table(rows):
         if not rows:
             return "<p>%s</p>" % html.escape("None.")
-        head = "<tr><th>%s</th><th>%s</th><th>%s</th></tr>" % (
+        head = "<tr><th>%s</th><th>%s</th><th>%s</th><th></th></tr>" % (
             html.escape("Title"), html.escape("Page"), html.escape("Last read"))
         return "<table>%s%s</table>" % (head, "".join(item[1] for item in rows))
 
     shown = ""
     if store.profile_picture(gateway.data_dir, name):
         shown = '<p><img src="/ui/profile-picture/%s" alt="" width="96"></p>' % html.escape(quote(name))
-    return "%s<h2>%s</h2>%s<h2>%s</h2>%s" % (
-        shown, html.escape("In progress"), table(progress), html.escape("Finished"), table(finished))
+    delete = ""
+    if others:
+        delete = (
+            '<form method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
+            '<input type="hidden" name="action" value="delete">'
+            '<input type="hidden" name="name" value="%s">'
+            '<p><label><input type="checkbox" name="sure" value="1"> %s</label></p>'
+            '<p><button type="submit">%s</button></p></form>'
+        ) % (
+            html.escape(token), html.escape(name),
+            html.escape("Delete this profile and its reading progress"),
+            html.escape("Delete"))
+    return "%s<h2>%s</h2>%s<h2>%s</h2>%s%s" % (
+        shown, html.escape("In progress"), table(progress),
+        html.escape("Finished"), table(finished), delete)
 
 
 def check_profile(form):
@@ -349,6 +385,30 @@ def check_profile(form):
         if kind is None:
             return None, "The picture must be a png or jpg of 2 MB or less."
     return {"name": name, "picture": picture, "kind": kind}, ""
+
+
+def check_profile_action(form):
+    """Returns (fields, "") or (None, reason)."""
+    if form is None:
+        return None, "Bad form."
+    action = form.get("action", ("", b""))[1].decode("utf-8", "replace").strip()
+    name = form.get("name", ("", b""))[1].decode("utf-8", "replace").strip()
+    if action not in ("move", "delete"):
+        return None, "Bad form."
+    if not store._stem(name):
+        return None, "Name must be 1 to 32 characters with no dots or slashes."
+    if action == "delete":
+        sure = form.get("sure", ("", b""))[1].decode("utf-8", "replace").strip()
+        if sure != "1":
+            return None, "Tick the box to delete."
+        return {"action": "delete", "name": name}, ""
+    book = form.get("book", ("", b""))[1].decode("utf-8", "replace").strip()
+    dest = form.get("to", ("", b""))[1].decode("utf-8", "replace").strip()
+    if not store._hex_key(book):
+        return None, "That book is not on this profile."
+    if not store._stem(dest):
+        return None, "Name must be 1 to 32 characters with no dots or slashes."
+    return {"action": "move", "name": name, "book": book, "to": dest}, ""
 
 
 def devices_body(gateway):
