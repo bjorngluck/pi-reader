@@ -83,7 +83,7 @@ A missing file, a missing key, bad JSON, or a value under 1 uses the default and
 
 The rail stays on while reading. A paint does not deep-sleep.
 
-Full init sends soft-start `0x06` then `0x27 0x27 0x27 0x17`. That is the value that drew the first page on the switched rail. `init_part` runs the full `init()` (same reset and soft-start before `0x04`), then Waveshare's `0xE0 0x02`, `0xE5 0x6E`. A bare reset and `0x04` without that soft-start left BUSY low on the switched rail, so page turns hung (8 Dec 2026). A short refresh writes command `0x13` only.
+Full init sends soft-start `0x06` then `0x27 0x27 0x27 0x17`. That is the value that drew the first page on the switched rail. `init_part` sends reset, `0x00` `0x1F`, soft-start `0x06` then `0x27 0x27 0x27 0x17`, `0x04`, then `0xE0` `0x02` and `0xE5` `0x6E`. The `init_part` soft-start is a deliberate departure from the Waveshare reference sequence, approved by Bjorn on 15 Dec 2026. A bare reset and `0x04` without that soft-start left BUSY low on the switched rail, so page turns hung (8 Dec 2026). A short refresh writes command `0x13` only.
 
 A failed boot init is tried once more. If that also fails, the error is printed, the rail stays off, and the book loop keeps running. The next paint tries `power_on` again.
 
