@@ -659,6 +659,26 @@ def make_handler(gateway):
             if path == "/ui" or path.startswith("/ui/"):
                 self._ui_post(path, length)
                 return
+            if path == "/log":
+                if length < 1 or length > store.LOG_MAX:
+                    self._send(413, b"", "text/plain")
+                    return
+                if not gateway.accepts_code(self.headers.get("X-Code")):
+                    left = length
+                    while left > 0:
+                        chunk = self.rfile.read(4096 if left > 4096 else left)
+                        if not chunk:
+                            break
+                        left -= len(chunk)
+                    self._send(401, b"", "text/plain")
+                    return
+                try:
+                    store.save_log(gateway.data_dir, self.rfile, length, gateway.now())
+                except Exception:
+                    self._send(500, b"", "text/plain")
+                    return
+                self._send(200, b"ok", "text/plain")
+                return
             body = self.rfile.read(length) if length else b""
             if path == "/progress":
                 if length > store.PROGRESS_MAX:

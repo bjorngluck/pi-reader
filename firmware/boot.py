@@ -10,6 +10,11 @@ try:
     import setup_ap
     setup_ap.run()
 except Exception as exc:
+    try:
+        import log
+        log.failed(exc)
+    except Exception:
+        pass
     import sys
     sys.print_exception(exc)
     print("setup failed")

@@ -9,7 +9,15 @@ IDLE_MIN_MAX = 30
 
 def settings_rows(saved):
     state = "saved" if saved else "not set"
-    return ("Check for updates", "Sync books", "Storage", "Refresh", "Sleep", "Wi-Fi, " + state)
+    return (
+        "Check for updates",
+        "Sync books",
+        "Storage",
+        "Refresh",
+        "Sleep",
+        "Upload log",
+        "Wi-Fi, " + state,
+    )
 
 
 def later_line():
@@ -351,6 +359,46 @@ def station_saved(root="/sd"):
     wifi = setup_ap._read_json(root + slash + "wifi.json")
     config = setup_ap._read_json(root + slash + "config.json")
     return setup_ap.wifi_credentials(wifi, config) is not None
+
+
+def send_log(root="/sd", panel=None):
+    """Send the card log. The radio is on only for this step, then off again."""
+    import os
+    import setup_ap
+    import tlsclient
+    import update
+    del panel
+    _wait_quiet()
+    try:
+        reason = update._wait_joined(root, setup_ap)
+        if reason or not update._set_clock():
+            return ["Failed"]
+        gateway = update._gateway(root)
+        code = update._secret(root)
+        if not gateway.startswith("https://") or code is None:
+            return ["Failed"]
+        headers = {"X-Code": code.decode("utf-8")}
+        slash = "" if str(root).endswith("/") else "/"
+        sent = False
+        for name in ("log.old", "log.txt"):
+            path = root + slash + name
+            try:
+                if os.stat(path)[6] < 1:
+                    continue
+            except OSError:
+                continue
+            sent = True
+            try:
+                status = tlsclient.tls_post_file(gateway, "/log", path, headers)
+            except Exception:
+                return ["Failed"]
+            if status != 200:
+                return ["Failed"]
+        if not sent:
+            return ["Failed"]
+        return ["Sent"]
+    finally:
+        setup_ap.radio_off()
 
 
 def offer(panel=None):

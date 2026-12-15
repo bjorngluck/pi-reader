@@ -18,6 +18,7 @@ LINES = (
     "firmware/sdcard.py -> sdcard.py",
     "firmware/link.py -> link.py",
     "firmware/home.py -> home.py",
+    "firmware/log.py -> log.py",
     "firmware/main.py -> main.py",
 )
 
