@@ -29,6 +29,8 @@ def _run_latched(root, panel, pins):
     import time
     previous = getattr(time, "sleep_ms", None)
     time.sleep_ms = lambda _ms: None
+    hold = main.COVER_HOLD_MS
+    main.COVER_HOLD_MS = 0
     saved = (main.mount_sd, main.make_pins, main.poll, main.make_cover)
     main.pressed["name"] = None
     main._edge_at.clear()
@@ -57,6 +59,7 @@ def _run_latched(root, panel, pins):
     finally:
         main.mount_sd, main.make_pins, main.poll, main.make_cover = saved
         main.pressed["name"] = None
+        main.COVER_HOLD_MS = hold
         if previous is None:
             del time.sleep_ms
         else:
@@ -241,6 +244,8 @@ def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None, on_idle=
     import time
     previous = getattr(time, "sleep_ms", None)
     time.sleep_ms = lambda _ms: None
+    hold = main.COVER_HOLD_MS
+    main.COVER_HOLD_MS = 0
     saved = (
         main.mount_sd, main.make_pins, main.make_cover,
         main.poll, main.wait_closed, main.save_place,
@@ -300,6 +305,7 @@ def _drive(root, panel, reed, usb, waits, polls, saves=None, snap=None, on_idle=
             main.poll, main.wait_closed, main.save_place,
         ) = saved
         main.pressed["name"] = None
+        main.COVER_HOLD_MS = hold
         if previous is None:
             del time.sleep_ms
         else:

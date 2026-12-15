@@ -78,7 +78,7 @@ SETTLE_MS = 200
 COVER_POLL_MS = 50
 DEBOUNCE_MS = 20
 EDGE_MS = 80
-COVER_HOLD_MS = 500
+COVER_HOLD_MS = 3000
 pressed = {"name": None}
 _edge_at = {}
 
@@ -1541,15 +1541,15 @@ def on_edge(name):
     return handler
 
 
-def _cover_held(reed):
-    """True when the reed stays closed for COVER_HOLD_MS. A blip is not a close."""
-    waited = 0
-    while waited < COVER_HOLD_MS:
-        if reed.value() != 0:
-            return False
-        time.sleep_ms(20)
-        waited += 20
-    return reed.value() == 0
+def _cover_held(reed, since):
+    """True once the reed has read closed for COVER_HOLD_MS with no open read. Never waits."""
+    if reed.value() != 0:
+        since[0] = None
+        return False
+    now = _ticks()
+    if since[0] is None:
+        since[0] = now
+    return _elapsed(now, since[0]) >= COVER_HOLD_MS
 
 
 def arm(pin, name, trigger):
@@ -2238,6 +2238,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
     nav["mark"] = link_mark()
     print("mark", nav["mark"] or "none")
     acted = _ticks()
+    low_since = [None]
     while True:
         from_sleep = False
         if presses is not None:
@@ -2247,7 +2248,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             acted = _ticks()
             if not getattr(panel, "rail_on", True):
                 from_sleep = True
-        elif reed.value() == 0 and pressed["name"] is None and _fresh_low(pins, last) is None and _cover_held(reed):
+        elif _cover_held(reed, low_since) and pressed["name"] is None and _fresh_low(pins, last) is None:
             home.cover_shut()
             if hasattr(panel, "power_off"):
                 panel.power_off()
@@ -2261,6 +2262,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             except Exception:
                 pass
             reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
+            low_since[0] = None
             acted = _ticks()
             if reason == "timeout":
                 continue
