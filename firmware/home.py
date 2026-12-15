@@ -207,8 +207,8 @@ def _cover_id(path, size):
     return binascii.hexlify(hashlib.sha256(data).digest()).decode()[:16]
 
 
-def _settle(root, held):
-    """A book set aside as .old goes when its new copy is whole. Otherwise it comes back."""
+def _settle(root):
+    """Clean up after older syncs. A stray .part goes. A book left aside as .old comes back, or goes when its .epbk exists."""
     import os
     import update
     folder = update._path(root, "books")
@@ -217,41 +217,36 @@ def _settle(root, held):
     except OSError:
         return
     for name in names:
-        if not name.endswith(".epbk.old"):
-            continue
-        old = update._path(folder, name)
-        keep = update._path(folder, name[:-4])
+        path = update._path(folder, name)
         try:
-            size = os.stat(keep)[6]
-        except OSError:
-            size = -1
-        want = held.get(name[:-4])
-        try:
-            if want is not None and size == want[0]:
-                os.remove(old)
-                continue
-            if size >= 0:
-                os.remove(keep)
-            os.rename(old, keep)
+            if name.endswith(".epbk.part") or name.endswith(".epbk.part.tmp"):
+                os.remove(path)
+            elif name.endswith(".epbk.old"):
+                keep = update._path(folder, name[:-4])
+                try:
+                    os.stat(keep)
+                except OSError:
+                    os.rename(path, keep)
+                    continue
+                os.remove(path)
         except OSError:
             pass
 
 
 def _tidy(root, held):
-    """Remove books the gateway no longer holds and set aside changed ones as .old. Returns (removed, changed).
+    """Remove books the gateway no longer holds. Returns (removed, {changed name: gateway size}).
 
     Reading places live in the profiles and are not touched.
     """
     import os
     import update
-    _settle(root, held)
     folder = update._path(root, "books")
     gone = 0
-    changed = 0
+    changed = {}
     try:
         names = os.listdir(folder)
     except OSError:
-        return 0, 0
+        return 0, {}
     for name in names:
         if not name.endswith(".epbk"):
             continue
@@ -267,8 +262,7 @@ def _tidy(root, held):
                 continue
             size = os.stat(path)[6]
             if size != want[0] or (want[1] != "" and _cover_id(path, size) != want[1]):
-                os.rename(path, path + ".old")
-                changed += 1
+                changed[name] = want[0]
         except OSError:
             pass
     return gone, changed
@@ -283,6 +277,7 @@ def fetch_books(root="/sd", panel=None, pressed=None):
 
     Books the gateway dropped are removed, and books it changed are fetched again.
     Home cancels; a cancelled book keeps its old copy.
+    A changed book downloads aside as .part and replaces the old copy only when whole.
     """
     import setup_ap
     import update
@@ -311,21 +306,26 @@ def fetch_books(root="/sd", panel=None, pressed=None):
     show(["Syncing"])
     known = None
     gone = 0
+    redo = {}
     try:
+        try:
+            _settle(root)
+        except Exception:
+            pass
         try:
             known, reason = _holds(root)
             if reason:
                 setup_ap.radio_off()
                 return [reason]
             if known is not None:
-                gone, _changed = _tidy(root, known)
+                gone, redo = _tidy(root, known)
         except Exception:
             known = None
         if pressed is not None:
             pressed["name"] = None
         live[0] = True
         try:
-            lines = update.pull_books(root, show)
+            lines = update.pull_books(root, show, redo)
         except Cancelled:
             lines = ["Cancelled"]
         except Exception as exc:
@@ -333,11 +333,6 @@ def fetch_books(root="/sd", panel=None, pressed=None):
             gc.collect()
             lines = ["Sync failed", type(exc).__name__]
         live[0] = False
-        if known is not None:
-            try:
-                _settle(root, known)
-            except Exception:
-                pass
         if gone:
             note = "Removed %d" % gone
             lines = [note] if lines == ["Up to date"] else list(lines) + [note]

@@ -1736,15 +1736,8 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
 
 
 def _set_rows(root, nav):
-    """Settings rows with a live cover line before Wi-Fi."""
-    rows = list(home.settings_rows(home.station_saved(root)))
-    reed = nav.get("reed")
-    if reed is None:
-        state = "unknown"
-    else:
-        state = "closed" if reed.value() == 0 else "open"
-    rows.insert(len(rows) - 1, "Cover: %s, closes %d" % (state, nav.get("lows", [0])[0]))
-    return rows
+    """Settings rows."""
+    return list(home.settings_rows(home.station_saved(root)))
 
 
 def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, view, book, page, screens, kind, nav):
@@ -1924,8 +1917,6 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
         if key == "menu" and set_i == 4:
             nav["idle_draft"] = nav.get("idle_min", IDLE_MS // 60000)
             return go("sleep")
-        if key == "menu" and set_i == len(rows) - 2:
-            return go(view)
         if key == "menu" and set_i == len(rows) - 1:
             try:
                 home.offer(panel)
@@ -2149,7 +2140,6 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
     if live is not None:
         live[0] = panel
     reed = None
-    lows = [0]
     if presses is None:
         mounted = mount_sd()
         if mounted is not True:
@@ -2161,15 +2151,6 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         pressed["name"] = None
         pins = make_pins()
         reed, usb = make_cover()
-
-        def _low(_pin):
-            lows[0] += 1
-
-        try:
-            from machine import Pin
-            reed.irq(_low, trigger=Pin.IRQ_FALLING)
-        except Exception:
-            pass
         last = {}
         for name, pin in pins:
             last[name] = pin.value()
@@ -2214,8 +2195,6 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         "root": root,
         "resume": resume if resume else "",
         "last": {active: resume} if resume else {},
-        "reed": reed,
-        "lows": lows,
     }
 
     def paint(kind):
@@ -2319,9 +2298,15 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             ids = _title_ids(root, files)
             profiles = list_profiles(root)
             many = len(profiles) > 1
-            profile_i = profiles.index(active) if active in profiles else 0
+            switched = active not in profiles
+            if switched:
+                active = profiles[0]
+                save_active(root, active)
+            profile_i = profiles.index(active)
             profile = load_profile(root, active)
             places = _places(profile, ids)
+            if switched:
+                nav["resume"] = nav["last"].get(active) or _latest_file(profile, files, ids)
             if nav.get("resume") and nav["resume"] not in _known_names(files):
                 nav["resume"] = _latest_file(profile, files, ids)
                 nav["last"][active] = nav["resume"]

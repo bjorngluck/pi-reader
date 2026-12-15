@@ -55,8 +55,11 @@ def _copy_files(root, flash):
     return ["Updated", str(written)]
 
 
-def _exchange_places(root, gateway, code):
-    """Post local profiles and store the merged copy. Returns (ok, unix time)."""
+def _exchange_places(root, gateway, code, prune=False):
+    """Post local profiles and store the merged copy. Returns (ok, unix time).
+
+    prune also deletes local profiles the gateway no longer returns.
+    """
     import tlsclient
     body = json.dumps({
         "profiles": _local_profiles(root),
@@ -75,8 +78,29 @@ def _exchange_places(root, gateway, code):
         return False, None
     if not isinstance(reply, dict) or not isinstance(reply.get("profiles"), dict):
         return False, None
-    _store_profiles(root, _clean_profiles(reply["profiles"]))
+    kept = _clean_profiles(reply["profiles"])
+    _store_profiles(root, kept)
+    if prune:
+        _prune_profiles(root, kept)
     return True, reply.get("time")
+
+
+def _prune_profiles(root, kept):
+    """Delete profile files the gateway dropped. An empty list deletes nothing."""
+    import os
+    if not kept:
+        return
+    folder = _path(root, "profiles")
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for name in names:
+        if name.endswith(".json") and _stem(name[:-5]) and name[:-5] not in kept:
+            try:
+                os.remove(_path(folder, name))
+            except OSError:
+                pass
 
 
 def _local_profiles(root):
@@ -488,20 +512,22 @@ def _book_key(path):
     return out
 
 
-def pull_books(root="/sd", show=None):
+def pull_books(root="/sd", show=None, redo=None):
     """Download every missing book. The radio is off again when this returns."""
     try:
-        return _pull_books(root, show)
+        return _pull_books(root, show, redo or {})
     finally:
         import setup_ap
         setup_ap.radio_off()
 
 
-def _pull_books(root, show=None):
+def _pull_books(root, show=None, redo=None):
     """The profile size does not filter the list. pull_books turns the radio off."""
     import os
     import setup_ap
     import tlsclient
+    if redo is None:
+        redo = {}
 
     reason = _wait_joined(root, setup_ap)
     if reason:
@@ -514,7 +540,7 @@ def _pull_books(root, show=None):
     code = _secret(root)
     if code is None:
         return ["No code saved"]
-    ok, when = _exchange_places(root, gateway, code)
+    ok, when = _exchange_places(root, gateway, code, True)
     if not ok:
         return ["Could not reach the gateway"]
     if not _set_from_gateway(when) and not _set_clock():
@@ -544,7 +570,7 @@ def _pull_books(root, show=None):
             continue
         dest = _path(folder, name)
         try:
-            if os.stat(dest)[6] > 0:
+            if name not in redo and os.stat(dest)[6] > 0:
                 continue
         except OSError:
             pass
@@ -558,15 +584,33 @@ def _pull_books(root, show=None):
                 show(progress_lines(name, 0, 0, index + 1, count))
             except Exception:
                 pass
+        part = dest + ".part"
+        try:
+            os.remove(part)
+        except OSError:
+            pass
         try:
             got = tlsclient.tls_save(
-                gateway, "/books/" + name, headers, dest,
+                gateway, "/books/" + name, headers, part,
                 progress=_progress(show, name, index + 1, count))
         except OSError as exc:
             errno = exc.args[0] if exc.args else ""
             return ["Gateway error %s" % errno]
         if got != 200:
             return ["Could not reach the gateway"]
+        try:
+            whole = os.stat(part)[6]
+            if whole == 0 or (name in redo and whole != redo[name]):
+                os.remove(part)
+                return ["Could not reach the gateway"]
+            try:
+                os.remove(dest)
+            except OSError:
+                pass
+            os.rename(part, dest)
+        except OSError as exc:
+            errno = exc.args[0] if exc.args else ""
+            return ["Gateway error %s" % errno]
         added += 1
     if not added:
         return ["Up to date"]
