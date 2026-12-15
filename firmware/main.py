@@ -1672,6 +1672,7 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
     name is not a press: the pin has to be low after 20 ms. A low reed is
     not a button. A return in under EARLY_MS with no edge polls for the rest
     of this hour. USB present does the same poll and does not call lightsleep.
+    An open reed returns at once and does not call lightsleep.
     """
     import time
     from machine import Pin
@@ -1693,16 +1694,28 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
     for name, pin in pins:
         arm(pin, name, Pin.IRQ_FALLING)
     _arm_reed(reed, on_reed)
+
+    def _opened():
+        # GP7 high is open. Never lightsleep while the cover is already off.
+        if reed.value() != 1:
+            return False
+        _remember(pins, reed, last)
+        return True
+
     sleep_ms(SETTLE_MS)
     pressed["name"] = None
     hit["edge"] = False
     print("cover closed")
+    if _opened():
+        return "cover", None
     t0 = ticks_ms()
     polling = False
     while ticks_diff(ticks_ms(), t0) < SLEEP_MS:
         remain = SLEEP_MS - ticks_diff(ticks_ms(), t0)
         if remain <= 1:
             break
+        if _opened():
+            return "cover", None
         slept = None
         if polling or usb.value() == 1:
             if not polling:
@@ -1720,8 +1733,7 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
         edge = pressed["name"] is not None or hit["edge"]
         pressed["name"] = None
         hit["edge"] = False
-        if reed.value() == 1:
-            _remember(pins, reed, last)
+        if _opened():
             return "cover", None
         button = _wake_button(pins, last)
         if button is not None:
@@ -2140,6 +2152,8 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
     if live is not None:
         live[0] = panel
     reed = None
+    pins = None
+    last = None
     if presses is None:
         mounted = mount_sd()
         if mounted is not True:
@@ -2197,7 +2211,18 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         "last": {active: resume} if resume else {},
     }
 
-    def paint(kind):
+    def _drop_press():
+        """An edge during this press belongs to it. A pin still low is the same hold.
+
+        The level stored for the next sample is read now, after the draw.
+        """
+        pressed["name"] = None
+        if pins is None:
+            return
+        for name, pin in pins:
+            last[name] = pin.value()
+
+    def paint(kind, from_press=False):
         nonlocal panel_asleep, partials
         if _cold(panel):
             partials = 0
@@ -2206,6 +2231,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 panel, root, profiles, profile_i, titles, files, title_i, size_i,
                 view, book, page, screens, kind, nav)
             panel_asleep = False
+            drew = True
         except KeyboardInterrupt:
             raise
         except Exception as exc:
@@ -2214,6 +2240,10 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             if hasattr(panel, "needs_full"):
                 panel.needs_full = True
             panel_asleep = True
+            drew = False
+        if from_press:
+            _drop_press()
+        return drew
 
     def remember():
         path = _book_path(root, book)
@@ -2256,11 +2286,6 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 panel.sleep()
             partials = 0
             panel_asleep = True
-            try:
-                if home.day_due(root):
-                    home.post_day(root, panel, wait=True)
-            except Exception:
-                pass
             reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
             low_since[0] = None
             acted = _ticks()
@@ -2268,7 +2293,12 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 continue
             if reason == "cover":
                 partials = 0
-                paint("full")
+                if paint("full"):
+                    try:
+                        if home.day_due(root):
+                            home.post_day(root, panel, wait=True)
+                    except Exception:
+                        pass
                 continue
             from_sleep = True
         else:
@@ -2292,6 +2322,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 from_sleep = True
         prev_view = view
         prev_title = title_i
+        glass = page
         profile_i, title_i, size_i, view, book, page, count, changed = _press(
             profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key,
             places, many, nav, panel)
@@ -2319,7 +2350,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         every = nav["every"]
         if not changed:
             if from_sleep:
-                paint("partial")
+                paint("partial", True)
             continue
         if prev_view == "profiles" and view == "shelf":
             active = profiles[profile_i]
@@ -2350,21 +2381,23 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             count = page_count(path)
             if page < 0 or page >= count:
                 page = 0
-            paint("partial")
+            paint("partial", True)
             remember()
         elif prev_view == "page" and view != "page":
-            paint("full" if view == "titles" else "partial")
+            paint("full" if view == "titles" else "partial", True)
         elif view == "page":
             if _cold(panel):
                 kind = "full"
             else:
                 kind, partials = plan(partials, every)
-            paint(kind)
-            remember()
+            if paint(kind, True):
+                remember()
+            else:
+                page = glass
         else:
             moved = prev_view != "titles" or prev_title // 4 != title_i // 4
             kind = "full" if from_sleep or (view == "titles" and moved) else "partial"
-            paint(kind)
+            paint(kind, True)
 
 
 def main():
