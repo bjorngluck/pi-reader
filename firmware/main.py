@@ -77,7 +77,10 @@ EARLY_MS = 50
 SETTLE_MS = 200
 COVER_POLL_MS = 50
 DEBOUNCE_MS = 20
+EDGE_MS = 80
+COVER_HOLD_MS = 500
 pressed = {"name": None}
+_edge_at = {}
 
 
 def _packbits_py(src, dst):
@@ -1526,10 +1529,27 @@ def show_text(panel, text):
 
 def on_edge(name):
     def handler(_pin):
+        # A falling edge within EDGE_MS of this button's last one is bounce.
+        now = _ticks()
+        before = _edge_at.get(name)
+        _edge_at[name] = now
+        if before is not None and _elapsed(now, before) < EDGE_MS:
+            return
         # Home wins over a second edge, so a confirm press cannot steal it.
         if pressed["name"] is None or name == "home":
             pressed["name"] = name
     return handler
+
+
+def _cover_held(reed):
+    """True when the reed stays closed for COVER_HOLD_MS. A blip is not a close."""
+    waited = 0
+    while waited < COVER_HOLD_MS:
+        if reed.value() != 0:
+            return False
+        time.sleep_ms(20)
+        waited += 20
+    return reed.value() == 0
 
 
 def arm(pin, name, trigger):
@@ -2248,7 +2268,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             acted = _ticks()
             if not getattr(panel, "rail_on", True):
                 from_sleep = True
-        elif reed.value() == 0 and pressed["name"] is None and _fresh_low(pins, last) is None:
+        elif reed.value() == 0 and pressed["name"] is None and _fresh_low(pins, last) is None and _cover_held(reed):
             home.cover_shut()
             if hasattr(panel, "power_off"):
                 panel.power_off()
