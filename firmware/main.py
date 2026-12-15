@@ -2256,6 +2256,11 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 panel.sleep()
             partials = 0
             panel_asleep = True
+            try:
+                if home.day_due(root):
+                    home.post_day(root, panel, wait=True)
+            except Exception:
+                pass
             reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
             acted = _ticks()
             if reason == "timeout":
@@ -2266,11 +2271,6 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 continue
             from_sleep = True
         else:
-            try:
-                if home.day_due(root):
-                    home.post_day(root, panel, wait=True)
-            except Exception:
-                pass
             key = poll(pins, last)
             if key is None:
                 if not getattr(panel, "rail_on", True):
