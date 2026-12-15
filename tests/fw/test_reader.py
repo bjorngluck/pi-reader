@@ -31,6 +31,7 @@ def _run_latched(root, panel, pins):
     time.sleep_ms = lambda _ms: None
     saved = (main.mount_sd, main.make_pins, main.poll, main.make_cover)
     main.pressed["name"] = None
+    main._edge_at.clear()
 
     def make_pins():
         for name, pin in pins:
