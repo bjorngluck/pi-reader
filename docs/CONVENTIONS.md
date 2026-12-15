@@ -4,6 +4,23 @@ Coding agents read this file before any change.
 
 The stage order lives in `docs/architecture.md`. This file is the contract for the image that is flashed now.
 
+## Never touch without Bjorn's explicit go
+
+- epd.py panel sequences (gate-locked)
+- setup page form and save logic
+- OTA path (update.py, publish)
+- EDGE_MS 80
+- COVER_HOLD_MS and _cover_held
+- 180 degree orientation
+- full_every and idle_min from /sd/config.json
+- no boot or permanent page buffers
+- MicroPython-safe imports
+- never import main
+
+## Reverted
+
+Anything this file records as reverted must never be reintroduced.
+
 ## Pin map
 
 Buttons are inputs with pull-ups, the other lead to ground. Level 0 is pressed. Reed level 0 is closed. Level 1 is open.
@@ -83,7 +100,7 @@ A missing file, a missing key, bad JSON, or a value under 1 uses the default and
 
 The rail stays on while reading. A paint does not deep-sleep.
 
-Full init sends soft-start `0x06` then `0x27 0x27 0x27 0x17`. That is the value that drew the first page on the switched rail. `init_part` sends reset, `0x00` `0x1F`, soft-start `0x06` then `0x27 0x27 0x27 0x17`, `0x04`, then `0xE0` `0x02` and `0xE5` `0x6E`. The `init_part` soft-start is a deliberate departure from the Waveshare reference sequence, approved by Bjorn on 15 Dec 2026. A bare reset and `0x04` without that soft-start left BUSY low on the switched rail, so page turns hung (8 Dec 2026). A short refresh writes command `0x13` only.
+Full init sends soft-start `0x06` then `0x27 0x27 0x27 0x17`. That is the value that drew the first page on the switched rail. `init_part` sends reset, `0x00` `0x1F`, `0x04`, then `0xE0` `0x02` and `0xE5` `0x6E`. No soft-start in init_part. Tried 1e70447, cc688dd, facbe49; each broke partial refresh. Do not add it again. A short refresh writes command `0x13` only.
 
 A failed boot init is tried once more. If that also fails, the error is printed, the rail stays off, and the book loop keeps running. The next paint tries `power_on` again.
 
