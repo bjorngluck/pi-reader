@@ -205,6 +205,66 @@ def _save(ctx, host, port, request, dest, progress=None):
     return status
 
 
+def tls_post_file(gateway, path, src, headers=None, ssl_module=None):
+    """POST a file in small reads. Returns the status. The file is not held in RAM."""
+    if ssl_module is None:
+        import ssl as ssl_module
+    ctx = context(ssl_module)
+    return _socket_post_file(ctx, gateway, path, src, headers or {})
+
+
+def _socket_post_file(ctx, gateway, path, src, headers):
+    import os
+    host, port = _split(gateway)
+    size = os.stat(src)[6]
+    extra = ""
+    for name in headers:
+        extra += "%s: %s\r\n" % (name, headers[name])
+    head = (
+        "POST %s HTTP/1.0\r\nHost: %s\r\n%sContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
+        % (_quote_path(path), host, extra, size)
+    ).encode("utf-8")
+    return _send_file(ctx, host, port, head, src)
+
+
+def _send_file(ctx, host, port, head, src):
+    import socket
+    family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
+    sock = socket.socket(family, kind, proto)
+    sock.settimeout(20)
+    secured = None
+    handle = None
+    buf = bytearray(512)
+    view = memoryview(buf)
+    try:
+        sock.connect(addr)
+        secured = ctx.wrap_socket(sock, server_hostname=host)
+        secured.write(head)
+        handle = open(src, "rb")
+        while True:
+            n = handle.readinto(view)
+            if not n:
+                break
+            secured.write(view[:n])
+        handle.close()
+        handle = None
+        data = b""
+        while b"\r\n" not in data and len(data) < 256:
+            part = secured.read(64)
+            if not part:
+                break
+            data += part
+    finally:
+        if handle is not None:
+            handle.close()
+        if secured is not None:
+            secured.close()
+        else:
+            sock.close()
+    line = data.split(b"\r\n", 1)[0]
+    return int(line.split(b" ")[1])
+
+
 def _socket_post(ctx, gateway, path, body, headers=None):
     host, port = _split(gateway)
     raw = body.encode("utf-8") if isinstance(body, str) else body

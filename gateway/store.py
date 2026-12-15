@@ -42,6 +42,7 @@ def reports_path(data_dir):
 
 
 PROGRESS_MAX = 65536
+LOG_MAX = 2 * 1024 * 1024
 
 
 def progress_path(data_dir):
@@ -441,6 +442,50 @@ def reader_key(data_dir, device=None):
     if not raw:
         raise SystemExit("code missing")
     return raw
+
+
+def logs_dir(data_dir):
+    return os.path.join(data_dir, "logs")
+
+
+def save_log(data_dir, stream, length, now):
+    """Write one uploaded log. The body is read in small pieces, never all at once."""
+    if isinstance(length, bool) or not isinstance(length, int) or length < 1 or length > LOG_MAX:
+        raise ValueError("size")
+    folder = logs_dir(data_dir)
+    os.makedirs(folder, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(int(now)))
+    name = "reader-%s.log" % stamp
+    dest = os.path.join(folder, name)
+    extra = 2
+    while os.path.exists(dest):
+        name = "reader-%s-%d.log" % (stamp, extra)
+        dest = os.path.join(folder, name)
+        extra += 1
+    tmp = dest + ".tmp"
+    left = length
+    handle = open(tmp, "wb")
+    try:
+        while left > 0:
+            chunk = stream.read(4096 if left > 4096 else left)
+            if not chunk:
+                raise OSError("short")
+            handle.write(chunk)
+            left -= len(chunk)
+        handle.close()
+        handle = None
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, dest)
+        os.chmod(dest, 0o600)
+    finally:
+        if handle is not None:
+            handle.close()
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    return dest
 
 
 def append_report(data_dir, body):

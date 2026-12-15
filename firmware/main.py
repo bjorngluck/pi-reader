@@ -1929,6 +1929,13 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
         if key == "menu" and set_i == 4:
             nav["idle_draft"] = nav.get("idle_min", IDLE_MS // 60000)
             return go("sleep")
+        if key == "menu" and rows[set_i] == "Upload log":
+            try:
+                nav["lines"] = home.send_log(nav.get("root", "/sd"), panel)
+            except Exception as exc:
+                _report(exc)
+                nav["lines"] = ["Failed"]
+            return go("note")
         if key == "menu" and set_i == len(rows) - 1:
             try:
                 home.offer(panel)
@@ -2141,6 +2148,11 @@ def run(root="/sd", presses=None, screens=None, panel=None):
         _cut(live[0])
         raise
     except Exception as exc:
+        try:
+            import log
+            log.failed(exc)
+        except Exception:
+            pass
         _report(exc)
         _cut(live[0])
 
@@ -2264,7 +2276,25 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         nav["resume"] = book
         nav["last"][profiles[profile_i]] = book
 
+    def _wrote(woke=False, src=None, dst=None, kind=""):
+        """Card log after the draw. A card error does not change the press."""
+        try:
+            import log
+            if woke:
+                log.woke()
+            if key:
+                log.button(key)
+            if kind:
+                log.turned(book, src, dst, kind)
+        except Exception:
+            return
+
     paint("full")
+    try:
+        import log
+        log.started()
+    except Exception:
+        pass
     nav["mark"] = link_mark()
     print("mark", nav["mark"] or "none")
     acted = _ticks()
@@ -2286,6 +2316,12 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 panel.sleep()
             partials = 0
             panel_asleep = True
+            try:
+                import log
+                log.shut()
+                log.slept()
+            except Exception:
+                pass
             reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
             low_since[0] = None
             acted = _ticks()
@@ -2293,7 +2329,14 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 continue
             if reason == "cover":
                 partials = 0
-                if paint("full"):
+                drew = paint("full")
+                try:
+                    import log
+                    log.opened()
+                    log.woke()
+                except Exception:
+                    pass
+                if drew:
                     try:
                         if home.day_due(root):
                             home.post_day(root, panel, wait=True)
@@ -2311,6 +2354,11 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                         panel.power_off()
                     partials = 0
                     panel_asleep = True
+                    try:
+                        import log
+                        log.slept()
+                    except Exception:
+                        pass
                 else:
                     mark = link_mark()
                     if mark != nav.get("mark"):
@@ -2351,6 +2399,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         if not changed:
             if from_sleep:
                 paint("partial", True)
+            _wrote(from_sleep)
             continue
         if prev_view == "profiles" and view == "shelf":
             active = profiles[profile_i]
@@ -2383,8 +2432,10 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 page = 0
             paint("partial", True)
             remember()
+            _wrote(from_sleep, glass, page, "partial")
         elif prev_view == "page" and view != "page":
             paint("full" if view == "titles" else "partial", True)
+            _wrote(from_sleep)
         elif view == "page":
             if _cold(panel):
                 kind = "full"
@@ -2392,12 +2443,18 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 kind, partials = plan(partials, every)
             if paint(kind, True):
                 remember()
+                if page != glass:
+                    _wrote(from_sleep, glass, page, kind)
+                else:
+                    _wrote(from_sleep)
             else:
                 page = glass
+                _wrote(from_sleep)
         else:
             moved = prev_view != "titles" or prev_title // 4 != title_i // 4
             kind = "full" if from_sleep or (view == "titles" and moved) else "partial"
             paint(kind, True)
+            _wrote(from_sleep)
 
 
 def main():

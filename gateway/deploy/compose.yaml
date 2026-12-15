@@ -33,6 +33,9 @@ services:
         source: ./local/code
         target: /data/code
         read_only: true
+      - type: bind
+        source: ./local/logs
+        target: /data/logs
     tmpfs:
       - /tmp
     command:

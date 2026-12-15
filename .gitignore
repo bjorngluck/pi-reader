@@ -10,3 +10,4 @@ renderer/c/host_test
 *.csv
 gateway/deploy/.env
 gateway/deploy/local/
+gateway/deploy/local/logs/
