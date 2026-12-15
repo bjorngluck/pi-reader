@@ -252,13 +252,6 @@ class EPD:
         self.alive = False
         self.send_command(0x00)
         self.send_data(0x1F)
-        # Soft-start before partial power-on. Deliberate departure from the
-        # Waveshare reference, approved by Bjorn.
-        self.send_command(0x06)
-        self.send_data(0x27)
-        self.send_data(0x27)
-        self.send_data(0x27)
-        self.send_data(0x17)
         self.send_command(0x04)
         time.sleep_ms(100)
         if not self._wait_ready():

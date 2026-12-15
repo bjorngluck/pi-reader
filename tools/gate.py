@@ -1,6 +1,7 @@
 # Spec 3. Writes gate/<candidate firmware tree hash>.json.
 # A missing unix-port binary fails the gate. There is no skip flag.
 
+import ast
 import importlib.util
 import io
 import json
@@ -17,8 +18,19 @@ FIRMWARE = os.path.join(ROOT, "firmware")
 CONVENTIONS = os.path.join(ROOT, "docs", "CONVENTIONS.md")
 FAKES = os.path.join(ROOT, "tests", "hw_fakes")
 SIM = os.path.join(ROOT, "tests", "hw_sim.py")
+PANEL_LOCK = os.path.join(os.path.dirname(__file__), "panel_lock.json")
+EPD_PATH = os.path.join(FIRMWARE, "epd.py")
 KNOWN_GOOD = "07f641a6c9c61c209344444b1e44f8a9f6b12ef8"
 HEAP_EXPECTED = 457076
+PANEL_CALLS = (
+    "init",
+    "init_part",
+    "display",
+    "display_epbk",
+    "display_partial",
+    "refresh",
+    "_rows",
+)
 
 
 def _treehash():
@@ -245,6 +257,83 @@ def _upgrade(binary, heap, candidate):
         return first, second
 
 
+def _panel_byte(node):
+    if isinstance(node, ast.Constant) and type(node.value) is int:
+        return "0x%02X" % (node.value & 0xFF)
+    return ast.unparse(node)
+
+
+def _panel_ops(fn):
+    """Command and data sends in one function, in source order.
+
+    Reads the text only. Does not run the driver and does not rewrite the lock.
+    """
+    ops = []
+
+    def walk(node):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            return
+        if isinstance(node, ast.Call):
+            func = node.func
+            name = None
+            if (
+                isinstance(func, ast.Attribute)
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "self"
+            ):
+                name = func.attr
+            if name in ("send_command", "send_data", "send_bytes") and node.args:
+                kind = {"send_command": "command", "send_data": "data", "send_bytes": "bytes"}[name]
+                ops.append([kind, _panel_byte(node.args[0])])
+            elif name in PANEL_CALLS:
+                ops.append(["call", name] + [_panel_byte(arg) for arg in node.args])
+        for child in ast.iter_child_nodes(node):
+            walk(child)
+
+    for stmt in fn.body:
+        walk(stmt)
+    return ops
+
+
+def panel_sequences(source):
+    tree = ast.parse(source)
+    found = {}
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == "EPD":
+            for item in node.body:
+                if isinstance(item, ast.FunctionDef) and item.name in PANEL_CALLS:
+                    found[item.name] = _panel_ops(item)
+    return found
+
+
+def _panel_lock():
+    """Fail when epd.py panel bytes differ from tools/panel_lock.json.
+
+    The reference is the af0f630 sequences. This check never regenerates it.
+    """
+    locked = "panel sequence locked, see docs/CONVENTIONS.md"
+    try:
+        with open(PANEL_LOCK, encoding="utf-8") as handle:
+            reference = json.load(handle)
+        with open(EPD_PATH, encoding="utf-8") as handle:
+            current = panel_sequences(handle.read())
+    except (OSError, json.JSONDecodeError, SyntaxError):
+        return {"passed": False, "detail": locked}
+    sequences = reference.get("sequences")
+    if not isinstance(sequences, dict) or not sequences:
+        return {"passed": False, "detail": locked}
+    lines = []
+    for name in sequences:
+        if current.get(name) != sequences[name]:
+            lines.append("%s: %s" % (name, locked))
+    for name in current:
+        if name not in sequences:
+            lines.append("%s: %s" % (name, locked))
+    if lines:
+        return {"passed": False, "detail": "\n".join(lines)}
+    return {"passed": True, "detail": "panel sequences match af0f630"}
+
+
 def main():
     heap = heap_bytes()
     if heap != HEAP_EXPECTED:
@@ -254,6 +343,7 @@ def main():
         "imports": _step_script("check_imports.py"),
         "buffers": _step_script("check_buffers.py"),
         "secrets": _step_script("check_secrets.py"),
+        "panel": _panel_lock(),
         "unit_tests": _unit_tests(),
         "mpy_cross": _mpy_cross(),
     }
