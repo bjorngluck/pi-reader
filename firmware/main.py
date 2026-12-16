@@ -366,13 +366,20 @@ def _profile_path(root, name):
 
 
 def list_profiles(root):
-    """Sorted profile names. An empty directory gains default.json."""
+    """Sorted profile names. default.json is created only when profiles/ is absent."""
     folder = _join(root, "profiles")
-    names = []
     try:
         found = os.listdir(folder)
-    except OSError:
-        found = []
+    except OSError as exc:
+        code = getattr(exc, "errno", None)
+        if code is None and exc.args and isinstance(exc.args[0], int):
+            code = exc.args[0]
+        if code != 2:
+            return []
+        _mkdir(folder)
+        _replace_json(_profile_path(root, "default"), {})
+        return ["default"]
+    names = []
     for name in found:
         if not name.lower().endswith(".json"):
             continue
@@ -380,12 +387,7 @@ def list_profiles(root):
         if not stem or "/" in stem or "\\" in stem:
             continue
         names.append(stem)
-    names = sorted(set(names))
-    if not names:
-        _mkdir(folder)
-        _replace_json(_profile_path(root, "default"), {})
-        names = ["default"]
-    return names
+    return sorted(set(names))
 
 
 def _good_entry(entry):
@@ -426,8 +428,13 @@ def _hex_key(key):
 
 
 def save_profile(root, name, profile):
-    _mkdir(_join(root, "profiles"))
-    _replace_json(_profile_path(root, name), profile)
+    """Update a profile file that is already on the card. A missing name is left absent."""
+    path = _profile_path(root, name)
+    try:
+        os.stat(path)
+    except OSError:
+        return
+    _replace_json(path, profile)
 
 
 def card_bytes(root):
@@ -568,8 +575,11 @@ def _page_index(raw):
 def load_reader_state(root, profiles, files):
     """(active name, profile dict, file, page index or None).
 
-    Migrates an old file that has only book and page, and no profile name.
+    Migrates an old file that has only book and page, and no profile name,
+    into default when that file is already on the card.
     """
+    if not profiles:
+        return "", {}, "", None
     raw = _read_json(_join(root, "state.json"))
     fallback = "default" if "default" in profiles else profiles[0]
     if raw is None:
@@ -583,12 +593,9 @@ def load_reader_state(root, profiles, files):
     old_page = "profile" not in raw and isinstance(raw.get("book"), str) and page is not None
     if isinstance(chosen, str) and chosen in profiles and not old_page:
         return chosen, load_profile(root, chosen), _saved_book(files, raw), page
-    if old_page:
+    if old_page and "default" in profiles:
         dest = "default"
         book = raw.get("book")
-        if dest not in profiles:
-            profiles.append(dest)
-            profiles.sort()
         data = load_profile(root, dest)
         known = _known_names(files)
         used = None
@@ -2215,12 +2222,12 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
     titles, files = list_library(root)
     profiles = list_profiles(root)
     active, profile, resume, saved_page = load_reader_state(root, profiles, files)
-    if active not in profiles:
+    if active not in profiles and profiles:
         active = profiles[0]
         profile = load_profile(root, active)
         resume = ""
         saved_page = None
-    profile_i = profiles.index(active)
+    profile_i = profiles.index(active) if active in profiles else 0
     ids = _title_ids(root, files)
     places = _places(profile, ids)
     many = len(profiles) > 1
@@ -2301,6 +2308,8 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         return drew
 
     def remember():
+        if profile_i >= len(profiles):
+            return
         path = _book_path(root, book)
         try:
             key = ids.get(titles[title_i])
@@ -2422,11 +2431,11 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             ids = _title_ids(root, files)
             profiles = list_profiles(root)
             many = len(profiles) > 1
-            switched = active not in profiles
+            switched = active not in profiles and bool(profiles)
             if switched:
                 active = profiles[0]
                 save_active(root, active)
-            profile_i = profiles.index(active)
+            profile_i = profiles.index(active) if active in profiles else 0
             profile = load_profile(root, active)
             places = _places(profile, ids)
             if switched:
