@@ -576,6 +576,17 @@ def _page_index(raw):
     return page
 
 
+def _state_profile(root, profiles):
+    """The active name in state.json when that profile is still on the card."""
+    raw = _read_json(_join(root, "state.json"))
+    if not isinstance(raw, dict):
+        return ""
+    name = raw.get("profile")
+    if isinstance(name, str) and name in profiles:
+        return name
+    return ""
+
+
 def load_reader_state(root, profiles, files):
     """(active name, profile dict, file, page index or None).
 
@@ -2544,8 +2555,13 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             many = len(profiles) > 1
             switched = active not in profiles and bool(profiles)
             if switched:
-                active = profiles[0]
-                save_active(root, active)
+                kept_name = _state_profile(root, profiles)
+                if kept_name:
+                    active = kept_name
+                    switched = False
+                else:
+                    active = profiles[0]
+                    save_active(root, active)
             profile_i = profiles.index(active) if active in profiles else 0
             profile = load_profile(root, active)
             places = _places(profile, ids)

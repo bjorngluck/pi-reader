@@ -353,6 +353,25 @@ def profile_body(gateway, token, name):
     shown = ""
     if store.profile_picture(gateway.data_dir, name):
         shown = '<p><img src="/ui/profile-picture/%s" alt="" width="96"></p>' % html.escape(quote(name))
+    edit = (
+        "<h2>%s</h2>"
+        '<form method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
+        '<input type="hidden" name="action" value="edit">'
+        '<input type="hidden" name="name" value="%s">'
+        "<p><label>%s <input name=\"new\" maxlength=\"32\" required value=\"%s\"></label></p>"
+        "<p><label>%s <input type=\"file\" name=\"picture\"></label></p>"
+        "<p><label><input type=\"checkbox\" name=\"clear\" value=\"1\"> %s</label></p>"
+        "<p><button type=\"submit\">%s</button></p></form>"
+    ) % (
+        html.escape("Edit"),
+        html.escape(token),
+        html.escape(name),
+        html.escape("Name"),
+        html.escape(name),
+        html.escape("Picture, optional (png or jpg, up to 2 MB)"),
+        html.escape("Remove picture"),
+        html.escape("Save"),
+    )
     delete = ""
     if others:
         delete = (
@@ -365,8 +384,8 @@ def profile_body(gateway, token, name):
             html.escape(token), html.escape(name),
             html.escape("Delete this profile and its reading progress"),
             html.escape("Delete"))
-    return "%s<h2>%s</h2>%s<h2>%s</h2>%s%s" % (
-        shown, html.escape("In progress"), table(progress),
+    return "%s%s<h2>%s</h2>%s<h2>%s</h2>%s%s" % (
+        shown, edit, html.escape("In progress"), table(progress),
         html.escape("Finished"), table(finished), delete)
 
 
@@ -393,10 +412,30 @@ def check_profile_action(form):
         return None, "Bad form."
     action = form.get("action", ("", b""))[1].decode("utf-8", "replace").strip()
     name = form.get("name", ("", b""))[1].decode("utf-8", "replace").strip()
-    if action not in ("move", "delete"):
+    if action not in ("move", "delete", "edit"):
         return None, "Bad form."
     if not store._stem(name):
         return None, "Name must be 1 to 32 characters with no dots or slashes."
+    if action == "edit":
+        new = form.get("new", ("", b""))[1].decode("utf-8", "replace").strip()
+        if not store._stem(new):
+            return None, "Name must be 1 to 32 characters with no dots or slashes."
+        clear = form.get("clear", ("", b""))[1].decode("utf-8", "replace").strip() == "1"
+        picture = None
+        kind = None
+        if not clear and "picture" in form and form["picture"][1]:
+            picture = form["picture"][1]
+            kind = jobs.cover_ext(picture)
+            if kind is None:
+                return None, "The picture must be a png or jpg of 2 MB or less."
+        return {
+            "action": "edit",
+            "name": name,
+            "new": new,
+            "picture": picture,
+            "kind": kind,
+            "clear": clear,
+        }, ""
     if action == "delete":
         sure = form.get("sure", ("", b""))[1].decode("utf-8", "replace").strip()
         if sure != "1":
