@@ -1067,11 +1067,29 @@ def _page_table(path):
 
 
 def start_char(path, page):
-    """Code-point offset of the first character on this page. Out of range is 0."""
-    count, blob = _page_table(path)
-    if page < 0 or page >= count:
-        return 0
-    return struct.unpack_from(ENTRY, blob, page * 24)[4]
+    """Code-point offset of the first character on this page. Out of range is 0.
+
+    One 24-byte index entry. The rest of the page index stays on the card, so a
+    page turn does not take the free gap the next page image needs.
+    """
+    handle = open(path, "rb")
+    try:
+        raw = handle.read(72)
+        if len(raw) < 72:
+            raise ValueError("not an EPBK file")
+        fields = struct.unpack_from(HEADER, raw, 0)
+        if fields[0] != b"EPBK":
+            raise ValueError("not an EPBK file")
+        count = fields[10]
+        if page < 0 or page >= count:
+            return 0
+        handle.seek(fields[11] + page * 24)
+        entry = handle.read(24)
+    finally:
+        handle.close()
+    if len(entry) != 24:
+        raise ValueError("page table")
+    return struct.unpack_from(ENTRY, entry, 0)[4]
 
 
 def page_for_char(path, offset):
