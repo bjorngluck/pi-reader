@@ -1219,22 +1219,39 @@ def _scaled_text(fb, text, x, y, color, scale):
         sy += 1
 
 
-def _menu_box(fb, x, y, w, h, label, selected):
+def _checker(fb, x, y, w, h):
+    """Drop every other pixel so a 1-bit row reads as grey. No extra buffer."""
+    yy = 0
+    while yy < h:
+        xx = 0
+        row = y + yy
+        while xx < w:
+            if ((x + xx + row) & 1) == 0:
+                fb.pixel(x + xx, row, 1)
+            xx += 1
+        yy += 1
+
+
+def _menu_box(fb, x, y, w, h, label, selected, dim=False):
     text_h = GLYPH * MENU_SCALE
     text_w = GLYPH * MENU_SCALE * len(label)
     text_x = x + (w - text_w) // 2
     text_y = y + (h - text_h) // 2
     if selected:
         fb.fill_rect(x, y, w, h, 0)
+        if dim:
+            _checker(fb, x, y, w, h)
         _scaled_text(fb, label, text_x, text_y, 1, MENU_SCALE)
         return
     fb.rect(x, y, w, h, 0)
     if w > 4 and h > 4:
         fb.rect(x + 1, y + 1, w - 2, h - 2, 0)
     _scaled_text(fb, label, text_x, text_y, 0, MENU_SCALE)
+    if dim:
+        _checker(fb, x, y, w, h)
 
 
-def menu_portrait(names, cursor):
+def menu_portrait(names, cursor, dim=()):
     """480x800 list. Boxes sit in the middle. The selected row is filled."""
     buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
     try:
@@ -1243,8 +1260,9 @@ def menu_portrait(names, cursor):
         return buf
     fb = framebuf.FrameBuffer(buf, PORTRAIT_W, PORTRAIT_H, framebuf.MONO_HLSB)
     fb.fill(0xFF)
+    faded = dim or ()
     for x, y, w, h, label, selected in menu_layout(names, cursor):
-        _menu_box(fb, x, y, w, h, label, selected)
+        _menu_box(fb, x, y, w, h, label, selected, label in faded)
     return buf
 
 
@@ -1336,8 +1354,8 @@ def text_image(lines):
     return rotate270(portrait_text(lines))
 
 
-def list_image(names, cursor):
-    return rotate270(menu_portrait(names, cursor))
+def list_image(names, cursor, dim=()):
+    return rotate270(menu_portrait(names, cursor, dim))
 
 
 def _wrap_title(title, chars, lines):
@@ -1798,7 +1816,11 @@ def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, vie
         if titles:
             caption = titles[title_i]
     elif view == "shelf":
-        image = list_image(home.TOP, nav["shelf"])
+        resume = nav.get("resume") or ""
+        dim = ()
+        if _open_saved(root, titles, files, {}, resume, None) is None:
+            dim = ("Continue reading",)
+        image = list_image(home.TOP, nav["shelf"], dim)
         shown = (home.TOP[nav["shelf"]], None)
         polarity = 0
     elif view == "settings":
@@ -1888,6 +1910,9 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
         return profile_i, title_i, size_i, view, book, page, count, False
 
     def go(new_view, new_book=None, new_page=None, new_count=None, t_i=None, s_i=None, p_i=None):
+        nonlocal shelf
+        if new_view == "shelf" and view != "shelf":
+            shelf = 0
         nav["shelf"] = shelf
         nav["set"] = set_i
         nav["draft"] = draft
@@ -1920,18 +1945,20 @@ def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page
         if key == "prev" and shelf > 0:
             shelf -= 1
             return go(view)
-        if key == "menu" and shelf == 0:
-            set_i = 0
-            return go("settings")
-        if key == "menu" and shelf == 1:
-            return go("titles")
-        if key == "menu" and shelf == 2:
-            name = nav.get("resume") or ""
-            opened = _open_saved(nav.get("root", "/sd"), titles, files, places, name, None)
-            if opened is None:
-                return keep()
-            t_i, s_i, new_page, new_count = opened
-            return go("page", name, new_page, new_count, t_i=t_i, s_i=s_i)
+        if key == "menu" and 0 <= shelf < len(home.TOP):
+            label = home.TOP[shelf]
+            if label == "Settings":
+                set_i = 0
+                return go("settings")
+            if label == "Books":
+                return go("titles")
+            if label == "Continue reading":
+                name = nav.get("resume") or ""
+                opened = _open_saved(nav.get("root", "/sd"), titles, files, places, name, None)
+                if opened is None:
+                    return keep()
+                t_i, s_i, new_page, new_count = opened
+                return go("page", name, new_page, new_count, t_i=t_i, s_i=s_i)
         return keep()
     if view == "settings":
         rows = _set_rows(nav.get("root", "/sd"), nav)

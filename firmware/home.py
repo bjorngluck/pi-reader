@@ -1,6 +1,6 @@
 # Labels for the top list. The book loop stays free of the radio.
 
-TOP = ("Settings", "Books", "Continue reading")
+TOP = ("Continue reading", "Settings", "Books")
 REFRESH_MIN = 1
 REFRESH_MAX = 99
 IDLE_MIN_MIN = 1

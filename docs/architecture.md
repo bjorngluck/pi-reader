@@ -50,7 +50,7 @@ The reading place and the card go up once a day when the cover is next open. The
 
 ### Home menu
 
-House opens the top list. With one profile the rows are Continue reading, Books, and Settings. Continue opens the last book at the saved page. Books is the title list, then sizes. With more than one profile, house opens the profile names, and menu on a name opens Continue reading, Books, and Settings for that profile.
+House opens the top list. With one profile the rows are Continue reading, Settings, and Books. The highlight starts on Continue reading. Continue opens the last book at the saved page. When there is no book to open, that row is greyed out and three bars does nothing. Settings opens the settings list. Books is the title list, then sizes. With more than one profile, house opens the profile names, and menu on a name opens Continue reading, Settings, and Books for that profile.
 
 Next and prev move the highlight and stop at the ends. The three bars confirm. House does not step up one folder. From a page, a size list, a title list, or Settings it returns to this top list. With one profile, boot still opens the last page. With no saved page, boot shows the titles. This list appears when house is pressed.
 

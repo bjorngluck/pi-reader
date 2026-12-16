@@ -358,7 +358,7 @@ class ReaderTests(unittest.TestCase):
             screens = []
             presses = [
                 "next", "prev", "menu", "menu", "next", "prev",
-                "home", "next", "menu", "next", "menu", "menu",
+                "home", "next", "next", "menu", "next", "menu", "menu",
             ]
             main.run(root=tmp, presses=presses, screens=screens, panel=panel)
         self.assertEqual(screens, [
@@ -368,6 +368,7 @@ class ReaderTests(unittest.TestCase):
             ("a.s17.epbk", 0),
             ("a.s17.epbk", 1),
             ("a.s17.epbk", 0),
+            ("Continue reading", None),
             ("Settings", None),
             ("Books", None),
             ("a", None),
@@ -384,13 +385,14 @@ class ReaderTests(unittest.TestCase):
             "display_partial",
             "display_partial",
             "display_partial",
+            "display_partial",
             "init", "display",
             "display_partial",
             "display_partial",
         ])
         opened = [call for call in panel.calls if isinstance(call, tuple) and call[0] == "display_partial"]
         self.assertEqual(opened[2][1], b"\x5f")
-        self.assertEqual(opened[8][1], b"\x4f")
+        self.assertEqual(opened[9][1], b"\x4f")
 
     def _two_books(self, tmp):
         _lib(tmp, "a", (0xA0, 0xA1))
@@ -405,13 +407,11 @@ class ReaderTests(unittest.TestCase):
     def test_saved_page_survives_reopen(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._two_books(tmp)
-            first = self._run(tmp, ["menu", "menu", "next", "home", "next", "next", "menu"])
+            first = self._run(tmp, ["menu", "menu", "next", "home", "menu"])
             self.assertEqual(first, [
                 ("a", None),
                 ("a.s17.epbk", 0),
                 ("a.s17.epbk", 1),
-                ("Settings", None),
-                ("Books", None),
                 ("Continue reading", None),
                 ("a.s17.epbk", 1),
             ])
@@ -443,13 +443,14 @@ class ReaderTests(unittest.TestCase):
             self._two_books(tmp)
             with open(os.path.join(tmp, "state.json"), "w", encoding="utf-8") as handle:
                 json.dump({"book": "a.s17.epbk", "page": 1, "extra": 9}, handle)
-            screens = self._run(tmp, ["home", "next", "menu", "next", "menu", "menu"])
+            screens = self._run(tmp, ["home", "next", "next", "menu", "next", "menu", "menu"])
             with open(os.path.join(tmp, "state.json"), encoding="utf-8") as handle:
                 saved = json.load(handle)
             got_a = _entry(tmp, "a")["offset"]
             got_b = _entry(tmp, "b")["offset"]
         self.assertEqual(screens, [
             ("a.s17.epbk", 1),
+            ("Continue reading", None),
             ("Settings", None),
             ("Books", None),
             ("a", None),
@@ -1312,7 +1313,7 @@ class LibraryTests(unittest.TestCase):
                 root=tmp,
                 presses=[
                     "next", "menu", "menu", "next",
-                    "home", "next", "menu", "menu", "next", "menu",
+                    "home", "next", "next", "menu", "menu", "next", "menu",
                 ],
                 screens=screens,
                 panel=panel,
@@ -1404,7 +1405,7 @@ class LibraryTests(unittest.TestCase):
             path = os.path.join(tmp, "config.json")
             with open(path, "w", encoding="utf-8") as handle:
                 json.dump({"full_every": 10, "other": 1}, handle)
-            self._screens(tmp, ["home", "menu", "next", "next", "next", "menu", "next", "menu"])
+            self._screens(tmp, ["home", "next", "menu", "next", "next", "next", "menu", "next", "menu"])
             with open(path, encoding="utf-8") as handle:
                 saved = json.load(handle)
             self.assertFalse(main.save_full_every(tmp, 0))
@@ -1427,7 +1428,7 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(names, [name])
             self.assertIn("Demo", rows[1])
             screens = self._screens(tmp, [
-                "home", "menu", "next", "next", "menu",
+                "home", "next", "menu", "next", "next", "menu",
                 "next", "menu", "home",
             ])
             self.assertFalse(os.path.exists(path))
@@ -1446,7 +1447,7 @@ class LibraryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
                 screens = self._screens(tmp, [
-                    "home", "menu", "next", "menu", "menu",
+                    "home", "next", "menu", "next", "menu", "menu",
                 ])
         finally:
             main.home.offer = real
@@ -1464,7 +1465,7 @@ class LibraryTests(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
-                screens = self._screens(tmp, ["home", "menu", "next", "next", "next", "next", "next", "next", "menu"])
+                screens = self._screens(tmp, ["home", "next", "menu", "next", "next", "next", "next", "next", "next", "menu"])
         finally:
             main.home.offer = real
         self.assertEqual(len(called), 1)
@@ -1485,7 +1486,7 @@ class LibraryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "a", (0xA0,))
                 screens = self._screens(tmp, [
-                    "home", "menu", "menu",
+                    "home", "next", "menu", "menu",
                 ])
         finally:
             main.home.check = real
@@ -1507,9 +1508,9 @@ class LibraryTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 _lib(tmp, "Old", (0xA0,))
                 screens = self._screens(tmp, [
-                    "home", "menu",
-                    "next", "menu",
                     "home", "next", "menu",
+                    "next", "menu",
+                    "home", "next", "next", "menu",
                 ])
         finally:
             main.home.fetch_books = real
@@ -1539,7 +1540,7 @@ class LibraryTests(unittest.TestCase):
                 json.dump({"book": "a.s17.epbk", "page": 1}, handle)
             screens = []
             main.run(
-                root=tmp, presses=["home", "next", "menu", "next", "menu", "menu"],
+                root=tmp, presses=["home", "next", "next", "menu", "next", "menu", "menu"],
                 screens=screens, panel=Panel(),
             )
         self.assertEqual(screens[0], ("a.s17.epbk", 1))
@@ -1593,8 +1594,8 @@ class LibraryTests(unittest.TestCase):
             main.run(
                 root=tmp,
                 presses=[
-                    "menu", "next", "menu", "menu", "menu", "next",
-                    "home", "prev", "menu", "next", "menu", "menu", "menu",
+                    "menu", "next", "next", "menu", "menu", "menu", "next",
+                    "home", "prev", "menu", "next", "next", "menu", "menu", "menu",
                 ],
                 screens=screens,
                 panel=Panel(),
@@ -1604,7 +1605,7 @@ class LibraryTests(unittest.TestCase):
             ada = _entry(tmp, "a", "ada")
             default = _entry(tmp, "a", "default")
         self.assertEqual(screens[0], ("default", None))
-        self.assertEqual(screens[5], ("a.s17.epbk", 1))
+        self.assertEqual(screens[6], ("a.s17.epbk", 1))
         self.assertEqual(screens[-1], ("a.s17.epbk", 0))
         self.assertEqual(default, {"offset": 100, "size_px": 17, "page": 1, "last_read": 0})
         self.assertEqual(ada, {"offset": 0, "size_px": 17, "page": 0, "last_read": 0})
