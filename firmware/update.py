@@ -55,14 +55,36 @@ def _copy_files(root, flash):
     return ["Updated", str(written)]
 
 
+def _stamp_unset(profiles):
+    """A page turned before the clock was set counts as just read."""
+    try:
+        import time
+        if time.gmtime()[0] < 2024:
+            return
+        now = int(time.time())
+    except Exception:
+        return
+    if now < 1704067200:
+        return
+    for books in profiles.values():
+        if not isinstance(books, dict):
+            continue
+        for entry in books.values():
+            if not isinstance(entry, dict) or not entry.pop("unset", None):
+                continue
+            entry["last_read"] = now
+
+
 def _exchange_places(root, gateway, code, prune=False):
     """Post local profiles and store the merged copy. Returns (ok, unix time).
 
     prune also deletes local profiles the gateway no longer returns.
     """
     import tlsclient
+    profiles = _local_profiles(root)
+    _stamp_unset(profiles)
     body = json.dumps({
-        "profiles": _local_profiles(root),
+        "profiles": profiles,
         "card": _card(root),
     }).encode("utf-8")
     try:

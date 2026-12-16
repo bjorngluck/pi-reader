@@ -200,7 +200,8 @@ The JSON object maps book-id hex (32 lowercase hex digits, the 16-byte
 ```
 
 On sync, compare each book on its own. The entry with the newest
-`last_read` wins.
+`last_read` wins. A page turned while the clock was unset is given
+the time of that sync first. A later time still wins.
 
 To switch size, open the other `<title>.s<px>.epbk` and show the last page
 whose `start_char` is less than or equal to the saved offset.
