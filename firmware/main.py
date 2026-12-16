@@ -1240,7 +1240,12 @@ def _menu_box(fb, x, y, w, h, label, selected, dim=False):
     if selected:
         fb.fill_rect(x, y, w, h, 0)
         if dim:
+            # Checker greys the row. A white matte keeps the label solid black,
+            # so the strokes do not vanish into the white checker pixels.
             _checker(fb, x, y, w, h)
+            fb.fill_rect(text_x, text_y, text_w, text_h, 1)
+            _scaled_text(fb, label, text_x, text_y, 0, MENU_SCALE)
+            return
         _scaled_text(fb, label, text_x, text_y, 1, MENU_SCALE)
         return
     fb.rect(x, y, w, h, 0)
