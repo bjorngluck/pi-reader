@@ -46,6 +46,16 @@ class Gateway:
         self.data_dir = data_dir
         self._now = now or __import__("time").time
         os.makedirs(self.data_dir, exist_ok=True)
+        try:
+            store.prepare_logs(self.data_dir)
+        except OSError as exc:
+            log.error(
+                "%s is not writable (%s). On the host: "
+                "mkdir -p gateway/deploy/local/logs && "
+                "chown 10001:10001 gateway/deploy/local/logs",
+                store.logs_dir(self.data_dir),
+                exc,
+            )
         self.books_dir = os.path.join(publish_dir, "books")
         self._jobs = None
         self._jobs_lock = threading.Lock()

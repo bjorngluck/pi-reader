@@ -79,7 +79,7 @@ Buffer names: _stash
 
 `_stash` is the tlsclient save stash (0.032 MB). The panel buffer (`main.PAGE`, 0.048 MB) and the portrait scratch (0.048 MB) are the other two allowed permanent buffers when a module global holds them. No other permanent buffer of 0.004 MB or more is allowed.
 
-Import allowlist: json, os, sys, gc, time, machine, network, socket, ssl, select, hashlib, binascii, struct, framebuf, micropython, errno, random, math, _thread, rp2, ntptime, __main__
+Import allowlist: json, os, sys, io, gc, time, machine, network, socket, ssl, select, hashlib, binascii, struct, framebuf, micropython, errno, random, math, _thread, rp2, ntptime, __main__
 
 Other firmware modules may import each other. `hashlib` is sha256 only: `digest()` then `binascii.hexlify`. `hexdigest` is forbidden. `hmac` is forbidden. `traceback` is allowed only as a host fallback: inside `try/except ImportError`, or in a block that checks `sys.print_exception` before the import.
 
@@ -99,11 +99,11 @@ A missing file, a missing key, bad JSON, or a value under 1 uses the default and
 
 ## Event log
 
-The reader appends one line to `/sd/log.txt` after the draw for that press. Each line has `ticks_ms` and, when the clock is set, the wall time. Events are boot (firmware version and reset cause), an accepted button, a page change (book, from page, to page, partial or full), cover close, cover open, sleep, wake, and an uncaught exception (type, message, traceback). The line is written after the draw, never before it. A card error while logging is ignored. When the file passes 1 MB it is kept as `/sd/log.old` and a new log starts. Only one old copy is kept, and that copy is the file that reached the cap.
+The reader appends one line to `/sd/log.txt` after the draw for that press. Each line has `ticks_ms` and, when the clock is set, the wall time. Events are boot (firmware version and reset cause), an accepted button, a page change (book, from page, to page, the partial or full that was drawn), a failed draw (partial or full, the error, and how long it waited), cover close, cover open, sleep, wake, and an uncaught exception (type, message, then traceback when that formatting works). The line is written after the draw, never before it. A card error while logging is ignored. When the file passes 1 MB it is kept as `/sd/log.old` and a new log starts. Only one old copy is kept, and that copy is the file that reached the cap.
 
 House, then Settings, then Upload log sends `/sd/log.txt` and `/sd/log.old` when that file is there. The station is on only for that send, with the same code header as the progress post, in small chunks. The card keeps both files. The screen shows Sent or Failed. Three bars returns to Settings.
 
-POST `/log` uses that same code check, refuses a body over 2 MB, and writes `gateway/deploy/local/logs/reader-YYYYMMDD-HHMMSS.log` from the gateway clock. A second file in the same second is `reader-YYYYMMDD-HHMMSS-2.log`. There is no page for it. The compose file mounts that folder at `/data/logs`.
+POST `/log` uses that same code check, refuses a body over 2 MB, and writes `gateway/deploy/local/logs/reader-YYYYMMDD-HHMMSS.log` from the gateway clock. A second file in the same second is `reader-YYYYMMDD-HHMMSS-2.log`. There is no page for it. The compose file mounts that folder at `/data/logs`. The container runs as uid 10001 with a read-only root, so it cannot create the host folder, and a folder Docker created as root makes every save fail. On the host, before the gateway starts: `mkdir -p gateway/deploy/local/logs` and `chown 10001:10001 gateway/deploy/local/logs`. At startup the gateway creates or checks `/data/logs` and logs an error when that folder is not writable.
 
 ## Panel session
 

@@ -448,6 +448,22 @@ def logs_dir(data_dir):
     return os.path.join(data_dir, "logs")
 
 
+def prepare_logs(data_dir):
+    """Create logs and prove this process can write a file there."""
+    folder = logs_dir(data_dir)
+    os.makedirs(folder, exist_ok=True)
+    probe = os.path.join(folder, ".writable")
+    handle = open(probe, "ab")
+    try:
+        handle.write(b"\n")
+    finally:
+        handle.close()
+    try:
+        os.remove(probe)
+    except OSError:
+        pass
+
+
 def save_log(data_dir, stream, length, now):
     """Write one uploaded log. The body is read in small pieces, never all at once."""
     if isinstance(length, bool) or not isinstance(length, int) or length < 1 or length > LOG_MAX:

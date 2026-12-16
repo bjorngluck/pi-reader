@@ -55,11 +55,37 @@ def woke():
 
 
 def failed(exc):
-    """Uncaught error, one line, before the caller stops the reader."""
+    """Uncaught error, one line, before the caller stops the reader.
+
+    Type and message are kept even when the traceback cannot be formatted.
+    """
     try:
-        event("exception", "%s %s %s" % (type(exc).__name__, exc, _flat(exc)))
+        name = type(exc).__name__
     except Exception:
-        return
+        name = "Exception"
+    try:
+        message = str(exc)
+    except Exception:
+        message = ""
+    head = name if not message else "%s %s" % (name, message)
+    trace = ""
+    try:
+        trace = _flat(exc)
+    except Exception:
+        trace = ""
+    if trace:
+        event("exception", "%s %s" % (head, trace))
+    else:
+        event("exception", head)
+
+
+def draw_failed(kind, exc, waited):
+    """One line after a draw raises. kind is partial or full."""
+    try:
+        error = "%s %s" % (type(exc).__name__, exc)
+    except Exception:
+        error = "error"
+    event("draw", "%s %s %s" % (kind, error, waited))
 
 
 def _cause(machine):
@@ -71,25 +97,24 @@ def _cause(machine):
 
 
 def _flat(exc):
+    """Traceback as one line. Empty when that formatting fails."""
+    import io
     import sys
-    parts = []
-
-    class _Out:
-        def write(self, data):
-            if data:
-                parts.append(data)
-
-    out = _Out()
+    out = io.StringIO()
     write = getattr(sys, "print_exception", None)
     if write is not None:
         try:
             write(exc, out)
-        except TypeError:
-            write(exc)
-        return " ".join("".join(parts).split())
+        except Exception:
+            pass
+        return " ".join(out.getvalue().split())
     import traceback
-    traceback.print_exception(type(exc), exc, getattr(exc, "__traceback__", None), out)
-    return " ".join("".join(parts).split())
+    try:
+        traceback.print_exception(
+            type(exc), exc, getattr(exc, "__traceback__", None), file=out)
+    except Exception:
+        pass
+    return " ".join(out.getvalue().split())
 
 
 def _append(name, detail):
