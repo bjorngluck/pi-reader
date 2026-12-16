@@ -1,4 +1,4 @@
-# Boot the firmware the way the Pico does, under the unix port.
+# Boot the firmware under the unix port: boot.py, then main.py as __main__.
 # argv: prep <image> <book|profiles>
 # argv: boot <fakes> <firmware> <image> <book|profiles> <result>
 
@@ -21,8 +21,19 @@ def _half_page():
     return bytes([253, 0xA5]) * (48000 // 4)
 
 
+def _picture(size, mark):
+    """Bitmap bytes. The mark is how the fake card sees the read."""
+    body = bytearray(size)
+    body[0:4] = mark
+    index = 4
+    while index < size:
+        body[index] = ((index * 17) & 0xFF) or 0xA5
+        index += 1
+    return bytes(body)
+
+
 def _raw_page():
-    return b"\xff" * 48000
+    return _picture(48000, b"RAW!")
 
 
 def _write_book(path, pages):
@@ -45,7 +56,7 @@ def _write_book(path, pages):
         count, table, 0, 0, 0, 0, data, off, ident,
     )
     hdr += struct.pack("<I", 0)
-    cover = b"EPCV" + struct.pack("<HH", 184, 276) + (b"\x00" * 6348)
+    cover = b"EPCV" + struct.pack("<HH", 184, 276) + _picture(6348, b"CVR!")
     handle = open(path, "wb")
     try:
         handle.write(hdr)
@@ -121,11 +132,11 @@ def prep():
         handle.close()
     if kind == "book":
         names = ("default",)
-        state = {"profile": "default", "book": "Tale.s16.epbk", "page": 0}
+        state = {"profile": "default", "book": "Tale.s16.epbk", "page": 2}
     else:
         names = ("ada", "bea")
         state = {"profile": "ada"}
-    face = b"\x00" * 6348
+    face = _picture(6348, b"FAC!")
     for name in names:
         handle = open("/prep/profiles/%s.json" % name, "w")
         try:
@@ -214,80 +225,14 @@ def _scan_line(line, quote, depth):
     return quote, depth
 
 
-# Bytes left free while main.py is compiled. One top-level statement fits in
-# this window. The rest of the large free run is parked and then released as
-# the one block the page buffers can use.
-COMPILE_WINDOW = 112000
-
-
-def _largest_block(limit):
-    import gc
-    gc.collect()
-    size = limit
-    while size >= 1024:
-        try:
-            block = bytearray(size)
-        except MemoryError:
-            size -= 1024
-            continue
-        block = None
-        gc.collect()
-        return size
-    return 0
-
-
-def _park_tail():
-    """Park the big free run, leaving COMPILE_WINDOW for the compiler.
-
-    The parked block is returned with a one-block anchor on its far side.
-    Dropping the parked block then leaves that many bytes in one run, and the
-    anchor stops the compiler's scrap from joining it. When the free run is
-    already smaller than the window, nothing is parked: a second copy of the
-    reader is what leaves it that small.
-    """
-    import gc
-    import uctypes
-    biggest = _largest_block(320000)
-    if biggest <= COMPILE_WINDOW + 2048:
-        return None, None
-    reserve = None
-    size = biggest - COMPILE_WINDOW
-    while size >= 1024:
-        try:
-            reserve = bytearray(size)
-            break
-        except MemoryError:
-            size -= 1024
-    if reserve is None:
-        return None, None
-    blocks = []
-    while True:
-        try:
-            blocks.append(bytearray(1024))
-        except MemoryError:
-            break
-    end = uctypes.addressof(reserve) + len(reserve)
-    anchor = None
-    best = None
-    for block in blocks:
-        addr = uctypes.addressof(block)
-        if addr >= end and (best is None or addr < best):
-            best = addr
-            anchor = block
-    blocks = None
-    gc.collect()
-    if anchor is None:
-        return None, None
-    return reserve, anchor
-
-
 def _load_reader(path):
     """Compile main.py from source, one top-level statement at a time.
 
-    The Pico compiles the file in one go and runs it as __main__. One compile
-    on the 64-bit unix port scatters that code through the heap and leaves no
-    run big enough for the two page buffers. Each statement is compiled from
-    the file, then its parse tree is freed, inside the window _park_tail left.
+    A single compile of the whole file keeps that parse tree live on the
+    64-bit port, and the free memory beside it is split into pieces too small
+    for the two page buffers. Each statement is compiled, then its tree is
+    released, so the free memory stays one run. The code objects use the name
+    main.py, so the directory length is not stored on every one of them.
     A reader imported while booting stays resident, so this is a second copy.
     """
     import gc
@@ -305,7 +250,7 @@ def _load_reader(path):
         buf[:] = []
         if not text:
             return
-        code = compile(text, path, "exec")
+        code = compile(text, "main.py", "exec")
         exec(code, ns)
         gc.collect()
 
@@ -339,9 +284,18 @@ def boot():
     import machine
     import sdcard
     sdcard.IMAGE = image
+    # The open book starts on the raw page, then House, Next, Next, Menu
+    # reach the shelf covers. Two profiles start on the pictures, then
+    # Menu, Next, Next, Menu reach those covers.
+    if kind == "book":
+        machine.steps = ("home", "next", "next", "menu")
+    else:
+        machine.steps = ("menu", "next", "next", "menu")
     try:
         boot_path = firm + "/boot.py"
-        exec(compile(open(boot_path).read(), boot_path, "exec"), {"__name__": "boot"})
+        boot_src = open(boot_path).read()
+        exec(compile(boot_src, "boot.py", "exec"), {"__name__": "boot"})
+        boot_src = None
     except SystemExit:
         _finish(outp, "fail exit during boot\n")
         return
@@ -349,7 +303,6 @@ def boot():
         _finish(outp, "fail boot %s %s\n" % (type(exc).__name__, exc))
         return
     gc.collect()
-    # The Pico compiles main.py from the file and runs it as __main__.
     # A reader already imported while booting stays resident. That second
     # copy is what left the screen blank, so this compiles the file again.
     held = sys.modules.get("main")
@@ -358,26 +311,11 @@ def boot():
         del sys.modules["main"]
     held = None
     gc.collect()
-    reserve, anchor = _park_tail()
     try:
         reader = _load_reader(firm + "/main.py")
     except Exception as exc:
         _finish(outp, "fail run %s %s refreshes=%s\n" % (type(exc).__name__, exc, len(machine.refreshes)))
         return
-    # Fill every other free run while the parked block is still held, so a
-    # page buffer can come only from that block once it is released.
-    plugs = []
-    while True:
-        try:
-            plugs.append(bytearray(8192))
-        except MemoryError:
-            break
-    reader._boundary = anchor
-    reader._plugs = plugs
-    anchor = None
-    plugs = None
-    reserve = None
-    gc.collect()
     reader._ns["__name__"] = "__main__"
     reader.__name__ = "__main__"
     sys.modules["__main__"] = reader
@@ -386,10 +324,14 @@ def boot():
         _finish(outp, "fail no screen refreshes=%s\n" % len(machine.refreshes))
     except SystemExit:
         seen = len(machine.refreshes)
-        if machine.stop == "refresh" and seen >= 2:
+        raw = getattr(sdcard, "saw_raw", False)
+        cover = getattr(sdcard, "saw_cover", False)
+        face = getattr(sdcard, "saw_face", False)
+        reads = (raw and cover) if kind == "book" else (face and cover)
+        if machine.stop == "refresh" and seen >= 5 and reads:
             _finish(outp, "ok %s %s\n" % (kind, seen))
         else:
-            _finish(outp, "fail %s stop=%s refreshes=%s\n" % (kind, machine.stop, seen))
+            _finish(outp, "fail %s stop=%s refreshes=%s raw=%s cover=%s face=%s\n" % (kind, machine.stop, seen, raw, cover, face))
     except Exception as exc:
         _finish(outp, "fail run %s %s refreshes=%s\n" % (type(exc).__name__, exc, len(machine.refreshes)))
 

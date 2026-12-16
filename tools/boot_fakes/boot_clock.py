@@ -8,7 +8,7 @@ sleeps = 0
 def sleep_ms(ms):
     global sleeps
     sleeps += 1
-    seen = len(machine.refreshes)
-    if (seen < 1 and sleeps > 40) or (seen < 2 and sleeps > 80):
+    machine.tick(ms)
+    if sleeps > 80 * (len(machine.refreshes) + 1):
         machine.stop = "spin"
         raise SystemExit

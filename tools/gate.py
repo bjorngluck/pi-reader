@@ -415,8 +415,8 @@ def _boot_case(binary, heap, firmware_dir, fakes, image, kind):
 def _boot_screen(binary, heap, device_heap, firmware_dir):
     """boot.py, then guard and setup, then main.py from source as __main__.
 
-    Passes only when the first screen draws and a press is handled, for one
-    profile (the open book) and for two profiles (the profile boxes). The heap
+    Passes only when the open book reads its raw page and the shelf covers,
+    and when two profiles read their pictures and the shelf covers. The heap
     is below the device heap. A missing binary does not pass.
     """
     missing = {
