@@ -3,6 +3,9 @@
 import os
 
 IMAGE = ""
+saw_raw = False
+saw_cover = False
+saw_face = False
 
 
 class SDCard:
@@ -14,6 +17,14 @@ class SDCard:
         try:
             handle.seek(block * 512 + off)
             handle.readinto(buf)
+            blob = bytes(buf)
+            global saw_raw, saw_cover, saw_face
+            if b"RAW!" in blob:
+                saw_raw = True
+            if b"CVR!" in blob:
+                saw_cover = True
+            if b"FAC!" in blob:
+                saw_face = True
         finally:
             handle.close()
 
