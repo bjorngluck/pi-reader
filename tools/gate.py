@@ -46,11 +46,23 @@ def _treehash():
     return mod.firmware_tree_hash
 
 
-def heap_bytes():
+def _convention_int(prefix):
     for line in open(CONVENTIONS, encoding="utf-8"):
-        if line.startswith("HEAP_BYTES:"):
+        if line.startswith(prefix):
             return int(line.split(":", 1)[1].strip())
-    raise SystemExit("HEAP_BYTES is missing from docs/CONVENTIONS.md. The gate will not run.")
+    return None
+
+
+def heap_bytes():
+    found = _convention_int("HEAP_BYTES:")
+    if found is None:
+        raise SystemExit("HEAP_BYTES is missing from docs/CONVENTIONS.md. The gate will not run.")
+    return found
+
+
+def boot_heap():
+    """Heap for the boot step. It must sit below the device heap."""
+    return _convention_int("BOOT_HEAP:")
 
 
 def _run(argv, timeout):
@@ -346,15 +358,12 @@ def _safe_lock():
     return {"passed": True, "detail": "safe boot layer matches the lock"}
 
 
-def _boot_tree(src, dest, bytecode=False):
+def _boot_tree(src, dest):
     """Copy firmware for the unix port and use the Python page loops.
 
     The unix port cannot run viper. The copy drops those decorators and the
     micropython import, so main.py takes the Python loops already in the file.
-    reader_main.py is the same file loaded after boot, as the port loads main.
-    bytecode compiles that copy. A source import of the reader on this 64-bit
-    port leaves one 48000-byte gap, which is the book screen. The profile
-    boxes need a second gap, which the bytecode load still has.
+    main.py stays source. The Pico compiles it from source and runs it as __main__.
     """
     _strip_decorators(src, dest)
     path = os.path.join(dest, "main.py")
@@ -363,32 +372,7 @@ def _boot_tree(src, dest, bytecode=False):
     text = text.replace("import micropython", "import micropython_absent")
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
-    shutil.copy(path, os.path.join(dest, "reader_main.py"))
     _redirect_sleep(dest)
-    if bytecode:
-        _compile_boot(dest)
-
-
-def _compile_boot(dest):
-    """Compile the sim copy so the profile screen can allocate both buffers.
-
-    boot.py stays source because the sim runs it directly. The arch is the
-    unix port, not armv7emsp.
-    """
-    binary = _mpy_cross_bin()
-    if not binary:
-        raise OSError("mpy-cross")
-    for dirpath, dirnames, names in os.walk(dest):
-        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-        for name in names:
-            if not name.endswith(".py") or name == "boot.py":
-                continue
-            path = os.path.join(dirpath, name)
-            out = path[:-3] + ".mpy"
-            ok, detail = _run([binary, "-o", out, path], 60)
-            if not ok:
-                raise OSError(detail or name)
-            os.remove(path)
 
 
 def _redirect_sleep(dest):
@@ -428,40 +412,55 @@ def _boot_case(binary, heap, firmware_dir, fakes, image, kind):
     return {"passed": False, "detail": detail or "boot did not draw"}
 
 
-def _boot_screen(binary, heap, firmware_dir):
-    """boot.py, then setup, then the reader, at the recorded heap.
+def _boot_screen(binary, heap, device_heap, firmware_dir):
+    """boot.py, then guard and setup, then main.py from source as __main__.
 
     Passes only when the first screen draws and a press is handled, for one
-    profile (the open book) and for two profiles (the profile boxes).
+    profile (the open book) and for two profiles (the profile boxes). The heap
+    is below the device heap. A missing binary does not pass.
     """
     missing = {
         "passed": False,
+        "ran": False,
+        "heap": heap,
         "detail": (
             "The MicroPython v1.29.0 unix port is missing. "
             "Run tools/setup_gate.sh, or set MICROPY. "
             "The boot screen uses -X heapsize=%s." % heap
         ),
     }
+    if heap is None or device_heap is None or heap >= device_heap:
+        return {
+            "passed": False,
+            "ran": False,
+            "heap": heap,
+            "detail": "BOOT_HEAP must be set below HEAP_BYTES in docs/CONVENTIONS.md.",
+        }
     if not binary or not os.path.isfile(binary) or not os.access(binary, os.X_OK):
         return missing
     ok, detail = _version_ok(binary)
     if not ok:
-        return {"passed": False, "detail": detail}
+        return {"passed": False, "ran": False, "heap": heap, "detail": detail}
     with tempfile.TemporaryDirectory() as tmp:
-        book_dir = os.path.join(tmp, "book-firmware")
-        box_dir = os.path.join(tmp, "box-firmware")
+        sim_dir = os.path.join(tmp, "firmware")
         try:
-            _boot_tree(firmware_dir, book_dir, bytecode=False)
-            _boot_tree(firmware_dir, box_dir, bytecode=True)
+            _boot_tree(firmware_dir, sim_dir)
         except OSError as exc:
-            return {"passed": False, "detail": "could not prepare the boot copy: %s" % exc}
-        book = _boot_case(binary, heap, book_dir, BOOT_FAKES, os.path.join(tmp, "book.img"), "book")
+            return {
+                "passed": False,
+                "ran": False,
+                "heap": heap,
+                "detail": "could not prepare the boot copy: %s" % exc,
+            }
+        book = _boot_case(binary, heap, sim_dir, BOOT_FAKES, os.path.join(tmp, "book.img"), "book")
         profiles = _boot_case(
-            binary, heap, box_dir, BOOT_FAKES, os.path.join(tmp, "profiles.img"), "profiles"
+            binary, heap, sim_dir, BOOT_FAKES, os.path.join(tmp, "profiles.img"), "profiles"
         )
     passed = book["passed"] and profiles["passed"]
     return {
         "passed": passed,
+        "ran": True,
+        "heap": heap,
         "detail": "book: %s\nprofiles: %s" % (book["detail"], profiles["detail"]),
         "book": book,
         "profiles": profiles,
@@ -508,14 +507,17 @@ def main():
         "secrets": _step_script("check_secrets.py"),
         "panel": _panel_lock(),
         "safe": _safe_lock(),
-        "boot": _boot_screen(binary, heap, FIRMWARE),
+        "boot": _boot_screen(binary, boot_heap(), heap, FIRMWARE),
         "unit_tests": _unit_tests(),
         "mpy_cross": _mpy_cross(),
     }
     upgrade_from, upgrade_next = _upgrade(binary, heap, FIRMWARE)
     steps["upgrade_from"] = upgrade_from
     steps["upgrade_next"] = upgrade_next
-    passed = all(step.get("passed") for step in steps.values())
+    boot = steps.get("boot")
+    # A skipped boot step, or a run that never started the unix port, cannot pass.
+    boot_ran = isinstance(boot, dict) and boot.get("ran") is True
+    passed = boot_ran and all(step.get("passed") for step in steps.values())
     record = {
         "tree": tree,
         "from_tree": upgrade_from.get("from_tree"),
