@@ -152,6 +152,43 @@ def _flags(stored):
     return removed, gone
 
 
+def _renamed(stored):
+    """Old profile name to the name it has now. Only real names are kept."""
+    raw = stored.get("renamed") if isinstance(stored, dict) else None
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for old, new in raw.items():
+        if _stem(old) and _stem(new) and old != new:
+            out[old] = new
+    return out
+
+
+def _resolve_name(name, renamed):
+    seen = set()
+    while name in renamed and name not in seen:
+        seen.add(name)
+        nxt = renamed[name]
+        if not _stem(nxt):
+            break
+        name = nxt
+    return name
+
+
+def _flat_renamed(renamed, live):
+    """Each old name points straight at a profile that still exists."""
+    out = {}
+    if not isinstance(live, dict):
+        return out
+    for old in renamed:
+        if not _stem(old) or old in live:
+            continue
+        dest = _resolve_name(old, renamed)
+        if _stem(dest) and dest in live and dest != old:
+            out[old] = dest
+    return out
+
+
 def _last_read(entry):
     if not isinstance(entry, dict):
         return 0
@@ -166,6 +203,7 @@ def merge_progress(data_dir, incoming, card=None):
 
     A profile in gone, or a book in removed, is dropped from what the reader
     sent. A tombstone is cleared once a sync no longer sends that profile or book.
+    A post under a renamed profile's old name is merged into the current name.
     """
     stored = _read_json(progress_path(data_dir))
     if not isinstance(stored, dict):
@@ -173,18 +211,36 @@ def merge_progress(data_dir, incoming, card=None):
     have = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
     sent = incoming if isinstance(incoming, dict) else {}
     removed, gone = _flags(stored)
+    renamed = _renamed(stored)
     blocked = set(name for name in gone if isinstance(name, str))
     filtered = {}
+    posted = {}
     for name, books in sent.items():
-        if isinstance(name, str) and name in blocked:
+        if not isinstance(name, str) or name in blocked:
+            continue
+        current = _resolve_name(name, renamed)
+        if not _stem(current) or current in blocked:
+            continue
+        if current != name and current not in have:
             continue
         if isinstance(books, dict):
-            drop = removed.get(name)
+            drop = removed.get(current)
             if isinstance(drop, dict) and drop:
                 books = {
                     key: value for key, value in books.items() if key not in drop
                 }
-        filtered[name] = books
+            prior = posted.get(current)
+            if isinstance(prior, dict):
+                union = dict(prior)
+                union.update(books)
+                posted[current] = union
+            else:
+                posted[current] = books
+        if current in filtered:
+            right = books if isinstance(books, dict) else {}
+            filtered[current] = _merge_books(filtered[current], right)
+        else:
+            filtered[current] = books
     profiles = {}
     for name in set(have) | set(filtered):
         if not _stem(name):
@@ -201,7 +257,7 @@ def merge_progress(data_dir, incoming, card=None):
     for name, books in removed.items():
         if not isinstance(books, dict):
             continue
-        sent_books = sent.get(name)
+        sent_books = posted.get(name)
         kept = {}
         for key in books:
             if not isinstance(key, str):
@@ -214,7 +270,12 @@ def merge_progress(data_dir, incoming, card=None):
     cleaned = _clean_card(card)
     if cleaned is None:
         cleaned = _clean_card(stored.get("card"))
-    obj = {"profiles": profiles, "removed": still_removed, "gone": still_gone}
+    obj = {
+        "profiles": profiles,
+        "removed": still_removed,
+        "gone": still_gone,
+        "renamed": _flat_renamed(renamed, profiles),
+    }
     if cleaned is not None:
         obj["card"] = cleaned
     _write(progress_path(data_dir), json.dumps(obj).encode("utf-8"))
@@ -241,8 +302,12 @@ def add_profile(data_dir, name):
     if not isinstance(profiles, dict):
         profiles = {}
         stored["profiles"] = profiles
-    if name in profiles:
+    renamed = _renamed(stored)
+    if name in profiles or (name in renamed and _resolve_name(name, renamed) in profiles):
         raise ValueError("That profile already exists.")
+    if name in renamed:
+        renamed.pop(name, None)
+        stored["renamed"] = _flat_renamed(renamed, profiles)
     profiles[name] = {}
     removed, gone = _flags(stored)
     stored["profiles"] = profiles
@@ -316,11 +381,19 @@ def delete_profile(data_dir, name):
     del profiles[name]
     removed, gone = _flags(stored)
     removed.pop(name, None)
-    gone = [item for item in gone if item != name]
-    gone.append(name)
+    renamed = _renamed(stored)
+    extra = [key for key in renamed if key == name or _resolve_name(key, renamed) == name]
+    for key in extra:
+        renamed.pop(key, None)
+    renamed.pop(name, None)
+    gone = [item for item in gone if item != name and item not in extra]
+    for item in extra + [name]:
+        if item not in gone:
+            gone.append(item)
     stored["profiles"] = profiles
     stored["removed"] = removed
     stored["gone"] = gone
+    stored["renamed"] = _flat_renamed(renamed, profiles)
     _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
     folder = profiles_dir(data_dir)
     for ext in ("png", "jpg", "pic"):
@@ -328,6 +401,74 @@ def delete_profile(data_dir, name):
             os.remove(os.path.join(folder, "%s.%s" % (name, ext)))
         except OSError:
             pass
+
+
+def rename_profile(data_dir, old, new):
+    """Move one profile, its places, and its picture onto a new name.
+
+    The old name stays as an alias, so a later post under that name still
+    merges into this profile.
+    """
+    if not _stem(old) or not _stem(new):
+        raise ValueError("Name must be 1 to 32 characters with no dots or slashes.")
+    if old == new:
+        return
+    stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
+    profiles = stored.get("profiles")
+    if not isinstance(profiles, dict) or old not in profiles:
+        raise ValueError("That profile does not exist.")
+    renamed = _renamed(stored)
+    owner = _resolve_name(new, renamed)
+    if new in profiles or (new in renamed and owner != old):
+        raise ValueError("That profile already exists.")
+    profiles[new] = profiles.pop(old)
+    fresh = {}
+    for key, dest in renamed.items():
+        if key == new:
+            continue
+        dest = _resolve_name(dest, renamed)
+        if dest == old:
+            dest = new
+        if key != dest:
+            fresh[key] = dest
+    fresh[old] = new
+    fresh.pop(new, None)
+    removed, gone = _flags(stored)
+    marks = removed.pop(old, None)
+    if isinstance(marks, dict) and marks:
+        have_marks = removed.get(new)
+        if not isinstance(have_marks, dict):
+            have_marks = {}
+        else:
+            have_marks = dict(have_marks)
+        for key in marks:
+            have_marks[key] = 1
+        removed[new] = have_marks
+    gone = [item for item in gone if item != new]
+    stored["profiles"] = profiles
+    stored["removed"] = removed
+    stored["gone"] = gone
+    stored["renamed"] = _flat_renamed(fresh, profiles)
+    _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
+    _move_profile_files(data_dir, old, new)
+
+
+def _move_profile_files(data_dir, old, new):
+    folder = profiles_dir(data_dir)
+    for ext in ("png", "jpg", "pic"):
+        src = os.path.join(folder, "%s.%s" % (old, ext))
+        if not os.path.isfile(src):
+            continue
+        os.replace(src, os.path.join(folder, "%s.%s" % (new, ext)))
+
+
+def live_renames(data_dir):
+    """Old name to current name, for profiles that are still on the gateway."""
+    stored = _read_json(progress_path(data_dir))
+    profiles = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
+    return _flat_renamed(_renamed(stored), profiles)
 
 
 def profile_picture(data_dir, name):
@@ -339,6 +480,18 @@ def profile_picture(data_dir, name):
         if os.path.isfile(path):
             return path
     return None
+
+
+def clear_profile_picture(data_dir, name):
+    """Delete the original and the converted picture. The reader then shows a letter."""
+    if not _stem(name):
+        raise ValueError("Name must be 1 to 32 characters with no dots or slashes.")
+    folder = profiles_dir(data_dir)
+    for ext in ("png", "jpg", "pic"):
+        try:
+            os.remove(os.path.join(folder, "%s.%s" % (name, ext)))
+        except OSError:
+            pass
 
 
 def save_profile_picture(data_dir, name, data, ext):

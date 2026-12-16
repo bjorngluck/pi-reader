@@ -504,9 +504,24 @@ def make_handler(gateway):
                     show(why, guessed)
                     return
                 try:
+                    shown = fields["name"]
                     if fields["action"] == "delete":
                         store.delete_profile(gateway.data_dir, fields["name"])
                         where = "/ui/profiles"
+                    elif fields["action"] == "edit":
+                        if fields["name"] not in store.profile_names(gateway.data_dir):
+                            raise ValueError("That profile does not exist.")
+                        if fields["new"] != fields["name"]:
+                            store.rename_profile(
+                                gateway.data_dir, fields["name"], fields["new"])
+                            shown = fields["new"]
+                        if fields["clear"]:
+                            store.clear_profile_picture(gateway.data_dir, fields["new"])
+                        elif fields["picture"] is not None:
+                            store.save_profile_picture(
+                                gateway.data_dir, fields["new"],
+                                fields["picture"], fields["kind"])
+                        where = "/ui/profile/" + quote(fields["new"])
                     else:
                         store.move_book(
                             gateway.data_dir, fields["name"], fields["to"], fields["book"])
@@ -514,6 +529,8 @@ def make_handler(gateway):
                 except ValueError as exc:
                     if fields["action"] == "delete":
                         show(str(exc)[:200], "")
+                    elif fields["action"] == "edit":
+                        show(str(exc)[:200], shown)
                     else:
                         show(str(exc)[:200], fields["name"])
                     return
@@ -521,6 +538,8 @@ def make_handler(gateway):
                     log.info("profile change failed: %s", type(exc).__name__)
                     if fields["action"] == "delete":
                         show("The change failed.", "", 500)
+                    elif fields["action"] == "edit":
+                        show("The change failed.", shown, 500)
                     else:
                         show("The change failed.", fields["name"], 500)
                     return
@@ -724,6 +743,9 @@ def make_handler(gateway):
                     "time": gateway.now(),
                     "profiles": profiles,
                 }
+                renamed = store.live_renames(gateway.data_dir)
+                if renamed:
+                    payload["renamed"] = renamed
                 card = store.saved_card(gateway.data_dir)
                 if card is not None:
                     payload["card"] = card

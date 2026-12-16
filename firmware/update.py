@@ -79,10 +79,47 @@ def _exchange_places(root, gateway, code, prune=False):
     if not isinstance(reply, dict) or not isinstance(reply.get("profiles"), dict):
         return False, None
     kept = _clean_profiles(reply["profiles"])
-    _store_profiles(root, kept)
+    renamed = _clean_renamed(reply.get("renamed"))
+    if prune:
+        _apply_renames(root, renamed, kept)
+    _store_profiles(root, kept, None if prune else renamed)
     if prune:
         _prune_profiles(root, kept)
     return True, reply.get("time")
+
+
+def _apply_renames(root, renamed, kept):
+    """Move a renamed profile's places and picture, and follow the active name.
+
+    Sync books is the only caller. The daily post does not reach this.
+    """
+    folder = _path(root, "profiles")
+    for old, new in renamed.items():
+        if old in kept or new not in kept:
+            continue
+        _rename_file(folder, old + ".json", new + ".json")
+        _rename_file(folder, old + ".pic", new + ".pic")
+        _retarget(root, old, new)
+
+
+def _rename_file(folder, src_name, dst_name):
+    import os
+    src = _path(folder, src_name)
+    dst = _path(folder, dst_name)
+    if not _exists(src) or _exists(dst):
+        return
+    try:
+        os.rename(src, dst)
+    except OSError:
+        pass
+
+
+def _retarget(root, old, new):
+    raw = _read(root, "state.json")
+    if not isinstance(raw, dict) or raw.get("profile") != old:
+        return
+    raw["profile"] = new
+    _write_json(_path(root, "state.json"), raw)
 
 
 def _prune_profiles(root, kept):
@@ -128,7 +165,7 @@ def _local_profiles(root):
     return found
 
 
-def _store_profiles(root, profiles):
+def _store_profiles(root, profiles, pending=None):
     import os
     folder = _path(root, "profiles")
     try:
@@ -138,7 +175,29 @@ def _store_profiles(root, profiles):
     for name, books in profiles.items():
         if not _stem(name) or not isinstance(books, dict):
             continue
+        if _rename_waiting(folder, pending, name):
+            continue
         _write_json(_path(folder, name + ".json"), books)
+
+
+def _rename_waiting(folder, pending, name):
+    """The daily post keeps the old file until Sync books moves it."""
+    if not isinstance(pending, dict):
+        return False
+    for old, new in pending.items():
+        if new == name and _stem(old) and _exists(_path(folder, old + ".json")):
+            return True
+    return False
+
+
+def _clean_renamed(raw):
+    out = {}
+    if not isinstance(raw, dict):
+        return out
+    for old, new in raw.items():
+        if _stem(old) and _stem(new) and old != new:
+            out[old] = new
+    return out
 
 
 def _clean_profiles(profiles):
