@@ -649,6 +649,9 @@ def make_handler(gateway):
                 if face is None:
                     self._send(404, b"", "text/plain")
                     return
+                if face is False:
+                    self._send(500, b"", "text/plain")
+                    return
                 self._send_file(face)
                 return
             if not self._guard("GET", b""):
