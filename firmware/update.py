@@ -106,12 +106,31 @@ def _rename_file(folder, src_name, dst_name):
     import os
     src = _path(folder, src_name)
     dst = _path(folder, dst_name)
-    if not _exists(src) or _exists(dst):
+    if not _exists(src) or src_name == dst_name:
         return
     try:
-        os.rename(src, dst)
+        if src_name.lower() == dst_name.lower():
+            # The card ignores letter case, so the new name looks present
+            # and a direct rename would be skipped. Prune would then delete it.
+            _rename_case(src, dst)
+        elif not _exists(dst):
+            os.rename(src, dst)
     except OSError:
         pass
+
+
+def _rename_case(src, dst):
+    """Store a new spelling when the card treats both names as one file."""
+    import os
+    temp = dst + "~"
+    os.rename(src, temp)
+    try:
+        os.rename(temp, dst)
+    except OSError:
+        try:
+            os.rename(temp, src)
+        except OSError:
+            pass
 
 
 def _retarget(root, old, new):
