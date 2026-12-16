@@ -1093,14 +1093,40 @@ def start_char(path, page):
 
 
 def page_for_char(path, offset):
-    """Last page whose start_char is less than or equal to offset."""
-    count, blob = _page_table(path)
-    found = 0
-    index = 0
-    while index < count:
-        if struct.unpack_from(ENTRY, blob, index * 24)[4] <= offset:
-            found = index
-        index += 1
+    """Last page whose start_char is less than or equal to offset.
+
+    One index entry at a time. Holding the whole table here takes the free gap
+    the page image needs, so the confirm that opens the book does nothing and
+    the next press is the one that draws.
+    """
+    handle = open(path, "rb")
+    try:
+        raw = handle.read(72)
+        if len(raw) < 72:
+            raise ValueError("not an EPBK file")
+        fields = struct.unpack_from(HEADER, raw, 0)
+        if fields[0] != b"EPBK":
+            raise ValueError("not an EPBK file")
+        count = fields[10]
+        table = fields[11]
+        found = 0
+        index = 0
+        while index < count:
+            take = count - index
+            if take > 40:
+                take = 40
+            handle.seek(table + index * 24)
+            blob = handle.read(take * 24)
+            if len(blob) != take * 24:
+                raise ValueError("page table")
+            step = 0
+            while step < take:
+                if struct.unpack_from(ENTRY, blob, step * 24)[4] <= offset:
+                    found = index + step
+                step += 1
+            index += take
+    finally:
+        handle.close()
     return found
 
 
@@ -1136,10 +1162,16 @@ def _page_image(payload, codec):
 
 
 def read_page(path, n):
+    """Decoded page. The image buffer is taken before the compressed bytes.
+
+    A compressed page is about half of this buffer. Read first, it lands in the
+    only gap the image fits in, the draw fails, and the next press is the one
+    that turns the page. The same gap is what a menu or Settings confirm uses.
+    """
+    page = bytearray(PAGE)
     payload, polarity, count, codec, comp_len = _page_parts(path, n)
     if codec != 1:
         return _page_image(payload, codec), polarity, count
-    page = bytearray(PAGE)
     try:
         packbits_into(payload, page)
     except ValueError:
@@ -1151,6 +1183,7 @@ def read_page(path, n):
             packbits_into(payload, page)
         except ValueError as exc:
             raise ValueError("%s compressed %d" % (exc, comp_len))
+    payload = None
     return page, polarity, count
 
 
@@ -1936,6 +1969,9 @@ def _set_rows(root, nav):
 
 
 def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, view, book, page, screens, kind, nav):
+    # Merge the gap the last image left before this screen asks for another.
+    import gc
+    gc.collect()
     caption = ""
     if view == "page":
         image, polarity, _count = read_page(_book_path(root, book), page)
