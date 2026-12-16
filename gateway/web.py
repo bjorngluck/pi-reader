@@ -237,6 +237,19 @@ def books_body(gateway):
     return "<table>%s%s</table>" % (head, "".join(rows))
 
 
+def _picture_tag(gateway, name, width):
+    """Address includes the file time so a replaced picture is not the cached one."""
+    path = store.profile_picture(gateway.data_dir, name)
+    if not path:
+        return ""
+    try:
+        stamp = os.stat(path).st_mtime_ns
+    except OSError:
+        stamp = 0
+    src = "/ui/profile-picture/%s?v=%d" % (quote(name), stamp)
+    return '<img src="%s" alt="" width="%d">' % (html.escape(src), width)
+
+
 def profiles_body(gateway, token, message=""):
     note = "<p><b>%s</b></p>" % html.escape(message) if message else ""
     stored = store._read_json(store.progress_path(gateway.data_dir))
@@ -245,9 +258,7 @@ def profiles_body(gateway, token, message=""):
     for name in store.profile_names(gateway.data_dir):
         books_here = profiles.get(name)
         count = len(books_here) if isinstance(books_here, dict) else 0
-        picture = ""
-        if store.profile_picture(gateway.data_dir, name):
-            picture = '<img src="/ui/profile-picture/%s" alt="" width="48">' % html.escape(quote(name))
+        picture = _picture_tag(gateway, name, 48)
         link = '<a href="/ui/profile/%s">%s</a>' % (html.escape(quote(name)), html.escape(name))
         rows.append("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
             picture, link, html.escape(str(count))))
@@ -350,9 +361,8 @@ def profile_body(gateway, token, name):
             html.escape("Title"), html.escape("Page"), html.escape("Last read"))
         return "<table>%s%s</table>" % (head, "".join(item[1] for item in rows))
 
-    shown = ""
-    if store.profile_picture(gateway.data_dir, name):
-        shown = '<p><img src="/ui/profile-picture/%s" alt="" width="96"></p>' % html.escape(quote(name))
+    tag = _picture_tag(gateway, name, 96)
+    shown = "<p>%s</p>" % tag if tag else ""
     edit = (
         "<h2>%s</h2>"
         '<form method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
