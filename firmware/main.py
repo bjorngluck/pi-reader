@@ -119,8 +119,9 @@ try:
 
     @micropython.viper
     def _packbits_viper(src, dst) -> int:
-        # Same decoder as bench/pico/02_sd_stream.py. A Python walk of a
-        # text page is about a second and a half on the Pico.
+        # Same loop as bench/pico/02_sd_stream.py. A failure returns how many
+        # bytes were written. A Python walk of a text page is about a second
+        # and a half on the Pico.
         sp = ptr8(src)
         dp = ptr8(dst)
         n = int(len(src))
@@ -137,9 +138,9 @@ try:
                 end_i = i + take
                 end_o = o + take
                 if end_i > n:
-                    return -1
+                    return o
                 if end_o > out_len:
-                    return -1
+                    return o
                 while i < end_i:
                     dp[o] = int(sp[i]) & 0xff
                     i = i + 1
@@ -147,18 +148,16 @@ try:
             else:
                 if c > 128:
                     if i >= n:
-                        return -1
+                        return o
                     run = 257 - c
                     end_o = o + run
                     if end_o > out_len:
-                        return -1
+                        return o
                     b = int(sp[i]) & 0xff
                     i = i + 1
                     while o < end_o:
                         dp[o] = b
                         o = o + 1
-        if o != out_len:
-            return -1
         return o
 
     @micropython.viper
@@ -174,8 +173,9 @@ except ImportError:
 
 def packbits_into(src, dst):
     if _packbits_viper is not None:
-        if _packbits_viper(src, dst) != len(dst):
-            raise ValueError("decoded %d, expected %d" % (0, len(dst)))
+        got = _packbits_viper(src, dst)
+        if got != len(dst):
+            raise ValueError("decoded %d, expected %d" % (got, len(dst)))
         return
     _packbits_py(src, dst)
 
@@ -665,15 +665,21 @@ def plan(partials, every):
 def partial_image(page, polarity):
     """Same bytes 02 sends to display_partial. Polarity 1 is inverted once.
 
-    A Python walk of the 48000 bytes is about half a second on the Pico.
+    The decoded page is inverted in place. A second 48000-byte buffer is not
+    allocated. A Python walk of the 48000 bytes is about half a second on the Pico.
     """
     if polarity != 1:
         return page
-    if _invert_into is not None and len(page) == PAGE:
-        dst = bytearray(PAGE)
-        _invert_into(page, dst)
-        return dst
-    return bytes(b ^ 0xFF for b in page)
+    if isinstance(page, bytearray) and len(page) == PAGE:
+        if _invert_into is not None:
+            _invert_into(page, page)
+        else:
+            i = 0
+            while i < PAGE:
+                page[i] = (page[i] ^ 0xFF) & 0xFF
+                i += 1
+        return page
+    return bytes((b ^ 0xFF) & 0xFF for b in page)
 
 
 def charge_label(soc):
@@ -893,6 +899,9 @@ def _cold(epd):
     return getattr(epd, "needs_full", False) or not getattr(epd, "rail_on", True)
 
 
+_panel_started = [False]
+
+
 def draw(epd, page, polarity, kind, caption=""):
     """Same calls as 02_sd_stream.show_page. The returned ms is refresh() only.
 
@@ -909,6 +918,7 @@ def draw(epd, page, polarity, kind, caption=""):
         epd.fresh = False
     stamp(page, caption, battery_text(), polarity, link_mark())
     if kind == "full":
+        _panel_started[0] = True
         if not getattr(epd, "rail_on", True) and hasattr(epd, "power_on"):
             epd.power_on()
             if hasattr(epd, "fresh"):
@@ -922,7 +932,9 @@ def draw(epd, page, polarity, kind, caption=""):
         if hasattr(epd, "needs_full"):
             epd.needs_full = False
         return shown
-    return epd.display_partial(partial_image(page, polarity), 0, 0, epd.width, epd.height)
+    image = partial_image(page, polarity)
+    _panel_started[0] = True
+    return epd.display_partial(image, 0, 0, epd.width, epd.height)
 
 
 def parse_book_name(name):
@@ -1037,7 +1049,8 @@ def page_for_char(path, offset):
     return found
 
 
-def read_page(path, n):
+def _page_parts(path, n):
+    """Compressed page bytes, polarity, count, codec, and compressed length."""
     handle = open(path, "rb")
     try:
         fields = struct.unpack_from(HEADER, handle.read(72), 0)
@@ -1056,15 +1069,33 @@ def read_page(path, n):
         handle.close()
     if got != comp_len:
         raise OSError("short read")
-    if codec == 1:
-        page = bytearray(PAGE)
-        packbits_into(payload, page)
-    elif codec == 0:
+    return payload, polarity, count, codec, comp_len
+
+
+def _page_image(payload, codec):
+    if codec == 0:
         if len(payload) != PAGE:
             raise ValueError("raw page length")
-        page = payload
-    else:
-        raise ValueError("codec")
+        return payload
+    raise ValueError("codec")
+
+
+def read_page(path, n):
+    payload, polarity, count, codec, comp_len = _page_parts(path, n)
+    if codec != 1:
+        return _page_image(payload, codec), polarity, count
+    page = bytearray(PAGE)
+    try:
+        packbits_into(payload, page)
+    except ValueError:
+        payload = None
+        payload, polarity, count, codec, comp_len = _page_parts(path, n)
+        if codec != 1:
+            return _page_image(payload, codec), polarity, count
+        try:
+            packbits_into(payload, page)
+        except ValueError as exc:
+            raise ValueError("%s compressed %d" % (exc, comp_len))
     return page, polarity, count
 
 
@@ -2242,6 +2273,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         else:
             asked = kind
         began = _ticks()
+        _panel_started[0] = False
         try:
             _paint(
                 panel, root, profiles, profile_i, titles, files, title_i, size_i,
@@ -2253,10 +2285,11 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         except Exception as exc:
             waited = _elapsed(_ticks(), began)
             _report(exc)
-            _cut(panel)
-            if hasattr(panel, "needs_full"):
-                panel.needs_full = True
-            panel_asleep = True
+            if _panel_started[0]:
+                _cut(panel)
+                if hasattr(panel, "needs_full"):
+                    panel.needs_full = True
+                panel_asleep = True
             drew = False
             try:
                 import log
