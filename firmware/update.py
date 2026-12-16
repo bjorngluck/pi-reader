@@ -617,17 +617,19 @@ def _pull_books(root, show=None, redo=None):
             errno = exc.args[0] if exc.args else ""
             return ["Gateway error %s" % errno]
         added += 1
-    _pull_faces(root, gateway, headers)
+    _pull_faces(root, gateway, headers, show)
     if not added:
         return ["Up to date"]
     return ["Synced", str(added)]
 
 
-def _pull_faces(root, gateway, headers):
+def _pull_faces(root, gateway, headers, show=None):
     """Save each profile picture next to its json. Only a missing picture removes the local file.
 
     Sync books is the only caller. The daily post does not reach this.
     Any other failed download leaves the file already there.
+    Home is checked before each picture and as each chunk arrives, the same
+    points a book download uses. A cancel leaves the picture already on the card.
     """
     import os
     import tlsclient
@@ -637,6 +639,15 @@ def _pull_faces(root, gateway, headers):
     except OSError:
         return
     size = 184 // 8 * 276
+
+    def tick(_got, _total):
+        if show is None:
+            return
+        try:
+            show(None)
+        except Exception:
+            pass
+
     for name in names:
         if not name.endswith(".json"):
             continue
@@ -650,13 +661,21 @@ def _pull_faces(root, gateway, headers):
         except OSError:
             pass
         try:
-            got = tlsclient.tls_save(gateway, "/profiles/" + stem, headers, part)
+            tick(0, 0)
+            got = tlsclient.tls_save(
+                gateway, "/profiles/" + stem, headers, part, progress=tick)
         except OSError:
             try:
                 os.remove(part)
             except OSError:
                 pass
             continue
+        except BaseException:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            raise
         if got == 404:
             for path in (part, dest):
                 try:

@@ -299,6 +299,8 @@ def fetch_books(root="/sd", panel=None, pressed=None):
         if live[0] and pressed is not None and pressed["name"] == "home":
             pressed["name"] = None
             raise Cancelled
+        if not lines:
+            return
         gc.collect()
         try:
             if lines[-1] == "Starting":
