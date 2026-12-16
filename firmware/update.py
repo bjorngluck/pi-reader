@@ -97,8 +97,13 @@ def _prune_profiles(root, kept):
         return
     for name in names:
         if name.endswith(".json") and _stem(name[:-5]) and name[:-5] not in kept:
+            stem = name[:-5]
             try:
                 os.remove(_path(folder, name))
+            except OSError:
+                pass
+            try:
+                os.remove(_path(folder, stem + ".pic"))
             except OSError:
                 pass
 
@@ -612,9 +617,72 @@ def _pull_books(root, show=None, redo=None):
             errno = exc.args[0] if exc.args else ""
             return ["Gateway error %s" % errno]
         added += 1
+    _pull_faces(root, gateway, headers)
     if not added:
         return ["Up to date"]
     return ["Synced", str(added)]
+
+
+def _pull_faces(root, gateway, headers):
+    """Save each profile picture next to its json. A missing picture removes the local file.
+
+    Sync books is the only caller. The daily post does not reach this.
+    """
+    import os
+    import tlsclient
+    folder = _path(root, "profiles")
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    size = 184 // 8 * 276
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        stem = name[:-5]
+        if not _stem(stem):
+            continue
+        dest = _path(folder, stem + ".pic")
+        part = dest + ".part"
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+        try:
+            got = tlsclient.tls_save(gateway, "/profiles/" + stem, headers, part)
+        except OSError:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            continue
+        if got == 404:
+            for path in (part, dest):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+            continue
+        if got != 200:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            continue
+        try:
+            if os.stat(part)[6] != size:
+                os.remove(part)
+                continue
+            try:
+                os.remove(dest)
+            except OSError:
+                pass
+            os.rename(part, dest)
+        except OSError:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
 
 
 def _wanted(name):

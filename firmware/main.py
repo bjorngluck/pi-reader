@@ -365,6 +365,10 @@ def _profile_path(root, name):
     return _join(_join(root, "profiles"), name + ".json")
 
 
+def _face_path(root, name):
+    return _join(_join(root, "profiles"), name + ".pic")
+
+
 def list_profiles(root):
     """Sorted profile names. default.json is created only when profiles/ is absent."""
     folder = _join(root, "profiles")
@@ -1490,6 +1494,22 @@ def _draw_wrapped(fb, lines, x, y, w, h, color):
         _scaled_text(fb, line, tx, ty, color, MENU_SCALE)
 
 
+def read_face(path, buf):
+    """True when path is one 184x276 cover bitmap. The bytes are read into buf."""
+    try:
+        handle = open(path, "rb")
+    except OSError:
+        return False
+    try:
+        if handle.readinto(buf) != COVER_BYTES:
+            return False
+        return handle.read(1) == b""
+    except Exception:
+        return False
+    finally:
+        handle.close()
+
+
 def read_cover(path, buf):
     """True when the book has a shelf cover after file_size. It is read into buf."""
     try:
@@ -1574,6 +1594,64 @@ def size_portrait(labels, cursor):
     for x, y, w, h, label, selected in size_layout(labels, cursor):
         _menu_box(fb, x, y, w, h, label, selected)
     return buf
+
+
+def _initial(fb, x, y, w, h, name, color):
+    """One large letter, centred in the box. The name stays under the box."""
+    ch = name[:1]
+    if not ch:
+        return
+    scale = 12
+    tw = GLYPH * scale
+    th = GLYPH * scale
+    _scaled_text(fb, ch, x + (w - tw) // 2, y + (h - th) // 2, color, scale)
+
+
+def profile_portrait(names, cursor, root=None):
+    """480x800 profile boxes. Up to four, a picture or the first letter, then the name."""
+    buf = bytearray(PORTRAIT_ROW * PORTRAIT_H)
+    try:
+        import framebuf
+    except ImportError:
+        return buf
+    fb = framebuf.FrameBuffer(buf, PORTRAIT_W, PORTRAIT_H, framebuf.MONO_HLSB)
+    fb.fill(0xFF)
+    letter, boxes = shelf_layout(names, cursor)
+    first = (cursor // 4) * 4 if 0 <= cursor < len(names) else 0
+    art = None
+    pic = None
+    if root is not None:
+        art = bytearray(COVER_BYTES)
+        pic = framebuf.FrameBuffer(art, COVER_W, COVER_H, framebuf.MONO_HLSB)
+    if boxes:
+        head = GLYPH * MENU_SCALE
+        hx = (PORTRAIT_W - head * len(letter)) // 2
+        hy = boxes[0][1] - 16 - head
+        _scaled_text(fb, letter, hx, hy, 0, MENU_SCALE)
+    label_h = 8 + 3 * (GLYPH * MENU_SCALE) + 2 * 4
+    for offset, (x, y, w, h, label, selected) in enumerate(boxes):
+        name = names[first + offset] if first + offset < len(names) else ""
+        if art is not None and read_face(_face_path(root, name), art):
+            if selected:
+                fb.fill_rect(x, y, w, h, 0)
+            else:
+                fb.rect(x, y, w, h, 0)
+                fb.rect(x + 1, y + 1, w - 2, h - 2, 0)
+            fb.blit(pic, x + (w - COVER_W) // 2, y + (h - COVER_H) // 2)
+        elif selected:
+            fb.fill_rect(x, y, w, h, 0)
+            _initial(fb, x, y, w, h, name, 1)
+        else:
+            fb.rect(x, y, w, h, 0)
+            if w > 4 and h > 4:
+                fb.rect(x + 1, y + 1, w - 2, h - 2, 0)
+            _initial(fb, x, y, w, h, name, 0)
+        _draw_wrapped(fb, label, x, y + h + 8, w, label_h - 8, 0)
+    return buf
+
+
+def profile_image(names, cursor, root=None):
+    return rotate270(profile_portrait(names, cursor, root))
 
 
 def shelf_image(titles, cursor, root=None, files=None):
@@ -1868,7 +1946,7 @@ def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, vie
         shown = (lines[0], None)
         polarity = 0
     elif view == "profiles" and profiles:
-        image = list_image(profiles, profile_i)
+        image = profile_image(profiles, profile_i, root)
         shown = (profiles[profile_i], None)
         polarity = 0
     elif view == "sizes" and titles:
@@ -2454,6 +2532,7 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 from_sleep = True
         prev_view = view
         prev_title = title_i
+        prev_profile = profile_i
         glass = page
         profile_i, title_i, size_i, view, book, page, count, changed = _press(
             profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key,
@@ -2536,8 +2615,12 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 page = glass
                 _wrote(from_sleep)
         else:
-            moved = prev_view != "titles" or prev_title // 4 != title_i // 4
-            kind = "full" if from_sleep or (view == "titles" and moved) else "partial"
+            moved = False
+            if view == "titles":
+                moved = prev_view != "titles" or prev_title // 4 != title_i // 4
+            elif view == "profiles":
+                moved = prev_view != "profiles" or prev_profile // 4 != profile_i // 4
+            kind = "full" if from_sleep or moved else "partial"
             paint(kind, True)
             _wrote(from_sleep)
 

@@ -641,6 +641,16 @@ def make_handler(gateway):
                     return
                 self._send_file(file_path)
                 return
+            if path.startswith("/profiles/"):
+                if not gateway.accepts_code(self.headers.get("X-Code")):
+                    self._send(401, b"", "text/plain")
+                    return
+                face = store.ready_face(gateway.data_dir, path[len("/profiles/"):])
+                if face is None:
+                    self._send(404, b"", "text/plain")
+                    return
+                self._send_file(face)
+                return
             if not self._guard("GET", b""):
                 return
             if path == "/manifest.json":
