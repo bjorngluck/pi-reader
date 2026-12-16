@@ -320,7 +320,7 @@ def delete_profile(data_dir, name):
     stored["gone"] = gone
     _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
     folder = profiles_dir(data_dir)
-    for ext in ("png", "jpg"):
+    for ext in ("png", "jpg", "pic"):
         try:
             os.remove(os.path.join(folder, "%s.%s" % (name, ext)))
         except OSError:
@@ -349,6 +349,49 @@ def save_profile_picture(data_dir, name, data, ext):
         except OSError:
             pass
     _write(os.path.join(folder, "%s.%s" % (name, ext)), data)
+    ready_face(data_dir, name)
+
+
+FACE_BYTES = 184 // 8 * 276
+
+
+def _face_path(data_dir, name):
+    return os.path.join(profiles_dir(data_dir), "%s.pic" % name)
+
+
+def ready_face(data_dir, name):
+    """The 184x276 cover bitmap for this profile, converted from its png or jpg.
+
+    A picture already on disk is converted here, and again when a new one is saved.
+    The web page still serves the original. None means there is no picture.
+    """
+    if not _stem(name):
+        return None
+    src = profile_picture(data_dir, name)
+    dest = _face_path(data_dir, name)
+    if src is None:
+        try:
+            os.remove(dest)
+        except OSError:
+            pass
+        return None
+    try:
+        if os.path.getsize(dest) == FACE_BYTES and os.path.getmtime(dest) >= os.path.getmtime(src):
+            return dest
+    except OSError:
+        pass
+    try:
+        import gateway.books as books
+        block = books.make_cover(src)
+    except (OSError, RuntimeError, ImportError):
+        return None
+    if len(block) < 8 + FACE_BYTES or not block.startswith(b"EPCV"):
+        return None
+    bits = block[8:8 + FACE_BYTES]
+    if len(bits) != FACE_BYTES:
+        return None
+    _write(dest, bits)
+    return dest
 
 
 def load_codes(data_dir):

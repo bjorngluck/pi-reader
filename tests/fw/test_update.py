@@ -240,7 +240,7 @@ class InstallTests(unittest.TestCase):
                 })
                 self.assertEqual(update.pull_books(tmp), ["Synced", "2"])
                 self.assertEqual(sorted(os.path.basename(path) for path in saved), [
-                    "Pride.s17.epbk", "Pride.s24.epbk"])
+                    "Pride.s17.epbk", "Pride.s24.epbk", "default"])
                 self.assertTrue(os.path.isfile(os.path.join(tmp, "books", "Pride.s17.epbk")))
                 self.assertTrue(os.path.isfile(os.path.join(tmp, "books", "Pride.s24.epbk")))
                 self.assertEqual(update.pull_books(tmp), ["Up to date"])
