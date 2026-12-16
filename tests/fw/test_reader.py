@@ -990,7 +990,7 @@ class ReaderTests(unittest.TestCase):
                 saved = json.load(handle)
             later = _entry(tmp, "a")["offset"]
         self.assertEqual(snap, [{
-            main.hex_id(_ident("a")): {"offset": 100, "size_px": 17, "page": 1, "last_read": 0},
+            main.hex_id(_ident("a")): {"offset": 100, "size_px": 17, "page": 1, "last_read": 0, "unset": 1},
         }])
         self.assertEqual(saved, {"profile": "default", "book": "a.s17.epbk", "page": 2})
         self.assertEqual(later, 200)
@@ -1264,7 +1264,7 @@ class LabelTests(unittest.TestCase):
             main.stamp = real
         self.assertEqual(after, raw)
         self.assertEqual(saved, {"profile": "default", "book": "Title.s17.epbk", "page": 1})
-        self.assertEqual(title_entry, {"offset": 100, "size_px": 17, "page": 1, "last_read": 0})
+        self.assertEqual(title_entry, {"offset": 100, "size_px": 17, "page": 1, "last_read": 0, "unset": 1})
         self.assertEqual(screens, [
             ("Title", None),
             ("Title.s17.epbk", 0),
@@ -1326,7 +1326,7 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(screens[4], ("pride.s17.epbk", 1))
         self.assertEqual(screens[-1], ("pride.s20.epbk", 1))
         self.assertEqual(saved, {"profile": "default", "book": "pride.s20.epbk", "page": 1})
-        self.assertEqual(pride, {"offset": 80, "size_px": 20, "page": 1, "last_read": 0})
+        self.assertEqual(pride, {"offset": 80, "size_px": 20, "page": 1, "last_read": 0, "unset": 1})
         kinds = [call if isinstance(call, str) else call[0] for call in panel.calls]
         self.assertIn("display_partial", kinds)
 
@@ -1607,8 +1607,8 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(screens[0], ("default", None))
         self.assertEqual(screens[6], ("a.s17.epbk", 1))
         self.assertEqual(screens[-1], ("a.s17.epbk", 0))
-        self.assertEqual(default, {"offset": 100, "size_px": 17, "page": 1, "last_read": 0})
-        self.assertEqual(ada, {"offset": 0, "size_px": 17, "page": 0, "last_read": 0})
+        self.assertEqual(default, {"offset": 100, "size_px": 17, "page": 1, "last_read": 0, "unset": 1})
+        self.assertEqual(ada, {"offset": 0, "size_px": 17, "page": 0, "last_read": 0, "unset": 1})
         self.assertEqual(state, {"profile": "ada", "book": "a.s17.epbk", "page": 0})
 
     def test_bad_profile_is_ignored(self):

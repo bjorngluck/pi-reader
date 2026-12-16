@@ -544,10 +544,25 @@ def save_place(root, profile_name, filename, page, size, book_key, offset, profi
     entry = profile.get(book_key)
     if not isinstance(entry, dict):
         entry = {}
+    prev = entry.get("last_read", 0)
+    if isinstance(prev, bool) or not isinstance(prev, int) or prev < 0:
+        prev = 0
+    moved = entry.get("offset") != offset or entry.get("size_px") != size
+    had = entry.get("page")
+    if not isinstance(had, bool) and isinstance(had, int) and had != page:
+        moved = True
+    when = _read_time()
+    if when == 0 and moved:
+        # No date yet. The progress post fills the time in before it compares.
+        entry["unset"] = 1
+    elif when == 0:
+        when = prev
+    else:
+        entry.pop("unset", None)
     entry["offset"] = offset
     entry["size_px"] = size
     entry["page"] = page
-    entry["last_read"] = _read_time()
+    entry["last_read"] = when
     profile[book_key] = entry
     save_profile(root, profile_name, profile)
 
