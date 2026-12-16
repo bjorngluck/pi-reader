@@ -47,10 +47,11 @@ docker compose run --rm gateway publish --channel dev
 ## Run
 
 ```
-mkdir -p gateway/deploy/local/certs gateway/deploy/local/releases
+mkdir -p gateway/deploy/local/certs gateway/deploy/local/releases gateway/deploy/local/logs
 cp gateway/deploy/.env.example gateway/deploy/.env
 # Drop fullchain.pem and tls.key into gateway/deploy/local/certs.
 # chmod 600 the key. chmod 644 the certificate. chown 10001:10001 both.
+chown 10001:10001 gateway/deploy/local/logs
 cd gateway/deploy
 docker compose config
 docker compose up -d --build
@@ -61,6 +62,8 @@ docker compose logs --tail 50 gateway
 `.env` is only for Compose substitution of the bind address and the published port (`192.0.2.10` and `10443` in the example). It is not passed in as an env file. The container still listens on `GATEWAY_PORT` (default 10443).
 
 The container runs as uid 10001, with a read-only root filesystem, `cap_drop: ALL`, and `no-new-privileges`. `/tmp` is a tmpfs. The image is `python:3.12-slim` and has no certificates or keys in its layers.
+
+Uploaded reader logs are written to `gateway/deploy/local/logs`, mounted at `/data/logs`. That folder has to exist on the host and be owned by uid 10001 before the container starts. If Docker creates it as root, the process cannot write there, the startup log says `/data/logs is not writable`, and the reader shows Failed. The commands are `mkdir -p gateway/deploy/local/logs` and `chown 10001:10001 gateway/deploy/local/logs`.
 
 `GET /health` returns an empty 200. The Compose healthcheck is a loopback probe of that path. The reader never uses that probe and never turns verification off.
 

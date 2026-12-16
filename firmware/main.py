@@ -2238,6 +2238,10 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         nonlocal panel_asleep, partials
         if _cold(panel):
             partials = 0
+            asked = "full"
+        else:
+            asked = kind
+        began = _ticks()
         try:
             _paint(
                 panel, root, profiles, profile_i, titles, files, title_i, size_i,
@@ -2247,12 +2251,18 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         except KeyboardInterrupt:
             raise
         except Exception as exc:
+            waited = _elapsed(_ticks(), began)
             _report(exc)
             _cut(panel)
             if hasattr(panel, "needs_full"):
                 panel.needs_full = True
             panel_asleep = True
             drew = False
+            try:
+                import log
+                log.draw_failed(asked, exc, waited)
+            except Exception:
+                pass
         if from_press:
             _drop_press()
         return drew
@@ -2430,9 +2440,10 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             count = page_count(path)
             if page < 0 or page >= count:
                 page = 0
+            drawn = "full" if _cold(panel) else "partial"
             paint("partial", True)
             remember()
-            _wrote(from_sleep, glass, page, "partial")
+            _wrote(from_sleep, glass, page, drawn)
         elif prev_view == "page" and view != "page":
             paint("full" if view == "titles" else "partial", True)
             _wrote(from_sleep)
