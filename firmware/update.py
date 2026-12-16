@@ -624,9 +624,10 @@ def _pull_books(root, show=None, redo=None):
 
 
 def _pull_faces(root, gateway, headers):
-    """Save each profile picture next to its json. A missing picture removes the local file.
+    """Save each profile picture next to its json. Only a missing picture removes the local file.
 
     Sync books is the only caller. The daily post does not reach this.
+    Any other failed download leaves the file already there.
     """
     import os
     import tlsclient

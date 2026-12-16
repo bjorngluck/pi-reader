@@ -2,8 +2,11 @@
 # The key is written here when a code is redeemed. It is not an env var.
 
 import json
+import logging
 import os
 import time
+
+log = logging.getLogger("gateway")
 
 
 def _write(path, data):
@@ -364,6 +367,7 @@ def ready_face(data_dir, name):
 
     A picture already on disk is converted here, and again when a new one is saved.
     The web page still serves the original. None means there is no picture.
+    False means the picture is there and the conversion failed.
     """
     if not _stem(name):
         return None
@@ -383,13 +387,16 @@ def ready_face(data_dir, name):
     try:
         import gateway.books as books
         block = books.make_cover(src)
-    except (OSError, RuntimeError, ImportError):
-        return None
+    except (OSError, RuntimeError, ImportError) as exc:
+        log.error("profile picture conversion failed: %s", type(exc).__name__)
+        return False
     if len(block) < 8 + FACE_BYTES or not block.startswith(b"EPCV"):
-        return None
+        log.error("profile picture conversion failed")
+        return False
     bits = block[8:8 + FACE_BYTES]
     if len(bits) != FACE_BYTES:
-        return None
+        log.error("profile picture conversion failed")
+        return False
     _write(dest, bits)
     return dest
 
