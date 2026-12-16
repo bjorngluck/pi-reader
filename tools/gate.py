@@ -2,6 +2,7 @@
 # A missing unix-port binary fails the gate. There is no skip flag.
 
 import ast
+import hashlib
 import importlib.util
 import io
 import json
@@ -19,7 +20,11 @@ CONVENTIONS = os.path.join(ROOT, "docs", "CONVENTIONS.md")
 FAKES = os.path.join(ROOT, "tests", "hw_fakes")
 SIM = os.path.join(ROOT, "tests", "hw_sim.py")
 PANEL_LOCK = os.path.join(os.path.dirname(__file__), "panel_lock.json")
+SAFE_LOCK = os.path.join(os.path.dirname(__file__), "safe_lock.json")
+BOOT_SIM = os.path.join(os.path.dirname(__file__), "boot_sim.py")
+BOOT_FAKES = os.path.join(os.path.dirname(__file__), "boot_fakes")
 EPD_PATH = os.path.join(FIRMWARE, "epd.py")
+SAFE_FILES = ("firmware/boot.py", "firmware/update.py", "firmware/guard.py")
 KNOWN_GOOD = "07f641a6c9c61c209344444b1e44f8a9f6b12ef8"
 HEAP_EXPECTED = 457076
 PANEL_CALLS = (
@@ -306,6 +311,163 @@ def panel_sequences(source):
     return found
 
 
+def _file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        digest.update(handle.read())
+    return digest.hexdigest()
+
+
+def _safe_lock():
+    """Fail when the safe boot layer differs from tools/safe_lock.json.
+
+    The check never rewrites the lock. Update that file only on purpose.
+    """
+    locked = "safe boot layer locked, see docs/CONVENTIONS.md"
+    try:
+        with open(SAFE_LOCK, encoding="utf-8") as handle:
+            reference = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return {"passed": False, "detail": locked}
+    files = reference.get("files")
+    if not isinstance(files, dict) or set(files) != set(SAFE_FILES):
+        return {"passed": False, "detail": locked}
+    lines = []
+    for rel in SAFE_FILES:
+        try:
+            digest = _file_sha256(os.path.join(ROOT, rel))
+        except OSError:
+            lines.append("%s: %s" % (rel, locked))
+            continue
+        if files.get(rel) != digest:
+            lines.append("%s: %s" % (rel, locked))
+    if lines:
+        return {"passed": False, "detail": "\n".join(lines)}
+    return {"passed": True, "detail": "safe boot layer matches the lock"}
+
+
+def _boot_tree(src, dest, bytecode=False):
+    """Copy firmware for the unix port and use the Python page loops.
+
+    The unix port cannot run viper. The copy drops those decorators and the
+    micropython import, so main.py takes the Python loops already in the file.
+    reader_main.py is the same file loaded after boot, as the port loads main.
+    bytecode compiles that copy. A source import of the reader on this 64-bit
+    port leaves one 48000-byte gap, which is the book screen. The profile
+    boxes need a second gap, which the bytecode load still has.
+    """
+    _strip_decorators(src, dest)
+    path = os.path.join(dest, "main.py")
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    text = text.replace("import micropython", "import micropython_absent")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    shutil.copy(path, os.path.join(dest, "reader_main.py"))
+    _redirect_sleep(dest)
+    if bytecode:
+        _compile_boot(dest)
+
+
+def _compile_boot(dest):
+    """Compile the sim copy so the profile screen can allocate both buffers.
+
+    boot.py stays source because the sim runs it directly. The arch is the
+    unix port, not armv7emsp.
+    """
+    binary = _mpy_cross_bin()
+    if not binary:
+        raise OSError("mpy-cross")
+    for dirpath, dirnames, names in os.walk(dest):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        for name in names:
+            if not name.endswith(".py") or name == "boot.py":
+                continue
+            path = os.path.join(dirpath, name)
+            out = path[:-3] + ".mpy"
+            ok, detail = _run([binary, "-o", out, path], 60)
+            if not ok:
+                raise OSError(detail or name)
+            os.remove(path)
+
+
+def _redirect_sleep(dest):
+    """The unix port will not replace time.sleep_ms. The copy calls boot_clock."""
+    for dirpath, dirnames, names in os.walk(dest):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        for name in names:
+            if not name.endswith(".py"):
+                continue
+            path = os.path.join(dirpath, name)
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            if "time.sleep_ms" not in text:
+                continue
+            text = "import boot_clock\n" + text.replace("time.sleep_ms", "boot_clock.sleep_ms")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+
+
+def _boot_case(binary, heap, firmware_dir, fakes, image, kind):
+    prep, prep_detail = _run([binary, BOOT_SIM, "prep", image, kind], 60)
+    if not prep:
+        return {"passed": False, "detail": prep_detail or "could not build the card"}
+    result = image + ".txt"
+    ok, detail = _run(
+        [binary, "-X", "heapsize=%s" % heap, BOOT_SIM, "boot", fakes, firmware_dir, image, kind, result],
+        180,
+    )
+    body = ""
+    if os.path.isfile(result):
+        with open(result, encoding="utf-8") as handle:
+            body = handle.read().strip()
+    if body.startswith("ok"):
+        return {"passed": True, "detail": body}
+    if body:
+        return {"passed": False, "detail": body}
+    return {"passed": False, "detail": detail or "boot did not draw"}
+
+
+def _boot_screen(binary, heap, firmware_dir):
+    """boot.py, then setup, then the reader, at the recorded heap.
+
+    Passes only when the first screen draws and a press is handled, for one
+    profile (the open book) and for two profiles (the profile boxes).
+    """
+    missing = {
+        "passed": False,
+        "detail": (
+            "The MicroPython v1.29.0 unix port is missing. "
+            "Run tools/setup_gate.sh, or set MICROPY. "
+            "The boot screen uses -X heapsize=%s." % heap
+        ),
+    }
+    if not binary or not os.path.isfile(binary) or not os.access(binary, os.X_OK):
+        return missing
+    ok, detail = _version_ok(binary)
+    if not ok:
+        return {"passed": False, "detail": detail}
+    with tempfile.TemporaryDirectory() as tmp:
+        book_dir = os.path.join(tmp, "book-firmware")
+        box_dir = os.path.join(tmp, "box-firmware")
+        try:
+            _boot_tree(firmware_dir, book_dir, bytecode=False)
+            _boot_tree(firmware_dir, box_dir, bytecode=True)
+        except OSError as exc:
+            return {"passed": False, "detail": "could not prepare the boot copy: %s" % exc}
+        book = _boot_case(binary, heap, book_dir, BOOT_FAKES, os.path.join(tmp, "book.img"), "book")
+        profiles = _boot_case(
+            binary, heap, box_dir, BOOT_FAKES, os.path.join(tmp, "profiles.img"), "profiles"
+        )
+    passed = book["passed"] and profiles["passed"]
+    return {
+        "passed": passed,
+        "detail": "book: %s\nprofiles: %s" % (book["detail"], profiles["detail"]),
+        "book": book,
+        "profiles": profiles,
+    }
+
+
 def _panel_lock():
     """Fail when epd.py panel bytes differ from tools/panel_lock.json.
 
@@ -339,15 +501,17 @@ def main():
     if heap != HEAP_EXPECTED:
         print("HEAP_BYTES is %s, the gate expects %s" % (heap, HEAP_EXPECTED))
     tree = _treehash()(FIRMWARE)
+    binary = _micropy_bin()
     steps = {
         "imports": _step_script("check_imports.py"),
         "buffers": _step_script("check_buffers.py"),
         "secrets": _step_script("check_secrets.py"),
         "panel": _panel_lock(),
+        "safe": _safe_lock(),
+        "boot": _boot_screen(binary, heap, FIRMWARE),
         "unit_tests": _unit_tests(),
         "mpy_cross": _mpy_cross(),
     }
-    binary = _micropy_bin()
     upgrade_from, upgrade_next = _upgrade(binary, heap, FIRMWARE)
     steps["upgrade_from"] = upgrade_from
     steps["upgrade_next"] = upgrade_next

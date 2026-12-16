@@ -7,6 +7,12 @@ except Exception:
     pass
 
 try:
+    import guard
+    guard.boot()
+except Exception:
+    pass
+
+try:
     import setup_ap
     setup_ap.run()
 except Exception as exc:

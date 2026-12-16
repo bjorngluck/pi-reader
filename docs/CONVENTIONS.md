@@ -7,6 +7,7 @@ The stage order lives in `docs/architecture.md`. This file is the contract for t
 ## Never touch without Bjorn's explicit go
 
 - epd.py panel sequences (gate-locked)
+- safe boot layer hashes (boot.py, update.py, guard.py, gate-locked)
 - setup page form and save logic
 - OTA path (update.py, publish)
 - EDGE_MS 80
@@ -46,11 +47,12 @@ The reader uses previous, next, menu, home, the reed, USB-present, the gauge, th
 
 ## Flash
 
-`./flash.sh` copies 12 files and then resets. It removes nothing. It does not write `version.py`. Publish this same tree to the gateway before flashing, so the card and the gateway carry the same files.
+`./flash.sh` copies 13 files and then resets. It removes nothing. It does not write `version.py`. Publish this same tree to the gateway before flashing, so the card and the gateway carry the same files.
 
 | Repo file | On the device |
 | --- | --- |
 | `firmware/boot.py` | `:boot.py` |
+| `firmware/guard.py` | `:guard.py` |
 | `firmware/setup_ap.py` | `:setup_ap.py` |
 | `firmware/tlsclient.py` | `:tlsclient.py` |
 | `firmware/update.py` | `:update.py` |
@@ -85,7 +87,11 @@ Other firmware modules may import each other. `hashlib` is sha256 only: `digest(
 
 ## boot.py
 
-`firmware/boot.py` runs first. When `/sd/wifi.json` or `/sd/config.json` already has an `ssid` and a `password`, boot leaves the radio off and opens the book. The card is mounted and those files are read without importing the reader, so the reader is loaded once when the port starts it. The gateway is not contacted. Sync books and Check for updates turn the station on for that step and turn it off again when the step finishes. The corner stays blank while the radio is off. A failed join does not open the setup access point. A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1` on the panel. Menu opens the book and leaves the radio off. `./flash.sh` copies the 12 files listed under Flash. It does not copy `wifi.json` or `reader.json`. The station join sets pm=0xa11140 (no power save), and book downloads use readinto into a 32 KB stash. No permanent buffer over 4 KB is kept outside that save stash. The 32 KB stash is never reserved at boot. update.prepare() frees buffers, collects, then reserves it. Sync books and Check for updates call prepare and tlsclient.drop() in finally. Reading never runs with the stash held. Setup screens never import main.
+`firmware/boot.py` runs first. It calls `guard.boot()` before setup. That hook counts a boot only when the card is already mounted, reads Menu and Home without acting, and does not draw. `guard.py` does not import the reader. When `/sd/wifi.json` or `/sd/config.json` already has an `ssid` and a `password`, boot leaves the radio off and opens the book. The card is mounted and those files are read without importing the reader, so the reader is loaded once when the port starts it. The gateway is not contacted. Sync books and Check for updates turn the station on for that step and turn it off again when the step finishes. The corner stays blank while the radio is off. A failed join does not open the setup access point. A card with neither waits before the radio starts, so USB stays up. Home opens the `pi-reader` setup network and shows the session password and `http://192.168.4.1` on the panel. Menu opens the book and leaves the radio off. `./flash.sh` copies the 13 files listed under Flash. It does not copy `wifi.json` or `reader.json`. The station join sets pm=0xa11140 (no power save), and book downloads use readinto into a 32 KB stash. No permanent buffer over 4 KB is kept outside that save stash. The 32 KB stash is never reserved at boot. update.prepare() frees buffers, collects, then reserves it. Sync books and Check for updates call prepare and tlsclient.drop() in finally. Reading never runs with the stash held. Setup screens never import main.
+
+## Safe boot layer
+
+`firmware/boot.py`, `firmware/update.py`, and `firmware/guard.py` are the safe boot layer. `tools/safe_lock.json` stores their sha256 hashes. The gate compares those hashes and never rewrites the lock. A change fails the gate unless the lock is updated on purpose. The layer does not import `main`, `home`, or the other reader modules, so a broken reader build cannot stop it. `guard.boot()` is the boot hook. `guard.note` counts boots, `guard.held` reads Menu and Home, `guard.revert` is the later restore hook, and `guard.line` draws one line with its own panel init. That draw keeps no 48000-byte buffer. A normal boot does not draw and does not let the hook raise. The gate also boots the tree the way the Pico does (`boot.py`, then setup, then `main.py`) under unix MicroPython at HEAP_BYTES. It fails unless the first screen draws and a simulated press is handled, for one profile (the open book) and for two profiles (the profile boxes).
 
 ## Config
 
