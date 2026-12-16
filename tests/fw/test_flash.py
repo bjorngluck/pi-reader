@@ -9,6 +9,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 SCRIPT = os.path.join(ROOT, "flash.sh")
 LINES = (
     "firmware/boot.py -> boot.py",
+    "firmware/guard.py -> guard.py",
     "firmware/setup_ap.py -> setup_ap.py",
     "firmware/tlsclient.py -> tlsclient.py",
     "firmware/update.py -> update.py",
@@ -52,6 +53,7 @@ class FlashTests(unittest.TestCase):
             with open(log, encoding="utf-8") as handle:
                 text = handle.read()
         self.assertIn("cp %s :boot.py" % os.path.join(ROOT, "firmware", "boot.py"), text)
+        self.assertIn("cp %s :guard.py" % os.path.join(ROOT, "firmware", "guard.py"), text)
         self.assertIn("cp %s :main.py" % os.path.join(ROOT, "firmware", "main.py"), text)
         self.assertNotIn("wifi.json", text)
         self.assertNotIn("reader.json", text)

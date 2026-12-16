@@ -31,6 +31,7 @@ if [ "$DRY" -eq 1 ]; then
         echo "$src -> $dest"
     done <<'EOF'
 firmware/boot.py boot.py
+firmware/guard.py guard.py
 firmware/setup_ap.py setup_ap.py
 firmware/tlsclient.py tlsclient.py
 firmware/update.py update.py
@@ -80,6 +81,7 @@ while read -r src dest; do
     echo "copied $src -> :$dest"
 done <<'EOF'
 firmware/boot.py boot.py
+firmware/guard.py guard.py
 firmware/setup_ap.py setup_ap.py
 firmware/tlsclient.py tlsclient.py
 firmware/update.py update.py
