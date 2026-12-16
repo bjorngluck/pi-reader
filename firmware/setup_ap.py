@@ -437,8 +437,77 @@ def radio_off():
         pass
 
 
+def _mount_card():
+    """Mount /sd. Same pins and baud search as the reader.
+
+    Boot calls this before the port runs the reader. Importing the reader here
+    would keep a second copy of it for the whole session.
+    """
+    import os
+    try:
+        os.listdir("/sd")
+        return True
+    except OSError:
+        pass
+    try:
+        from machine import Pin, SPI
+        import sdcard
+    except ImportError:
+        return False
+    try:
+        spi = SPI(
+            0, baudrate=1000000, polarity=0, phase=0,
+            sck=Pin(18), mosi=Pin(19), miso=Pin(16))
+        card = sdcard.SDCard(spi, Pin(17, Pin.OUT))
+        baud = None
+        for rate in (20000000, 10000000, 5000000):
+            spi.init(baudrate=rate, polarity=0, phase=0)
+            try:
+                first = bytearray(512)
+                second = bytearray(512)
+                card.readblocks(0, first)
+                card.readblocks(0, second)
+                if first == second and first[510] == 0x55 and first[511] == 0xAA:
+                    baud = rate
+                    break
+            except OSError:
+                pass
+        if baud is None:
+            return False
+        os.mount(card, "/sd")
+    except KeyboardInterrupt:
+        raise
+    except Exception:
+        return False
+    return True
+
+
+def _release_reader():
+    """Drop a reader imported only to draw setup. The port then loads it once."""
+    import sys
+    loaded = sys.modules.get("main")
+    if loaded is None:
+        return
+    try:
+        import __main__ as current
+    except ImportError:
+        current = None
+    if current is loaded or hasattr(current, "draw"):
+        return
+    sys.modules.pop("main", None)
+    try:
+        import gc
+        gc.collect()
+    except Exception:
+        pass
+
+
 def run(root="/sd"):
-    """Setup when no network is saved. A saved network leaves the radio off."""
+    """Setup when no network is saved. A saved network leaves the radio off.
+
+    A saved network returns after the wifi file is read. The reader is not
+    imported on that path.
+    """
     import os
     try:
         os.listdir(root)
@@ -446,8 +515,7 @@ def run(root="/sd"):
         if root != "/sd":
             print("setup failed")
             return
-        main = _main()
-        if main.mount_sd() is not True:
+        if _mount_card() is not True:
             print("setup failed")
             return
     slash = "" if root.endswith("/") else "/"
@@ -456,6 +524,7 @@ def run(root="/sd"):
     if wifi_credentials(wifi, config):
         return
     offer()
+    _release_reader()
 
 
 def offer(panel=None):
