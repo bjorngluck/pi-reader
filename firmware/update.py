@@ -948,48 +948,68 @@ def boot(sd, flash):
     reason = "error"
     fresh = []
     try:
-        import os
-        try:
-            os.listdir("/sd")
-        except OSError:
-            from machine import Pin, SPI
-            import sdcard
-            spi = SPI(0, baudrate=1000000, sck=Pin(18), mosi=Pin(19), miso=Pin(16))
-            card = sdcard.SDCard(spi, Pin(17, Pin.OUT))
-            os.mount(card, "/sd")
-        import setup_ap
-        import tlsclient
         import gc
-        gc.collect()
-        if _wait_joined(sd, setup_ap) != "":
-            reason = "wifi"
-            raise OSError("wifi")
-        if _set_clock() is not True:
-            reason = "clock"
-            raise OSError("clock")
-        gateway = flag["gateway"]
         files = flag["files"]
+        needed = []
         for item in files:
             rel = item["path"]
             target = _path(flash, rel)
-            if _exists(target) and _file_sha256(target) == item["sha256"]:
+            new = target + ".new"
+            digest = item["sha256"]
+            size = item["size"]
+            if _exists(target) and _file_sha256(target) == digest:
+                _remove(new)
+                _remove(new + ".tmp")
                 gc.collect()
                 continue
-            new = target + ".new"
+            ready = False
+            if not isinstance(size, bool) and isinstance(size, int) and _exists(new):
+                got, hashed = _file_measure(new)
+                ready = got == size and hashed == digest
+            if ready:
+                fresh.append(rel)
+                gc.collect()
+                continue
+            _remove(new)
+            _remove(new + ".tmp")
+            needed.append(item)
+        if needed:
+            import os
             try:
-                status = tlsclient.tls_save(gateway, "/files/" + rel, {}, new)
-            except Exception:
-                reason = "download"
-                raise
-            if status != 200:
-                reason = "download"
-                raise OSError("download")
-            size, digest = _file_measure(new)
-            if size != item["size"] or digest != item["sha256"]:
-                reason = "hash"
-                raise OSError("hash")
-            fresh.append(rel)
+                os.listdir("/sd")
+            except OSError:
+                from machine import Pin, SPI
+                import sdcard
+                spi = SPI(0, baudrate=1000000, sck=Pin(18), mosi=Pin(19), miso=Pin(16))
+                card = sdcard.SDCard(spi, Pin(17, Pin.OUT))
+                os.mount(card, "/sd")
+            import setup_ap
+            import tlsclient
             gc.collect()
+            if _wait_joined(sd, setup_ap) != "":
+                reason = "wifi"
+                raise OSError("wifi")
+            if _set_clock() is not True:
+                reason = "clock"
+                raise OSError("clock")
+            gateway = flag["gateway"]
+            for item in needed:
+                rel = item["path"]
+                new = _path(flash, rel) + ".new"
+                try:
+                    status = tlsclient.tls_save(gateway, "/files/" + rel, {}, new)
+                except Exception:
+                    reason = "download"
+                    raise
+                if status != 200:
+                    reason = "download"
+                    raise OSError("download")
+                size, digest = _file_measure(new)
+                if size != item["size"] or digest != item["sha256"]:
+                    reason = "hash"
+                    raise OSError("hash")
+                fresh.append(rel)
+                gc.collect()
     except Exception:
         _abort_update(flash, flag, reason)
         return ""
@@ -1006,9 +1026,9 @@ def boot(sd, flash):
             else:
                 ordered.append((target, new))
         for target, new in ordered + tail:
-            if _exists(target):
-                os.remove(target)
+            # One rename replaces the live file. Removing it first would leave a gap.
             os.rename(new, target)
+            _remove(new + ".tmp")
         _remove(_path(flash, "update.json"))
         import setup_ap
         setup_ap.radio_off()
@@ -1031,6 +1051,7 @@ def _abort_update(flash, flag, reason):
         rel = item.get("path")
         if isinstance(rel, str) and rel:
             _remove(_path(flash, rel) + ".new")
+            _remove(_path(flash, rel) + ".new.tmp")
     _remove(_path(flash, "update.json"))
     try:
         import setup_ap
