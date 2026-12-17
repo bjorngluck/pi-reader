@@ -1945,6 +1945,14 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
             if remain > poll_ms:
                 remain = poll_ms
             lightsleep(remain)
+            # Wake sets clk_peri to clk_sys. The card divider was chosen while
+            # clk_peri was the 48 MHz USB clock. Put that clock back before
+            # any card access. SPI, I2C and UART baud all come from clk_peri.
+            try:
+                import machine
+                machine.freq(machine.freq(), 48000000)
+            except TypeError:
+                pass
             slept = ticks_diff(ticks_ms(), before)
             sleep_ms(DEBOUNCE_MS)
             if on_slept is not None and slept >= EARLY_MS and hit.get("told") != 1:
