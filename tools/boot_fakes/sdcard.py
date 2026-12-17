@@ -8,9 +8,18 @@ saw_cover = False
 saw_face = False
 
 
+def live():
+    return None
+
+
 class SDCard:
     def __init__(self, spi, cs, baudrate=1320000):
+        self.spi = spi
         self.blocks = os.stat(IMAGE)[6] // 512
+
+    def init_spi(self, baudrate):
+        self.baud = baudrate
+        self.spi.init(baudrate=baudrate, polarity=0, phase=0)
 
     def readblocks(self, block, buf, off=0):
         handle = open(IMAGE, "rb")

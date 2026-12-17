@@ -159,3 +159,76 @@ def _roll():
         os.rename(_FILE, _OLD)
     except OSError:
         return
+
+
+_card_busy = False
+
+
+def card_once(card, method, block_num, buf):
+    # One try. On OSError, re-init and mount again, then one more try.
+    import sdcard
+    lock = sdcard._bus_lock()
+    failed = None
+    try:
+        return method(block_num, buf)
+    except OSError as exc:
+        if _card_busy:
+            raise
+        failed = exc
+    finally:
+        if lock is not None:
+            lock.release()
+    if not _card_recover(card):
+        raise failed
+    lock = sdcard._bus_lock()
+    try:
+        return method(block_num, buf)
+    finally:
+        if lock is not None:
+            lock.release()
+
+
+def _card_recover(card):
+    # Peripheral clock back to 48 MHz, then the card, then the mount.
+    # One log line only when the card accepts it.
+    global _card_busy
+    if _card_busy or card is None:
+        return False
+    _card_busy = True
+    ok = False
+    rate = getattr(card, "baud", 1320000)
+    try:
+        try:
+            import machine
+            machine.freq(machine.freq(), 48000000)
+        except Exception:
+            pass
+        try:
+            card.init_card(rate)
+        except Exception:
+            card.baud = rate
+            return False
+        import os
+        try:
+            os.umount("/sd")
+        except OSError:
+            pass
+        try:
+            os.mount(card, "/sd")
+            ok = True
+        except OSError:
+            try:
+                os.listdir("/sd")
+                ok = True
+            except OSError:
+                ok = False
+        if ok:
+            try:
+                event("sd", "retry")
+            except Exception:
+                pass
+        return ok
+    except Exception:
+        return False
+    finally:
+        _card_busy = False

@@ -701,11 +701,11 @@ def plan(partials, every):
 
 
 def partial_image(page, polarity):
-    """Same bytes 02 sends to display_partial. Polarity 1 is inverted once.
-
-    The decoded page is inverted in place. A second 48000-byte buffer is not
-    allocated. A Python walk of the 48000 bytes is about half a second on the Pico.
-    """
+    # Same bytes 02 sends to display_partial. Polarity 1 is inverted once.
+    # 
+    # The decoded page is inverted in place. A second 48000-byte buffer is not
+    # allocated. A Python walk of the 48000 bytes is about half a second on the Pico.
+    # 
     if polarity != 1:
         return page
     if isinstance(page, bytearray) and len(page) == PAGE:
@@ -790,11 +790,11 @@ def sample_vsys(pin, read_u16, high, mode):
 
 
 def battery_text():
-    """Charge from the gauge. Empty when the gauge does not answer.
-
-    GP25 is the radio chip select and GP29 is its clock. A voltage read
-    takes those pins, and the station then stops finding the access point.
-    """
+    # Charge from the gauge. Empty when the gauge does not answer.
+    # 
+    # GP25 is the radio chip select and GP29 is its clock. A voltage read
+    # takes those pins, and the station then stops finding the access point.
+    # 
     try:
         from machine import I2C, Pin
         i2c = I2C(0, sda=Pin(SDA_GP), scl=Pin(SCL_GP), freq=100000)
@@ -1004,12 +1004,12 @@ def _is_epbk_file(path):
 
 
 def list_library(root):
-    """Sorted titles, and for each a list of (size, filename) sorted by size.
-
-    One row per size. `s07` and `s7` are the same size; the first file name
-    in sort order is the one that is kept. Unsized names and non-EPBK files
-    are skipped.
-    """
+    # Sorted titles, and for each a list of (size, filename) sorted by size.
+    # 
+    # One row per size. `s07` and `s7` are the same size; the first file name
+    # in sort order is the one that is kept. Unsized names and non-EPBK files
+    # are skipped.
+    # 
     folder = _join(root, "books")
     try:
         found = os.listdir(folder)
@@ -1066,11 +1066,11 @@ def _page_table(path):
 
 
 def start_char(path, page):
-    """Code-point offset of the first character on this page. Out of range is 0.
-
-    One 24-byte index entry. The rest of the page index stays on the card, so a
-    page turn does not take the free gap the next page image needs.
-    """
+    # Code-point offset of the first character on this page. Out of range is 0.
+    # 
+    # One 24-byte index entry. The rest of the page index stays on the card, so a
+    # page turn does not take the free gap the next page image needs.
+    # 
     handle = open(path, "rb")
     try:
         raw = handle.read(72)
@@ -1092,12 +1092,12 @@ def start_char(path, page):
 
 
 def page_for_char(path, offset):
-    """Last page whose start_char is less than or equal to offset.
-
-    One index entry at a time. Holding the whole table here takes the free gap
-    the page image needs, so the confirm that opens the book does nothing and
-    the next press is the one that draws.
-    """
+    # Last page whose start_char is less than or equal to offset.
+    # 
+    # One index entry at a time. Holding the whole table here takes the free gap
+    # the page image needs, so the confirm that opens the book does nothing and
+    # the next press is the one that draws.
+    # 
     handle = open(path, "rb")
     try:
         raw = handle.read(72)
@@ -1476,12 +1476,12 @@ def _wrap_title(title, chars, lines):
 
 
 def shelf_layout(titles, cursor, width=PORTRAIT_W, height=PORTRAIT_H):
-    """Up to four books from the whole list. The selected book is marked.
-
-    Two columns and two rows. Next moves one title. The four on screen
-    change only when the selection leaves them. Each box is
-    (x, y, w, h, label, selected). The heading is the position in the list.
-    """
+    # Up to four books from the whole list. The selected book is marked.
+    # 
+    # Two columns and two rows. Next moves one title. The four on screen
+    # change only when the selection leaves them. Each box is
+    # (x, y, w, h, label, selected). The heading is the position in the list.
+    # 
     if not titles:
         return "", []
     if cursor < 0 or cursor >= len(titles):
@@ -2339,11 +2339,11 @@ def _latest_file(profile, files, ids):
 
 
 def _open_saved(root, titles, files, places, filename, saved_page=None):
-    """(title index, size index, page, count) for a file saved last time.
-
-    The page index wins. The character offset is only the fallback, because
-    two early pages can share the same start_char.
-    """
+    # (title index, size index, page, count) for a file saved last time.
+    #
+    # The page index wins. The character offset is only the fallback, because
+    # two early pages can share the same start_char.
+    #
     parsed = parse_book_name(filename)
     if parsed is None or parsed[0] not in files:
         return None
