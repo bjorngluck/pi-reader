@@ -2552,40 +2552,47 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
                 from_sleep = True
         elif _cover_held(reed, low_since) and pressed["name"] is None and _fresh_low(pins, last) is None:
             home.cover_shut()
-            if hasattr(panel, "power_off"):
-                panel.power_off()
-            else:
-                panel.sleep()
-            partials = 0
-            panel_asleep = True
-            try:
-                import log
-                log.shut()
-                log.slept()
-            except Exception:
-                pass
-            reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
-            low_since[0] = None
-            acted = _ticks()
-            if reason == "timeout":
-                continue
-            if reason == "cover":
+            woke = False
+            if home.day_due(root):
+                try:
+                    home.post_day(root, panel, wait=True, reed=reed)
+                except Exception:
+                    pass
+                woke = home.cover_woke()
+            if not woke:
+                if hasattr(panel, "power_off"):
+                    panel.power_off()
+                else:
+                    panel.sleep()
                 partials = 0
-                drew = paint("full")
+                panel_asleep = True
+                try:
+                    import log
+                    log.shut()
+                    log.slept()
+                except Exception:
+                    pass
+                reason, key = wait_closed(pins, reed, usb, last, on_slept=lambda: _mark_slept(root))
+                low_since[0] = None
+                acted = _ticks()
+                if reason == "timeout":
+                    continue
+                if reason == "cover":
+                    woke = True
+                else:
+                    from_sleep = True
+            if woke:
+                low_since[0] = None
+                acted = _ticks()
+                partials = 0
+                paint("full")
                 try:
                     import log
                     log.opened()
                     log.woke()
                 except Exception:
                     pass
-                if drew:
-                    try:
-                        if home.day_due(root):
-                            home.post_day(root, panel, wait=True)
-                    except Exception:
-                        pass
                 continue
-            from_sleep = True
         else:
             key = poll(pins, last)
             if key is None:
