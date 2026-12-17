@@ -1162,12 +1162,10 @@ def _page_image(payload, codec):
 
 
 def read_page(path, n):
-    """Decoded page. The image buffer is taken before the compressed bytes.
-
-    A compressed page is about half of this buffer. Read first, it lands in the
-    only gap the image fits in, the draw fails, and the next press is the one
-    that turns the page. The same gap is what a menu or Settings confirm uses.
-    """
+    # Decoded page. The image buffer is taken before the compressed bytes.
+    # A compressed page is about half of this buffer. Read first, it lands in the
+    # only gap the image fits in, the draw fails, and the next press is the one
+    # that turns the page. The same gap is what a menu or Settings confirm uses.
     page = bytearray(PAGE)
     payload, polarity, count, codec, comp_len = _page_parts(path, n)
     if codec != 1:
@@ -1421,13 +1419,11 @@ def _zero(buf):
 
 
 def rotate270(src, dst=None):
-    """Portrait 480x800 to 800x480 in one pass.
-
-    Renderer default: PIL ROTATE_90, then ROTATE_180. That is ROTATE_270.
-    dest (x, y) is source (y, 799 - x). Stored pages are not passed through here.
-    dst, when given, is cleared and written in place. Otherwise a new buffer
-    is allocated.
-    """
+    # Portrait 480x800 to 800x480 in one pass.
+    # Renderer default: PIL ROTATE_90, then ROTATE_180. That is ROTATE_270.
+    # dest (x, y) is source (y, 799 - x). Stored pages are not passed through here.
+    # dst, when given, is cleared and written in place. Otherwise a new buffer
+    # is allocated.
     if dst is None:
         dst = bytearray(PAGE)
     else:
@@ -1882,14 +1878,14 @@ def _mark_slept(root):
 
 
 def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=None, ticks_diff=None, on_slept=None):
-    """Wait until the cover opens, a button is low, or one hour passes.
-
-    lightsleep is always called with one positive timeout. The latched IRQ
-    name is not a press: the pin has to be low after 20 ms. A low reed is
-    not a button. A return in under EARLY_MS with no edge polls for the rest
-    of this hour. USB present does the same poll and does not call lightsleep.
-    An open reed returns at once and does not call lightsleep.
-    """
+    # Wait until the cover opens, a button is low, or one hour passes.
+    # On battery each lightsleep is sleep_poll_s seconds, then GP7 and the
+    # buttons are read by level. rp2 does not wake a timed lightsleep on GPIO.
+    # lightsleep is always called with one positive timeout. The latched IRQ
+    # name is not a press: the pin has to be low after 20 ms. A low reed is
+    # not a button. A return in under EARLY_MS with no edge polls for the rest
+    # of this hour. USB present does the same poll and does not call lightsleep.
+    # An open reed returns at once and does not call lightsleep.
     import time
     from machine import Pin
     if lightsleep is None:
@@ -1926,6 +1922,15 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
         return "cover", None
     t0 = ticks_ms()
     polling = False
+    data = _read_json("/sd/config.json")
+    value = data.get("sleep_poll_s") if isinstance(data, dict) else 5
+    if type(value) is not int:
+        value = 5
+    elif value < 1:
+        value = 1
+    elif value > 60:
+        value = 60
+    poll_ms = value * 1000
     while ticks_diff(ticks_ms(), t0) < SLEEP_MS:
         remain = SLEEP_MS - ticks_diff(ticks_ms(), t0)
         if remain <= 1:
@@ -1941,11 +1946,13 @@ def wait_closed(pins, reed, usb, last, lightsleep=None, sleep_ms=None, ticks_ms=
             sleep_ms(step)
         else:
             before = ticks_ms()
+            if remain > poll_ms:
+                remain = poll_ms
             lightsleep(remain)
             slept = ticks_diff(ticks_ms(), before)
             sleep_ms(DEBOUNCE_MS)
-            if on_slept is not None and slept >= EARLY_MS:
-                on_slept()
+            if on_slept is not None and slept >= EARLY_MS and hit.get("told") != 1:
+                hit["told"] = on_slept() or 1
         edge = pressed["name"] is not None or hit["edge"]
         pressed["name"] = None
         hit["edge"] = False

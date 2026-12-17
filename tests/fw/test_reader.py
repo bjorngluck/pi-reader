@@ -830,8 +830,9 @@ class ReaderTests(unittest.TestCase):
 
         def lightsleep(ms):
             self.assertGreater(ms, 0)
+            self.assertLessEqual(ms, 60000)
             calls.append(ms)
-            clock["now"] += ms
+            clock["now"] += main.SLEEP_MS
             if len(calls) >= 2:
                 raise _Stop
 
@@ -886,7 +887,7 @@ class ReaderTests(unittest.TestCase):
             clock.now += 1
 
         reason, key, text = _wait(pins, reed, usb, last, lightsleep, clock, sleep_ms)
-        self.assertEqual(calls, [main.SLEEP_MS])
+        self.assertEqual(calls, [5000])
         self.assertEqual((reason, key), ("cover", None))
         self.assertEqual(text.count("polling"), 1)
         self.assertEqual(reed.trigger, 8)
