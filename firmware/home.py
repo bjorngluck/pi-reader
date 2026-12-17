@@ -54,7 +54,7 @@ def _today():
 
 
 def cover_shut():
-    """A closed cover may try the daily post again the next time it opens."""
+    """A closed cover may try the daily post on this close."""
     global _tried, _again
     if _busy:
         _again = True
@@ -63,7 +63,7 @@ def cover_shut():
 
 
 def day_due(root="/sd"):
-    """True once for this unix day, while the cover is open."""
+    """True once for this unix day, until a close stores it."""
     global _saved, _saved_read
     import update
     if _busy:
@@ -133,14 +133,367 @@ def _spawn(root):
     return True
 
 
-def post_day(root="/sd", panel=None, wait=False):
-    """Post the place and the card while the page stays up.
+class _Halt(BaseException):
+    """Leave the daily post. Exception handlers on that path must not swallow it."""
 
-    The corner shows Sync until the radio is off. wait=True runs the post
-    on this caller and returns whether the day was stored.
+
+_woke = False
+_stuck = False
+_opened = False
+_closing = False
+_worker = None
+_reed = None
+_real_sleep = None
+_real_wlan = None
+_real_country = None
+_real_settime = None
+_real_finish = None
+_real_off = None
+
+
+def cover_woke():
+    """True when the cover opened during the close post that just finished."""
+    return bool(_woke)
+
+
+def _on_worker():
+    if _worker is None:
+        return False
+    try:
+        import _thread
+        return _thread.get_ident() == _worker
+    except Exception:
+        return False
+
+
+def _reed_open():
+    reed = _reed
+    if reed is None:
+        return False
+    try:
+        return reed.value() != 0
+    except Exception:
+        return False
+
+
+def _call(fn, seconds, args=(), kwargs=None):
+    """Run one blocking call until it returns, the cover opens, or seconds pass.
+
+    A call that does not return is left behind. Nothing starts a second one.
     """
-    global _tried, _busy
+    global _stuck, _opened
+    if kwargs is None:
+        kwargs = {}
+    if _on_worker():
+        return fn(*args, **kwargs)
+    if _reed_open() and not _closing:
+        _opened = True
+        raise _Halt()
+    if _stuck:
+        if _closing:
+            return None
+        raise _Halt()
+    box = [None, None, False]
+
+    def run():
+        global _worker
+        try:
+            import _thread
+            _worker = _thread.get_ident()
+        except Exception:
+            _worker = 1
+        try:
+            box[0] = fn(*args, **kwargs)
+        except BaseException as exc:
+            box[1] = exc
+        if _stuck:
+            off = _real_off
+            if off is not None:
+                try:
+                    off()
+                except Exception:
+                    pass
+        _worker = None
+        box[2] = True
+
+    try:
+        import _thread
+        size = getattr(_thread, "stack_size", None)
+        if size is not None:
+            try:
+                size(64 * 1024)
+            except Exception:
+                pass
+        _thread.start_new_thread(run, ())
+    except Exception:
+        _stuck = True
+        if _closing:
+            return None
+        raise _Halt()
+    import time
+    limit = time.ticks_add(time.ticks_ms(), int(seconds * 1000))
+    while not box[2]:
+        if _reed_open():
+            _opened = True
+            if not _closing:
+                if box[2]:
+                    break
+                _stuck = True
+                raise _Halt()
+        if time.ticks_diff(limit, time.ticks_ms()) <= 0:
+            if box[2]:
+                break
+            _stuck = True
+            if _closing:
+                return None
+            raise _Halt()
+        time.sleep_ms(50)
+    if box[1] is not None:
+        raise box[1]
+    return box[0]
+
+
+def _sleep(seconds):
+    """The same pause, in short slices, so an opening cover is seen."""
+    global _opened
+    import time
+    left = int(float(seconds) * 1000)
+    if left < 0:
+        left = 0
+    while left > 0:
+        if _reed_open():
+            _opened = True
+            raise _Halt()
+        step = 50 if left > 50 else left
+        time.sleep_ms(step)
+        left -= step
+
+
+class _Link:
+    """Station calls on the close post. Each one gives up."""
+
+    def __init__(self, sta):
+        self._sta = sta
+
+    def _quiet(self):
+        return _stuck and not _on_worker()
+
+    def active(self, *args):
+        if self._quiet():
+            return False
+        return _call(self._sta.active, 5, args)
+
+    def isconnected(self):
+        if self._quiet():
+            return False
+        return _call(self._sta.isconnected, 2)
+
+    def status(self):
+        if self._quiet():
+            return 0
+        return _call(self._sta.status, 2)
+
+    def disconnect(self):
+        if self._quiet():
+            return None
+        return _call(self._sta.disconnect, 5)
+
+    def deinit(self):
+        if self._quiet():
+            return None
+        return _call(self._sta.deinit, 5)
+
+    def config(self, *args, **kwargs):
+        if self._quiet():
+            return None
+        return _call(self._sta.config, 3, args, kwargs)
+
+    def scan(self, *args, **kwargs):
+        if self._quiet():
+            return []
+        return _call(self._sta.scan, 8, args, kwargs)
+
+    def connect(self, *args, **kwargs):
+        if self._quiet():
+            return None
+        return _call(self._sta.connect, 8, args, kwargs)
+
+
+def _wlan(*args, **kwargs):
+    return _Link(_real_wlan(*args, **kwargs))
+
+
+def _country(*args):
+    _call(_real_country, 3, args)
+
+
+def _settime():
+    _call(_real_settime, 5)
+
+
+def _tls(ctx, host, port, request):
+    """DNS, connect, send, and receive, each with its own limit."""
+    import socket
+    import time
+    info = _call(socket.getaddrinfo, 5, (host, port))
+    family, kind, proto, _canon, addr = info[0]
+    sock = socket.socket(family, kind, proto)
+    sock.settimeout(20)
+    secured = None
+    chunks = []
+    try:
+        _call(sock.connect, 20, (addr,))
+        secured = _call(ctx.wrap_socket, 20, (sock,), {"server_hostname": host})
+        _call(secured.write, 20, (request,))
+        end = time.ticks_add(time.ticks_ms(), 20000)
+        while time.ticks_diff(end, time.ticks_ms()) > 0:
+            part = _call(secured.read, 20, (1024,))
+            if not part:
+                break
+            chunks.append(part)
+    finally:
+        if not _stuck:
+            try:
+                if secured is not None:
+                    secured.close()
+                else:
+                    sock.close()
+            except Exception:
+                pass
+    data = b"".join(chunks)
+    head, _, payload = data.partition(b"\r\n\r\n")
+    line = head.split(b"\r\n", 1)[0]
+    return int(line.split(b" ")[1]), payload
+
+
+def _off():
+    """Turn the station off. A cover opening does not abandon this step."""
+    global _closing
+    _closing = True
+    try:
+        if _real_off is not None:
+            _real_off()
+    finally:
+        _closing = False
+
+
+def _install(reed):
+    global _reed, _stuck, _opened, _closing
+    global _real_sleep, _real_wlan, _real_country, _real_settime, _real_finish, _real_off
+    _reed = reed
+    _stuck = False
+    _opened = False
+    _closing = False
+    _real_sleep = None
+    _real_wlan = None
+    _real_country = None
+    _real_settime = None
+    _real_finish = None
+    _real_off = None
+    import time
+    _real_sleep = time.sleep
+    time.sleep = _sleep
+    try:
+        import network
+        _real_wlan = network.WLAN
+        network.WLAN = _wlan
+        country = getattr(network, "country", None)
+        if country is not None:
+            _real_country = country
+            network.country = _country
+    except Exception:
+        pass
+    try:
+        import ntptime
+        _real_settime = ntptime.settime
+        ntptime.settime = _settime
+    except Exception:
+        pass
+    try:
+        import tlsclient
+        _real_finish = tlsclient._finish
+        tlsclient._finish = _tls
+    except Exception:
+        pass
+    try:
+        import setup_ap
+        _real_off = setup_ap.radio_off
+        setup_ap.radio_off = _off
+    except Exception:
+        pass
+
+
+def _remove():
+    global _reed
+    try:
+        import time
+        if _real_sleep is not None:
+            time.sleep = _real_sleep
+    except Exception:
+        pass
+    try:
+        import network
+        if _real_wlan is not None:
+            network.WLAN = _real_wlan
+        if _real_country is not None:
+            network.country = _real_country
+    except Exception:
+        pass
+    try:
+        import ntptime
+        if _real_settime is not None:
+            ntptime.settime = _real_settime
+    except Exception:
+        pass
+    try:
+        import tlsclient
+        if _real_finish is not None:
+            tlsclient._finish = _real_finish
+    except Exception:
+        pass
+    try:
+        import setup_ap
+        if _real_off is not None:
+            setup_ap.radio_off = _real_off
+    except Exception:
+        pass
+    _reed = None
+
+
+def _guard(root, reed):
+    """One close post. Every wait ends, then the station is turned off."""
+    global _woke
+    _woke = False
+    if _worker is not None:
+        # The last post left a call that has not returned. Do not start another.
+        try:
+            _woke = reed.value() != 0
+        except Exception:
+            pass
+        return False
+    try:
+        _install(reed)
+        try:
+            ok = _finish(root)
+        except _Halt:
+            ok = False
+        return ok
+    finally:
+        if _opened or _reed_open():
+            _woke = True
+        _remove()
+
+
+def post_day(root="/sd", panel=None, wait=False, reed=None):
+    """Post the place and the card.
+
+    wait=True runs the post on this caller and returns whether the day was
+    stored. A reed runs it before sleep: each wait gives up, the station
+    goes off, and an opening cover is remembered by cover_woke.
+    """
+    global _tried, _busy, _woke
     del panel
+    _woke = False
     if _busy:
         return False
     today = _today()
@@ -149,7 +502,10 @@ def post_day(root="/sd", panel=None, wait=False):
     if wait:
         ok = False
         try:
-            ok = _finish(root)
+            if reed is None:
+                ok = _finish(root)
+            else:
+                ok = _guard(root, reed)
             return ok
         finally:
             _end(ok)
