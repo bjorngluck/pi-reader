@@ -461,7 +461,7 @@ def _mount_card():
         card = sdcard.SDCard(spi, Pin(17, Pin.OUT))
         baud = None
         for rate in (20000000, 10000000, 5000000):
-            spi.init(baudrate=rate, polarity=0, phase=0)
+            card.init_spi(rate)
             try:
                 first = bytearray(512)
                 second = bytearray(512)
@@ -475,6 +475,7 @@ def _mount_card():
         if baud is None:
             return False
         os.mount(card, "/sd")
+        sdcard.live()
     except KeyboardInterrupt:
         raise
     except Exception:
