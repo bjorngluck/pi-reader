@@ -25,7 +25,6 @@ _TOKEN_DATA = const(0xFE)
 
 _bus = None
 _ready = False
-_busy = False
 _card = None
 
 
@@ -54,88 +53,9 @@ def _crc7(buf, n):
 
 
 def live():
-    """The mount finished. Later failures may re-init and mount again."""
+    # Mount finished. Later failures may re-init and mount again.
     global _ready
     _ready = _card is not None
-
-
-def _clock():
-    """Peripheral clock back to the 48 MHz USB clock, as at the first mount."""
-    try:
-        import machine
-        machine.freq(machine.freq(), 48000000)
-    except Exception:
-        return
-
-
-def _note():
-    """One line, and only when the card accepts it."""
-    try:
-        import log
-        log.event("sd", "retry")
-    except Exception:
-        return
-
-
-def _recover(card):
-    """Re-init and mount again. False leaves the caller to carry on."""
-    global _busy
-    if _busy or card is None:
-        return False
-    _busy = True
-    ok = False
-    rate = getattr(card, "baud", 1320000)
-    try:
-        _clock()
-        try:
-            card.init_card(rate)
-        except Exception:
-            card.baud = rate
-            return False
-        import os
-        try:
-            os.umount("/sd")
-        except OSError:
-            pass
-        try:
-            os.mount(card, "/sd")
-            ok = True
-        except OSError:
-            try:
-                os.listdir("/sd")
-                ok = True
-            except OSError:
-                ok = False
-        if ok:
-            _note()
-        return ok
-    except Exception:
-        return False
-    finally:
-        _busy = False
-
-
-def _transfer(card, method, args):
-    """One try, then re-init and one more try. A second failure is raised."""
-    lock = _bus_lock()
-    failed = None
-    try:
-        return method(*args)
-    except OSError as exc:
-        if _busy:
-            raise
-        failed = exc
-    finally:
-        if lock is not None:
-            lock.release()
-    if not _recover(card):
-        raise failed
-    lock = _bus_lock()
-    try:
-        return method(*args)
-    finally:
-        if lock is not None:
-            lock.release()
 
 
 class SDCard:
@@ -376,14 +296,15 @@ class SDCard:
         self.spi.write(b"\xff")
 
     def readblocks(self, block_num, buf):
-        if not _ready:
-            lock = _bus_lock()
-            try:
-                return self._readblocks(block_num, buf)
-            finally:
-                if lock is not None:
-                    lock.release()
-        return _transfer(self, self._readblocks, (block_num, buf))
+        if _ready:
+            import log
+            return log.card_once(self, self._readblocks, block_num, buf)
+        lock = _bus_lock()
+        try:
+            return self._readblocks(block_num, buf)
+        finally:
+            if lock is not None:
+                lock.release()
 
     def _readblocks(self, block_num, buf):
         # workaround for shared bus, required for (at least) some Kingston
@@ -428,14 +349,15 @@ class SDCard:
                 raise OSError(5)  # EIO
 
     def writeblocks(self, block_num, buf):
-        if not _ready:
-            lock = _bus_lock()
-            try:
-                return self._writeblocks(block_num, buf)
-            finally:
-                if lock is not None:
-                    lock.release()
-        return _transfer(self, self._writeblocks, (block_num, buf))
+        if _ready:
+            import log
+            return log.card_once(self, self._writeblocks, block_num, buf)
+        lock = _bus_lock()
+        try:
+            return self._writeblocks(block_num, buf)
+        finally:
+            if lock is not None:
+                lock.release()
 
     def _writeblocks(self, block_num, buf):
         # workaround for shared bus, required for (at least) some Kingston
