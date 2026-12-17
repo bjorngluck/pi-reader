@@ -138,32 +138,14 @@ class _Halt(BaseException):
 
 
 _woke = False
-_stuck = False
 _opened = False
-_closing = False
-_worker = None
 _reed = None
-_real_sleep = None
-_real_wlan = None
-_real_country = None
-_real_settime = None
-_real_finish = None
-_real_off = None
+_hooks = None
 
 
 def cover_woke():
     """True when the cover opened during the close post that just finished."""
     return bool(_woke)
-
-
-def _on_worker():
-    if _worker is None:
-        return False
-    try:
-        import _thread
-        return _thread.get_ident() == _worker
-    except Exception:
-        return False
 
 
 def _reed_open():
@@ -176,287 +158,253 @@ def _reed_open():
         return False
 
 
-def _call(fn, seconds, args=(), kwargs=None):
-    """Run one blocking call until it returns, the cover opens, or seconds pass.
-
-    A call that does not return is left behind. Nothing starts a second one.
-    """
-    global _stuck, _opened
-    if kwargs is None:
-        kwargs = {}
-    if _on_worker():
-        return fn(*args, **kwargs)
-    if _reed_open() and not _closing:
+def _cover():
+    global _opened
+    if _reed_open():
         _opened = True
         raise _Halt()
-    if _stuck:
-        if _closing:
-            return None
-        raise _Halt()
-    box = [None, None, False]
 
-    def run():
-        global _worker
-        try:
-            import _thread
-            _worker = _thread.get_ident()
-        except Exception:
-            _worker = 1
-        try:
-            box[0] = fn(*args, **kwargs)
-        except BaseException as exc:
-            box[1] = exc
-        if _stuck:
-            off = _real_off
-            if off is not None:
-                try:
-                    off()
-                except Exception:
-                    pass
-        _worker = None
-        box[2] = True
 
+def _pause(ms):
+    import time
+    end = time.ticks_add(time.ticks_ms(), int(ms))
+    while time.ticks_diff(end, time.ticks_ms()) > 0:
+        _cover()
+        left = time.ticks_diff(end, time.ticks_ms())
+        if left <= 0:
+            break
+        time.sleep_ms(50 if left > 50 else left)
+
+
+def _start_saved(ssid, password, timeout_s=30):
+    del timeout_s
+    import network
+    _cover()
     try:
-        import _thread
-        size = getattr(_thread, "stack_size", None)
-        if size is not None:
-            try:
-                size(64 * 1024)
-            except Exception:
-                pass
-        _thread.start_new_thread(run, ())
+        network.country("GB")
     except Exception:
-        _stuck = True
-        if _closing:
-            return None
-        raise _Halt()
+        pass
+    sta = network.WLAN(network.STA_IF)
+    try:
+        sta.deinit()
+    except Exception:
+        pass
+    _pause(1000)
+    sta = network.WLAN(network.STA_IF)
+    sta.active(True)
+    _pause(3000)
+    try:
+        sta.config(pm=0xa11140)
+    except Exception:
+        pass
+    try:
+        sta.scan(passive=True)
+    except Exception:
+        pass
+    _cover()
+    if not sta.isconnected():
+        sta.connect(ssid, password)
+    return True
+
+
+def _wait_saved(timeout_s=20):
+    import network
     import time
-    limit = time.ticks_add(time.ticks_ms(), int(seconds * 1000))
-    while not box[2]:
-        if _reed_open():
-            _opened = True
-            if not _closing:
-                if box[2]:
-                    break
-                _stuck = True
-                raise _Halt()
-        if time.ticks_diff(limit, time.ticks_ms()) <= 0:
-            if box[2]:
-                break
-            _stuck = True
-            if _closing:
-                return None
-            raise _Halt()
+    sta = network.WLAN(network.STA_IF)
+    end = time.ticks_add(time.ticks_ms(), int(timeout_s * 1000))
+    while time.ticks_diff(end, time.ticks_ms()) > 0:
+        _cover()
+        try:
+            status = sta.status()
+        except Exception:
+            status = 0
+        try:
+            up = sta.isconnected()
+        except Exception:
+            up = False
+        if status == 3 or up:
+            return True
+        if status < 0:
+            return False
         time.sleep_ms(50)
-    if box[1] is not None:
-        raise box[1]
-    return box[0]
+    try:
+        return bool(sta.isconnected())
+    except Exception:
+        return False
 
 
-def _sleep(seconds):
-    """The same pause, in short slices, so an opening cover is seen."""
-    global _opened
+def _skip(data, index):
+    if data[index] & 0xC0:
+        return index + 2
+    while data[index]:
+        index += 1 + data[index]
+    return index + 1
+
+
+def _resolve(host):
+    parts = host.split(".")
+    if len(parts) == 4:
+        plain = True
+        for part in parts:
+            if not part.isdigit() or int(part) > 255:
+                plain = False
+        if plain:
+            return host
+    import network
+    import socket
     import time
-    left = int(float(seconds) * 1000)
-    if left < 0:
-        left = 0
-    while left > 0:
-        if _reed_open():
-            _opened = True
-            raise _Halt()
-        step = 50 if left > 50 else left
-        time.sleep_ms(step)
-        left -= step
+    dns = network.WLAN(network.STA_IF).ifconfig()[3]
+    if not dns or dns == "0.0.0.0":
+        raise OSError("dns")
+    query = bytearray(b"\x00\x01\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00")
+    for label in host.encode().split(b"."):
+        query.append(len(label))
+        query.extend(label)
+    query.append(0)
+    query.extend(b"\x00\x01\x00\x01")
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.settimeout(5)
+        sock.sendto(query, (dns, 53))
+        sock.settimeout(0.05)
+        end = time.ticks_add(time.ticks_ms(), 5000)
+        while time.ticks_diff(end, time.ticks_ms()) > 0:
+            _cover()
+            try:
+                data = sock.recv(512)
+                break
+            except OSError:
+                pass
+        else:
+            raise OSError("timeout")
+    finally:
+        sock.close()
+    index = 12
+    left = (data[4] << 8) | data[5]
+    while left:
+        index = _skip(data, index) + 4
+        left -= 1
+    left = (data[6] << 8) | data[7]
+    while left:
+        index = _skip(data, index)
+        kind = (data[index] << 8) | data[index + 1]
+        length = (data[index + 8] << 8) | data[index + 9]
+        index += 10
+        if kind == 1 and length == 4:
+            raw = data[index:index + 4]
+            return "%d.%d.%d.%d" % (raw[0], raw[1], raw[2], raw[3])
+        index += length
+        left -= 1
+    raise OSError("dns")
 
 
-class _Link:
-    """Station calls on the close post. Each one gives up."""
-
-    def __init__(self, sta):
-        self._sta = sta
-
-    def _quiet(self):
-        return _stuck and not _on_worker()
-
-    def active(self, *args):
-        if self._quiet():
-            return False
-        return _call(self._sta.active, 5, args)
-
-    def isconnected(self):
-        if self._quiet():
-            return False
-        return _call(self._sta.isconnected, 2)
-
-    def status(self):
-        if self._quiet():
-            return 0
-        return _call(self._sta.status, 2)
-
-    def disconnect(self):
-        if self._quiet():
-            return None
-        return _call(self._sta.disconnect, 5)
-
-    def deinit(self):
-        if self._quiet():
-            return None
-        return _call(self._sta.deinit, 5)
-
-    def config(self, *args, **kwargs):
-        if self._quiet():
-            return None
-        return _call(self._sta.config, 3, args, kwargs)
-
-    def scan(self, *args, **kwargs):
-        if self._quiet():
-            return []
-        return _call(self._sta.scan, 8, args, kwargs)
-
-    def connect(self, *args, **kwargs):
-        if self._quiet():
-            return None
-        return _call(self._sta.connect, 8, args, kwargs)
-
-
-def _wlan(*args, **kwargs):
-    return _Link(_real_wlan(*args, **kwargs))
-
-
-def _country(*args):
-    _call(_real_country, 3, args)
-
-
-def _settime():
-    _call(_real_settime, 5)
+def _clock():
+    try:
+        import time
+        if time.gmtime()[0] >= 2024:
+            return True
+    except Exception:
+        pass
+    import machine
+    import socket
+    import time
+    for host in ("pool.ntp.org", "time.cloudflare.com"):
+        tries = 0
+        while tries < 3:
+            tries += 1
+            sock = None
+            try:
+                query = bytearray(48)
+                query[0] = 0x1B
+                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                sock.settimeout(2)
+                sock.sendto(query, (_resolve(host), 123))
+                msg = sock.recv(48)
+                sec = ((msg[40] << 24) | (msg[41] << 16) | (msg[42] << 8) | msg[43]) - 2208988800
+                parts = time.gmtime(sec)
+                machine.RTC().datetime((
+                    parts[0], parts[1], parts[2], parts[6] + 1,
+                    parts[3], parts[4], parts[5], 0))
+                return True
+            except Exception:
+                _pause(1000)
+            finally:
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except Exception:
+                        pass
+    return False
 
 
 def _tls(ctx, host, port, request):
-    """DNS, connect, send, and receive, each with its own limit."""
     import socket
-    import time
-    info = _call(socket.getaddrinfo, 5, (host, port))
-    family, kind, proto, _canon, addr = info[0]
-    sock = socket.socket(family, kind, proto)
+    addr = socket.getaddrinfo(_resolve(host), port)[0][-1]
+    sock = socket.socket()
     sock.settimeout(20)
     secured = None
     chunks = []
     try:
-        _call(sock.connect, 20, (addr,))
-        secured = _call(ctx.wrap_socket, 20, (sock,), {"server_hostname": host})
-        _call(secured.write, 20, (request,))
-        end = time.ticks_add(time.ticks_ms(), 20000)
-        while time.ticks_diff(end, time.ticks_ms()) > 0:
-            part = _call(secured.read, 20, (1024,))
+        _cover()
+        sock.connect(addr)
+        _cover()
+        secured = ctx.wrap_socket(sock, server_hostname=host)
+        _cover()
+        secured.write(request)
+        while True:
+            _cover()
+            part = secured.read(1024)
             if not part:
                 break
             chunks.append(part)
     finally:
-        if not _stuck:
-            try:
-                if secured is not None:
-                    secured.close()
-                else:
-                    sock.close()
-            except Exception:
-                pass
+        try:
+            if secured is not None:
+                secured.close()
+            else:
+                sock.close()
+        except Exception:
+            pass
     data = b"".join(chunks)
     head, _, payload = data.partition(b"\r\n\r\n")
-    line = head.split(b"\r\n", 1)[0]
-    return int(line.split(b" ")[1]), payload
-
-
-def _off():
-    """Turn the station off. A cover opening does not abandon this step."""
-    global _closing
-    _closing = True
-    try:
-        if _real_off is not None:
-            _real_off()
-    finally:
-        _closing = False
+    return int(head.split(b"\r\n", 1)[0].split(b" ")[1]), payload
 
 
 def _install(reed):
-    global _reed, _stuck, _opened, _closing
-    global _real_sleep, _real_wlan, _real_country, _real_settime, _real_finish, _real_off
+    global _reed, _opened, _hooks
+    import setup_ap
+    import tlsclient
+    import update
     _reed = reed
-    _stuck = False
     _opened = False
-    _closing = False
-    _real_sleep = None
-    _real_wlan = None
-    _real_country = None
-    _real_settime = None
-    _real_finish = None
-    _real_off = None
-    import time
-    _real_sleep = time.sleep
-    time.sleep = _sleep
+    pairs = (
+        (setup_ap, "start_saved", _start_saved),
+        (setup_ap, "wait_saved", _wait_saved),
+        (update, "_set_clock", _clock),
+        (tlsclient, "_finish", _tls),
+    )
+    saved = []
     try:
-        import network
-        _real_wlan = network.WLAN
-        network.WLAN = _wlan
-        country = getattr(network, "country", None)
-        if country is not None:
-            _real_country = country
-            network.country = _country
+        for mod, name, fn in pairs:
+            saved.append((mod, name, getattr(mod, name)))
+            setattr(mod, name, fn)
     except Exception:
-        pass
-    try:
-        import ntptime
-        _real_settime = ntptime.settime
-        ntptime.settime = _settime
-    except Exception:
-        pass
-    try:
-        import tlsclient
-        _real_finish = tlsclient._finish
-        tlsclient._finish = _tls
-    except Exception:
-        pass
-    try:
-        import setup_ap
-        _real_off = setup_ap.radio_off
-        setup_ap.radio_off = _off
-    except Exception:
-        pass
+        _hooks = saved
+        _remove()
+        raise
+    _hooks = saved
 
 
 def _remove():
-    global _reed
-    try:
-        import time
-        if _real_sleep is not None:
-            time.sleep = _real_sleep
-    except Exception:
-        pass
-    try:
-        import network
-        if _real_wlan is not None:
-            network.WLAN = _real_wlan
-        if _real_country is not None:
-            network.country = _real_country
-    except Exception:
-        pass
-    try:
-        import ntptime
-        if _real_settime is not None:
-            ntptime.settime = _real_settime
-    except Exception:
-        pass
-    try:
-        import tlsclient
-        if _real_finish is not None:
-            tlsclient._finish = _real_finish
-    except Exception:
-        pass
-    try:
-        import setup_ap
-        if _real_off is not None:
-            setup_ap.radio_off = _real_off
-    except Exception:
-        pass
+    global _reed, _hooks
+    hooks = _hooks
+    _hooks = None
+    if hooks:
+        for mod, name, old in hooks:
+            try:
+                setattr(mod, name, old)
+            except Exception:
+                pass
     _reed = None
 
 
@@ -464,13 +412,6 @@ def _guard(root, reed):
     """One close post. Every wait ends, then the station is turned off."""
     global _woke
     _woke = False
-    if _worker is not None:
-        # The last post left a call that has not returned. Do not start another.
-        try:
-            _woke = reed.value() != 0
-        except Exception:
-            pass
-        return False
     try:
         _install(reed)
         try:
