@@ -206,7 +206,11 @@ def _install_pin_machine():
         IRQ_FALLING = 4
         IRQ_RISING = 8
 
+    def freq(*_args):
+        return 150000000
+
     machine.Pin = _Pin
+    machine.freq = freq
     sys.modules["machine"] = machine
     return machine
 
