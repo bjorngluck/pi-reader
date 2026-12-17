@@ -207,7 +207,7 @@ def mount_sd():
         card = sdcard.SDCard(spi, Pin(17, Pin.OUT))
         baud = None
         for rate in (20000000, 10000000, 5000000):
-            spi.init(baudrate=rate, polarity=0, phase=0)
+            card.init_spi(rate)
             try:
                 if _sector_ok(card):
                     baud = rate
@@ -217,6 +217,7 @@ def mount_sd():
         if baud is None:
             raise OSError("sd baud")
         os.mount(card, "/sd")
+        sdcard.live()
     except KeyboardInterrupt:
         raise
     except Exception as exc:
@@ -1565,16 +1566,32 @@ def _draw_wrapped(fb, lines, x, y, w, h, color):
         _scaled_text(fb, line, tx, ty, color, MENU_SCALE)
 
 
+def _missing(exc):
+    """True when the file is not on the card. Any other card error is not."""
+    code = getattr(exc, "errno", None)
+    if code is None and exc.args and isinstance(exc.args[0], int):
+        code = exc.args[0]
+    return code == 2
+
+
 def read_face(path, buf):
-    """True when path is one 184x276 cover bitmap. The bytes are read into buf."""
+    """True when path is one 184x276 cover bitmap. The bytes are read into buf.
+
+    False means the file is missing or the wrong size. A card error is raised
+    so the box is not drawn as a letter.
+    """
     try:
         handle = open(path, "rb")
-    except OSError:
-        return False
+    except OSError as exc:
+        if _missing(exc):
+            return False
+        raise
     try:
         if handle.readinto(buf) != COVER_BYTES:
             return False
         return handle.read(1) == b""
+    except OSError:
+        raise
     except Exception:
         return False
     finally:
@@ -1702,7 +1719,13 @@ def profile_portrait(names, cursor, root=None):
     label_h = 8 + 3 * (GLYPH * MENU_SCALE) + 2 * 4
     for offset, (x, y, w, h, label, selected) in enumerate(boxes):
         name = names[first + offset] if first + offset < len(names) else ""
-        if art is not None and read_face(_face_path(root, name), art):
+        missed = False
+        try:
+            got = art is not None and read_face(_face_path(root, name), art)
+        except OSError:
+            got = False
+            missed = True
+        if got:
             if selected:
                 fb.fill_rect(x, y, w, h, 0)
             else:
@@ -1711,12 +1734,14 @@ def profile_portrait(names, cursor, root=None):
             fb.blit(pic, x + (w - COVER_W) // 2, y + (h - COVER_H) // 2)
         elif selected:
             fb.fill_rect(x, y, w, h, 0)
-            _initial(fb, x, y, w, h, name, 1)
+            if not missed:
+                _initial(fb, x, y, w, h, name, 1)
         else:
             fb.rect(x, y, w, h, 0)
             if w > 4 and h > 4:
                 fb.rect(x + 1, y + 1, w - 2, h - 2, 0)
-            _initial(fb, x, y, w, h, name, 0)
+            if not missed:
+                _initial(fb, x, y, w, h, name, 0)
         _draw_wrapped(fb, label, x, y + h + 8, w, label_h - 8, 0)
     return buf
 
