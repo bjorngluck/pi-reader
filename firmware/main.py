@@ -940,14 +940,12 @@ _panel_started = [False]
 
 
 def draw(epd, page, polarity, kind, caption=""):
-    """Same calls as 02_sd_stream.show_page. The returned ms is refresh() only.
-
-    display_epbk and display do not call init(). display_partial leaves the
-    controller in partial mode (partial LUT, CDI 0xA9, partial_on set). A
-    later full has to call init() first, or 0x12 is a partial refresh and
-    0x13 is read as 1 = white. A paint does not deep-sleep. A power cycle is
-    a full init and a full refresh before any partial.
-    """
+    # Same calls as 02_sd_stream.show_page. The returned ms is refresh() only.
+    # display_epbk and display do not call init(). display_partial leaves the
+    # controller in partial mode (partial LUT, CDI 0xA9, partial_on set). A
+    # later full has to call init() first, or 0x12 is a partial refresh and
+    # 0x13 is read as 1 = white. A paint does not deep-sleep. A power cycle is
+    # a full init and a full refresh before any partial.
     if _cold(epd):
         kind = "full"
     just = getattr(epd, "fresh", False)
@@ -1789,12 +1787,10 @@ def make_cover():
 
 
 def poll(pins, last):
-    """20 ms wait. A latched falling edge wins, even if the pin is high again.
-
-    The latch is cleared before returning. An edge for a button that was
-    still held is the bounce as it releases, not a second press. With no
-    latch, a 1-to-0 sample is one press, including a long hold.
-    """
+    # 20 ms wait. A latched falling edge wins, even if the pin is high again.
+    # The latch is cleared before returning. An edge for a button that was
+    # still held is the bounce as it releases, not a second press. With no
+    # latch, a 1-to-0 sample is one press, including a long hold.
     import time
     time.sleep_ms(20)
     latched = pressed["name"]
