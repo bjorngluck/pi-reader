@@ -125,6 +125,25 @@
 //        | coupon_corner | coupon_button_front | coupon_button_plate | print_coupon_*
 
 part = "assembly";
+
+// ============================ DUPONT VARIANT (mockup, 2026-12-19) ============================
+// pico_dupont = true: Pico 2 W component side UP on 4 corner posts, right angle headers on both long edges, DuPont plugs.
+// pico_dupont = false: identical to the rev8 base.
+pico_dupont  = false;
+dp_dx        = -2.0;    // Pico moved 2.0 west for balanced DuPont room (pico_in_x0 36 -> 34)
+dp_post_h    = 2.0;     // post height above the floor top
+dp_post_d    = 4.4;     // corner post diameter
+dp_pilot_d   = 1.75;    // M2 self tapping pilot
+dp_pilot_bot = 0.6;     // blind pilot bottom, 0.8 above the bed face (z -0.2), bed face stays flat
+dp_stop_gap  = 0.2;     // end stop to PCB edge
+dp_stop_top  = 4.6;     // end stops 0.6 above the PCB top
+dp_rail_off  = 16.8;    // rail inner face, distance from the PCB long edge
+dp_rail_t    = 1.6;
+dp_rail_top  = 6.8;     // rail top
+dp_rail_gap  = 6.0;     // wire pass gap in the middle of each rail
+dp_anc_wx    = 10.7;     // west anchor centre x (block x 8.2..13.2), 2.5 off the west wall inner face 5.7
+dp_anc_ex    = 78.7;    // east anchor centre x, mirror of dp_anc_wx across the Pico centre 44.7 (block x 76.2..81.2)
+
 case_version = "v0.4s";
 echo_tables = true;
 za_pick = "btn_w";        // anchor shown by part="anchor_closeup"
@@ -356,7 +375,7 @@ pico_pin_d = 1.8;  pico_pin_h = 0.8;                      // locating peg throug
 pico_post_d = 3.2;                                        // post shoulder under the PCB at each mounting hole
 pico_in_w = pico_w + 2 * fit;                             // 21.4
 pico_in_l = pico_usb_over + 2 * fit + pico_l;             // 53.2 = 1.8 USB nose + 51.4 board pocket
-pico_in_x0 = 36;                                          // moved off the spine into the main cavity, bottom edge
+pico_in_x0 = 36 + (pico_dupont ? dp_dx : 0);                                          // moved off the spine into the main cavity, bottom edge
 pico_in_y0 = wall_t;
 pico_x0 = pico_in_x0 + fit;
 pico_y0 = pico_in_y0 + fit + pico_usb_over;              // board frame: micro USB toward the bottom edge (v0.4s position, see pico_rot below)
@@ -448,7 +467,7 @@ boss_pts = wpost_pts;
 // 19 x 4.5 x 1.65 bars, pocket 19.4 x 4.9 x 1.85, SEALED (print-in: skin outside, roof inside, pause between). Left bars sit in black bezel ears (hidden), right bars in clear lid pads (visible until the cover is on).
 mag_pad_m = 1.2;         // wall around each bar pocket (lug / pad)
 mag_pad_l = mag_pocket_l + 2 * mag_pad_m;  mag_pad_w = mag_pocket_w + 2 * mag_pad_m;
-mag_skin_left = 1.6;     // 0.2 bezel/lug + 1.2 clear plate (0.6 in the bezel recess + 0.6 skin) , the pad is 0.2 below the plate underside
+mag_skin_left = 0.8;     // rev9: 0.6 clear lid skin + 0.2 black (pocket starts at layer 2 of the face-down bezel), pad 0.8 shorter. was 1.6
 mag_skin_spine = 1.0;    // v0.4c: spine has no extra plate, 1.2 clear plate + 0.2 pad above the pocket top
 mag_y1 = 31.5;  mag_y2 = 149.5;     // v0.4e: both edges use the SAME two y positions, mirrored about the case centre (y 90.5), each 31.5 from its short edge
 mag_right_x = 130.5;     // v0.4e: right (spine) column, 3.0 west of the button column. Offset to the left column under an x mirror is 5.85 mm (more than a magnet width), so a cover flipped about its long axis finds no aligned pair
@@ -697,12 +716,63 @@ module sd_supports() {   // east ledge between the pin columns, two ribs between
     for (y = [7.0, 17.5]) sd_box(sd_bx(1.0, y, z0, sd_l - 2.0, y + 1.5, sd_seat));
     sd_box(sd_bx(0, 0.2, z0, 6.0, 1.7, sd_seat));
 }
-module back() {   // v0.4k: tray body minus hook windows, then the hooks and the panel gauge mount
+// ---- dupont Pico bay ----
+dp_pcb_z0  = back_floor + dp_post_h;          // 3.0 PCB underside
+dp_pcb_top = dp_pcb_z0 + pico_pcb;            // 4.0 PCB top
+dp_bx0 = pico_x0;  dp_bx1 = pico_x0 + pico_w;                 // PCB x 34.2 .. 55.2
+dp_by_n = pico_in_y0 + pico_in_l - fit;                       // PCB north edge (USB end) 55.0
+dp_by_s = dp_by_n - pico_l;                                   // PCB south edge 4.0
+function dp_holes() = [for (hx = [-1, 1], hy = [pico_hole_edge, pico_hole_edge + pico_hole_pitch_y])
+    [(dp_bx0 + dp_bx1) / 2 + hx * pico_hole_pitch_x / 2, dp_by_s + hy]];
+module dp_posts() {
+    for (h = dp_holes()) translate([h[0], h[1], 0]) difference() {
+        translate([0, 0, back_floor - 0.4]) cylinder(d = dp_post_d, h = dp_post_h + 0.4, $fn = 48);
+        translate([0, 0, dp_pilot_bot]) cylinder(d = dp_pilot_d, h = 10, $fn = 24);
+    }
+}
+module dp_end_stops() {
+    t = 1.6;
+    // south end: one bar across the middle of the short edge
+    translate([(dp_bx0 + dp_bx1) / 2 - 5, dp_by_s - dp_stop_gap - t, back_floor - 0.4]) cube([10, t, dp_stop_top - back_floor + 0.4]);
+    // north end (micro USB): the existing north pocket end wall (y 55.2..56.4, pry notch in the middle) stays as the end stop
+}
+module dp_rails() {
+    y0 = dp_by_s;  y1 = dp_by_n;  yc = (y0 + y1) / 2;
+    for (sx = [-1, 1]) {
+        xi = sx < 0 ? dp_bx0 - dp_rail_off - dp_rail_t : dp_bx1 + dp_rail_off;
+        for (yy = [[y0, yc - dp_rail_gap / 2], [yc + dp_rail_gap / 2, y1]])
+            translate([xi, yy[0], back_floor - 0.4]) cube([dp_rail_t, yy[1] - yy[0], dp_rail_top - back_floor + 0.4]);
+    }
+}
+module dp_remove_old_pico() {
+    // old long side walls of the Pico pocket, old posts + pegs, old south USB end stops
+    for (x = [pico_in_x0 - pocket_wall - 0.01, pico_in_x0 + pico_in_w - 0.01])
+        translate([x, pico_in_y0 + 0.001, back_floor + 0.001]) cube([pocket_wall + 0.02, pico_in_l - 0.002, 8.0]);   // stays inside the pocket: south wall, ledge and groove untouched
+    pico_rot() {
+        for (hx = [-1, 1], hy = [pico_hole_edge, pico_hole_edge + pico_hole_pitch_y])
+            translate([pico_x0 + pico_w / 2 + hx * pico_hole_pitch_x / 2, pico_y0 + hy, back_floor + 0.001]) cylinder(d = pico_post_d + 0.4, h = 8.0, $fn = 48);
+        for (xb = [pico_x0 - 0.1, pico_x0 + pico_w - 5.1]) translate([xb, pico_in_y0 - 0.2, back_floor + 0.001]) cube([5.2, pico_y0 - 0.2 - pico_in_y0 + 0.3, 8.0]);
+    }
+}
+module back_dupont_base() {   // v0.4k: tray body minus hook windows, then the hooks and the panel gauge mount
     union() {
         difference() { back_body(); hook_windows(); }
         all_hooks();
         sd_supports();
         gauge_bay();
+    }
+}
+module back() {
+    if (!pico_dupont) back_dupont_base();
+    else union() {
+        difference() {
+            back_dupont_base();
+            dp_remove_old_pico();
+            for (h = dp_holes()) translate([h[0], h[1], dp_pilot_bot]) cylinder(d = dp_pilot_d, h = 10, $fn = 24);   // blind pilot down to z 0.6
+        }
+        dp_posts();
+        dp_end_stops();
+        // Bjorn 2026-12-19: no retaining rails, both sides where the DuPont plugs and cables exit stay clear
     }
 }
 module back_body() {   // the TRAY: floor, all walls up to the joint at z_split, ledge, pockets, boss stubs below z_boss
@@ -1225,7 +1295,16 @@ module zip_anchor(a) {
 }
 module wire_anchors() {
     assert(za_top + 0.1 <= z_backer_bot, "anchor top hits the backer");
-    for (a = za_spec) zip_anchor(a);
+    // dupont: pico_1 and pico_2 removed (in the west plug zone), reed_s moved north to y 70.0, x 15.6 (west of the SD pocket)
+    for (a = za_spec) if (!(pico_dupont && (a[0] == "pico_1" || a[0] == "pico_2" || a[0] == "reed_s"))) zip_anchor(a);
+    zip_anchor(pico_dupont ? ["reed_s", "y", 70.0, 15.6, 5, 9, "R01, R02"] : ["reed_s", "y", 56.4, 20.0, 5, 9, "R01, R02"]);
+    // Bjorn 2026-12-19: left Pico anchors back, closer to the west wall, and the same pair mirrored on the east side
+    if (pico_dupont) {
+        zip_anchor(["pico_1",   "y", 16.8, dp_anc_wx, 5, 9, "west DuPont wires"]);
+        zip_anchor(["pico_2",   "y", 37.4, dp_anc_wx, 5, 9, "west DuPont wires"]);
+        zip_anchor(["pico_e1",  "y", 16.8, dp_anc_ex, 5, 9, "east DuPont wires"]);
+        zip_anchor(["pico_e2",  "y", 37.4, dp_anc_ex, 5, 9, "east DuPont wires"]);
+    }
 }
 module wire_bridges() { wire_anchors(); }   // old name, kept for the part switches
 module comp_bridges() { wire_anchors(); }
@@ -1304,8 +1383,8 @@ hk_list = [
     [hat_x0 - hk_clr, hat_y0 + hat_hk_v[0], 180, hat_pcb_top, hat_hk_root, hat_hk_w, 99, hk_gap, hk_tip, pocket_wall + hat_fit_x - hk_clr + 0.05, "hat_w1", hat_hk_reach],
     [hat_x0 - hk_clr, hat_y0 + hat_hk_v[1], 180, hat_pcb_top, hat_hk_root, hat_hk_w, 99, hk_gap, hk_tip, pocket_wall + hat_fit_x - hk_clr + 0.05, "hat_w2", hat_hk_reach]
 ];
-module all_hooks() { for (h = hk_list) snap_hook(h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8], len(h) > 11 ? h[11] : hk_reach); }
-module hook_windows() { for (h = hk_list) hook_window(h[0], h[1], h[2], h[4], h[9], h[5]); }
+module all_hooks() { for (h = hk_list) if (!(pico_dupont && h[10] == "pico_w1" || pico_dupont && h[10] == "pico_w2" || pico_dupont && h[10] == "pico_e1" || pico_dupont && h[10] == "pico_e2")) snap_hook(h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8], len(h) > 11 ? h[11] : hk_reach); }
+module hook_windows() { for (h = hk_list) if (!(pico_dupont && h[10] == "pico_w1" || pico_dupont && h[10] == "pico_w2" || pico_dupont && h[10] == "pico_e1" || pico_dupont && h[10] == "pico_e2")) hook_window(h[0], h[1], h[2], h[4], h[9], h[5]); }
 // tact lips: same profile over the 6x6 body top edge on the +-X faces, arm root at the seat floor (slits cut in the pillar)
 tact_pin_x = 2.25;  tact_pin_slot = 1.4;  tact_pin_relief = 0.8;   // legs at x +-2.25 on the -Y / +Y faces, bent out up to a 9 mm span
 z_tact_top = z_tact_bottom + tact_body_h;
@@ -1737,3 +1816,74 @@ module assembly_exploded() {
     color([0.75, 0.9, 1.0, 0.3]) translate([0, 0, 52]) front();
     translate([0, 0, 66]) cover_set();     // v0.4e: the cover above the lid
 }
+
+// ============================ DUPONT MOCKUP GHOSTS AND VIEWS (render only, never exported) ============================
+// Pico 2 W component side UP, USB north. Board y: dp_by_s .. dp_by_n. Pins 1..20 on the west edge, 21..40 on the east edge.
+dp_pin_y1   = dp_by_n - 1.37;                  // pin 1 / pin 40 row
+function dp_pin_y(k) = dp_pin_y1 - 2.54 * k;   // k = 0..19 from the USB end
+dp_hdr_w    = 2.5;    // right angle header plastic depth across
+dp_hdr_h    = 2.5;    // plastic height above PCB top
+dp_pin_out  = 6.0;    // horizontal pin length past the plastic face
+dp_pin_zc   = 1.27;   // pin centre above PCB top
+dp_tail     = 1.2;    // trimmed solder tail under the PCB
+dp_dup_l    = 14.0;   // DuPont housing length
+dp_dup_h    = 2.54;
+dp_dup_gap  = 0.2;    // housing mouth to header plastic
+module dp_ghost_pico() {
+    color([0.05, 0.45, 0.2, 0.75]) difference() {
+        translate([dp_bx0, dp_by_s, dp_pcb_z0]) cube([pico_w, pico_l, pico_pcb]);
+        for (h = dp_holes()) translate([h[0], h[1], -1]) cylinder(d = pico_hole_d, h = 20, $fn = 24);
+    }
+    // parts on top: RP2040 + flash area, RF can at the antenna (south) end, BOOTSEL, micro USB north
+    color([0.12, 0.12, 0.12, 0.8]) {
+        translate([(dp_bx0 + dp_bx1) / 2 - 3.5, dp_by_s + 22, dp_pcb_top]) cube([7, 7, 1.0]);
+        translate([dp_bx0 + 4.1, dp_by_s + 7.6, dp_pcb_top]) cube([12.4, 10.5, 2.0]);
+        translate([(dp_bx0 + dp_bx1) / 2 - 1.7, dp_by_n - 11.9 - 2.25, dp_pcb_top]) cube([3.4, 4.5, 1.6]);
+    }
+    color([0.75, 0.75, 0.78, 0.85]) translate([(dp_bx0 + dp_bx1) / 2 - 4.0, dp_by_n - 5.0, dp_pcb_top]) cube([8.0, 5.0 + 1.0, 2.6]);
+    // M2x4 screws (head on the PCB top)
+    color([0.55, 0.55, 0.58]) for (h = dp_holes()) translate([h[0], h[1], dp_pcb_top]) cylinder(d = 3.8, h = 1.3, $fn = 32);
+}
+module dp_ghost_headers() {
+    for (sx = [-1, 1]) {
+        x0 = sx < 0 ? dp_bx0 : dp_bx1 - dp_hdr_w;
+        color([0.1, 0.1, 0.1, 0.85]) translate([x0, dp_pin_y(19) - 1.27, dp_pcb_top]) cube([dp_hdr_w, dp_pin_y(0) - dp_pin_y(19) + 2.54, dp_hdr_h]);
+        color([0.85, 0.7, 0.2]) for (k = [0 : 19]) {
+            yc = dp_pin_y(k);
+            xa = sx < 0 ? dp_bx0 - dp_pin_out : dp_bx1;
+            translate([xa, yc - 0.32, dp_pcb_top + dp_pin_zc - 0.32]) cube([dp_pin_out, 0.64, 0.64]);
+            xp = sx < 0 ? dp_bx0 + 0.6 : dp_bx1 - 0.6 - 0.64;
+            translate([xp, yc - 0.32, dp_pcb_z0 - dp_tail]) cube([0.64, 0.64, dp_tail + 0.01]);
+        }
+    }
+}
+// representative grouped housings: [side, first pin index k, pin count, colour]
+dp_dups = [
+    [-1, 0, 3, [0.85, 0.15, 0.15]], [-1, 3, 2, [0.1, 0.1, 0.1]], [-1, 6, 4, [0.95, 0.8, 0.1]], [-1, 11, 3, [0.15, 0.35, 0.85]], [-1, 15, 4, [0.2, 0.65, 0.25]],
+    [ 1, 0, 4, [0.9, 0.45, 0.1]],  [ 1, 4, 3, [0.1, 0.1, 0.1]], [ 1, 8, 2, [0.85, 0.15, 0.15]], [ 1, 11, 4, [0.95, 0.95, 0.95]], [ 1, 16, 3, [0.15, 0.35, 0.85]]
+];
+module dp_ghost_duponts(wires = true) {
+    for (d = dp_dups) {
+        sx = d[0];  ya = dp_pin_y(d[1]) + 1.27;  yb = dp_pin_y(d[1] + d[2] - 1) - 1.27;
+        xin = sx < 0 ? dp_bx0 - dp_dup_gap : dp_bx1 + dp_dup_gap;
+        x0 = sx < 0 ? xin - dp_dup_l : xin;
+        color([0.08, 0.08, 0.08, 0.9]) translate([x0, yb, dp_pcb_top + dp_pin_zc - dp_dup_h / 2]) cube([dp_dup_l, ya - yb, dp_dup_h]);
+        if (wires) color(d[3]) for (k = [d[1] : d[1] + d[2] - 1]) {
+            yc = dp_pin_y(k);
+            xw = sx < 0 ? x0 - 2.2 : x0 + dp_dup_l;   // short wire stub
+            translate([xw, yc, dp_pcb_top + dp_pin_zc]) rotate([0, 90, 0]) cylinder(d = 1.3, h = 2.2, $fn = 12);
+        }
+    }
+}
+module dp_ghosts() { dp_ghost_pico(); dp_ghost_headers(); dp_ghost_duponts(); }
+module dp_view_overview() { color([0.62, 0.8, 0.92, 0.85]) back(); dp_ghosts(); }
+module dp_view_closeup() { color([0.62, 0.8, 0.92, 0.9]) intersection() { back(); translate([2, -2, -1]) cube([86, 82, 20]); } dp_ghosts(); }
+module dp_view_section() {
+    // slab y 28.5 .. 30.5 across the tray, looking from the south
+    intersection() { color([0.62, 0.8, 0.92]) back(); translate([0, 28.5, -1]) cube([84, 2.0, 20]); }
+    intersection() { dp_ghosts(); translate([0, 28.5, -1]) cube([84, 2.0, 20]); }
+    color([0.15, 0.15, 0.15, 0.35]) translate([10, 28.5, z_backer_bot]) cube([70, 2.0, backer_t]);
+}
+if (part == "dp_overview") dp_view_overview();
+if (part == "dp_closeup") dp_view_closeup();
+if (part == "dp_section") dp_view_section();
