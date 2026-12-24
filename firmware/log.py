@@ -232,3 +232,150 @@ def _card_recover(card):
         return False
     finally:
         _card_busy = False
+
+
+HOLD_MS = 600
+ROW_MS = 400
+NUM_MS = 250
+_held = None
+_held_at = 0
+_hold_on = 0
+_step_at = 0
+_origin_title = 0
+_origin_page = 0
+hold_armed = 0
+_view = None
+
+
+def hold_press(key, now, title_i, page):
+    global _held, _held_at, _hold_on, _step_at, _origin_title, _origin_page
+    if key == "next" or key == "prev":
+        _held = key
+        _held_at = now
+        _hold_on = 0
+        _step_at = now
+        _origin_title = title_i
+        _origin_page = page
+    else:
+        _held = None
+
+
+def hold_poll(pins, view, now, held_ms, step_ms):
+    global _held, _hold_on, hold_armed
+    if _held is None or pins is None:
+        return None
+    down = 0
+    for item, pin in pins:
+        if item == _held and pin.value() == 0:
+            down = 1
+    if not down:
+        _held = None
+        return None
+    kind = 0
+    if view == "titles" or view == "page":
+        kind = 1
+    elif view == "shelf" or view == "settings" or view == "storage" or view == "profiles":
+        kind = 2
+    elif view == "refresh" or view == "sleep":
+        kind = 3
+    if not kind:
+        return None
+    fire = 0
+    if (not _hold_on) and held_ms >= HOLD_MS:
+        _hold_on = 1
+        if kind == 1 or (kind == 2 and step_ms >= ROW_MS) or (kind == 3 and step_ms >= NUM_MS):
+            fire = 1
+    elif _hold_on and kind == 2 and step_ms >= ROW_MS:
+        fire = 1
+    elif _hold_on and kind == 3 and step_ms >= NUM_MS:
+        fire = 1
+    if fire:
+        hold_armed = 1
+        return _held
+    return None
+
+
+def _hold_step(i, n, key):
+    if n <= 0:
+        return 0
+    if key == "next":
+        return 0 if i >= n - 1 else i + 1
+    if key == "prev":
+        return n - 1 if i <= 0 else i - 1
+    return i
+
+
+def finish_hold(view, key, profile_i, title_i, size_i, book, page, count, titles, files, profiles, nav, now):
+    global hold_armed, _step_at
+    import home
+    hold_armed = 0
+    changed = 0
+    if view == "titles" and titles:
+        group = _origin_title // 4
+        nxt = (group + 1) * 4 if key == "next" else (group - 1) * 4
+        if key == "prev" and group <= 0:
+            nxt = title_i
+        elif nxt < 0 or nxt >= len(titles):
+            nxt = title_i
+        if nxt != title_i:
+            title_i = nxt
+            changed = 1
+    elif view == "page" and count > 0:
+        nxt = _origin_page + (10 if key == "next" else -10)
+        if nxt < 0:
+            nxt = 0
+        if nxt >= count:
+            nxt = count - 1
+        if nxt != page:
+            page = nxt
+            nav["jump"] = 1
+            changed = 1
+    elif view == "shelf":
+        cur = nav.get("shelf", 0)
+        nxt = _hold_step(cur, len(home.TOP), key)
+        if nxt != cur:
+            nav["shelf"] = nxt
+            changed = 1
+    elif view == "settings":
+        cur = nav.get("set", 0)
+        nxt = _hold_step(cur, len(home.settings_rows(home.station_saved(nav.get("root", "/sd")))), key)
+        if nxt != cur:
+            nav["set"] = nxt
+            changed = 1
+    elif view == "storage":
+        n = 1
+        for title in titles:
+            n += len(files.get(title, ()))
+        cur = nav.get("store", 0)
+        nxt = _hold_step(cur, n, key)
+        if nxt != cur:
+            nav["store"] = nxt
+            changed = 1
+    elif view == "profiles":
+        nxt = _hold_step(profile_i, len(profiles), key)
+        if nxt != profile_i:
+            profile_i = nxt
+            changed = 1
+    elif view == "refresh":
+        cur = nav.get("draft", 10)
+        nxt = cur + (1 if key == "next" else -1)
+        if nxt < home.REFRESH_MIN:
+            nxt = home.REFRESH_MIN
+        if nxt > home.REFRESH_MAX:
+            nxt = home.REFRESH_MAX
+        if nxt != cur:
+            nav["draft"] = nxt
+            changed = 1
+    elif view == "sleep":
+        cur = nav.get("idle_draft", 5)
+        nxt = cur + (1 if key == "next" else -1)
+        if nxt < home.IDLE_MIN_MIN:
+            nxt = home.IDLE_MIN_MIN
+        if nxt > home.IDLE_MIN_MAX:
+            nxt = home.IDLE_MIN_MAX
+        if nxt != cur:
+            nav["idle_draft"] = nxt
+            changed = 1
+    if changed:
+        _step_at = now
+    return profile_i, title_i, size_i, view, book, page, count, changed

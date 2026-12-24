@@ -1259,7 +1259,7 @@ def _handle(conn, ident, found, notice):
                 _show(["Joining", fields["ssid"]])
             outcome = apply(
                 fields,
-                _ntp, _join, _pair,
+                _ntp, _join, None,
                 lambda obj: _save("wifi.json", obj),
                 lambda obj: _save("reader.json", obj),
                 ident,

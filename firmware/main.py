@@ -189,11 +189,9 @@ def _sector_ok(card):
 
 
 def mount_sd():
-    """Mount /sd. Return True, or the error to print.
-
-    Setup mounts the card before the book starts. A second mount is refused,
-    so an existing /sd is already success.
-    """
+    # Mount /sd. Return True, or the error to print.
+    # Setup mounts the card before the book starts. A second mount is refused,
+    # so an existing /sd is already success.
     try:
         os.listdir("/sd")
         return True
@@ -604,11 +602,9 @@ def _state_profile(root, profiles):
 
 
 def load_reader_state(root, profiles, files):
-    """(active name, profile dict, file, page index or None).
-
-    Migrates an old file that has only book and page, and no profile name,
-    into default when that file is already on the card.
-    """
+    # (active name, profile dict, file, page index or None).
+    # Migrates an old file that has only book and page, and no profile name,
+    # into default when that file is already on the card.
     if not profiles:
         return "", {}, "", None
     raw = _read_json(_join(root, "state.json"))
@@ -899,10 +895,8 @@ def _paint_mark(image, kind, x, y, polarity):
 
 
 def stamp(image, caption, battery, polarity, mark=""):
-    """Top margin in portrait space. The battery sits at the right.
-
-    A joined station or the setup radio draws its mark just left of the charge.
-    """
+    # Top margin in portrait space. The battery sits at the right.
+    # A joined station or the setup radio draws its mark just left of the charge.
     battery = battery or ""
     label = MARK_TEXT.get(mark, "")
     caption = clip_caption(caption or "", battery, mark if label else "")
@@ -1221,11 +1215,9 @@ def _menu_fit(count, height):
 
 
 def menu_layout(names, cursor, width=PORTRAIT_W, height=PORTRAIT_H):
-    """Centered boxes for a list. The selected row is marked.
-
-    A long list shows a window around the cursor. Text that does not fit
-    the box is cut. Each box is (x, y, w, h, label, selected).
-    """
+    # Centered boxes for a list. The selected row is marked.
+    # A long list shows a window around the cursor. Text that does not fit
+    # the box is cut. Each box is (x, y, w, h, label, selected).
     labels = []
     for name in names:
         labels.append("" if name is None else str(name))
@@ -1575,11 +1567,9 @@ def _missing(exc):
 
 
 def read_face(path, buf):
-    """True when path is one 184x276 cover bitmap. The bytes are read into buf.
-
-    False means the file is missing or the wrong size. A card error is raised
-    so the box is not drawn as a letter.
-    """
+    # True when path is one 184x276 cover bitmap. The bytes are read into buf.
+    # False means the file is missing or the wrong size. A card error is raised
+    # so the box is not drawn as a letter.
     try:
         handle = open(path, "rb")
     except OSError as exc:
@@ -1846,6 +1836,9 @@ def poll(pins, last):
         pressed["name"] = None
         if found is None and was.get(extra, 1) != 0:
             found = extra
+    if found is None:
+        import log
+        found = log.hold_poll(pins, log._view, _ticks(), _elapsed(_ticks(), log._held_at), _elapsed(_ticks(), log._step_at))
     return found
 
 
@@ -2006,6 +1999,8 @@ def _set_rows(root, nav):
 
 def _paint(panel, root, profiles, profile_i, titles, files, title_i, size_i, view, book, page, screens, kind, nav):
     # Merge the gap the last image left before this screen asks for another.
+    import log
+    log._view = view
     import gc
     gc.collect()
     caption = ""
@@ -2094,13 +2089,17 @@ def _size_cursor(pairs, size):
 
 
 def _press(profiles, profile_i, titles, files, title_i, size_i, view, book, page, count, key, places, many, nav=None, panel=None):
-    """Return profile, title, size, view, book, page, count, changed."""
+    # Return profile, title, size, view, book, page, count, changed.
     if nav is None:
         nav = {}
     shelf = nav.get("shelf", 0)
     set_i = nav.get("set", 0)
     draft = nav.get("draft", FULL_EVERY)
     top = "profiles" if many else "shelf"
+    import log
+    if log.hold_armed:
+        return log.finish_hold(view, key, profile_i, title_i, size_i, book, page, count, titles, files, profiles, nav, _ticks())
+    log.hold_press(key, _ticks(), title_i, page)
 
     def keep():
         nav["shelf"] = shelf
@@ -2486,12 +2485,9 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
         "resume": resume if resume else "",
         "last": {active: resume} if resume else {},
     }
-
     def _drop_press():
-        """An edge during this press belongs to it. A pin still low is the same hold.
-
-        The level stored for the next sample is read now, after the draw.
-        """
+        # An edge during this press belongs to it. A pin still low is the same hold.
+        # The level stored for the next sample is read now, after the draw.
         pressed["name"] = None
         if pins is None:
             return
@@ -2729,8 +2725,11 @@ def _run(root="/sd", presses=None, screens=None, panel=None, live=None):
             paint("full" if view == "titles" else "partial", True)
             _wrote(from_sleep)
         elif view == "page":
-            if _cold(panel):
+            jumped = nav.pop("jump", 0)
+            if jumped or _cold(panel):
                 kind = "full"
+                if jumped:
+                    partials = 0
             else:
                 kind, partials = plan(partials, every)
             if paint(kind, True):
