@@ -1798,6 +1798,8 @@ def make_cover():
     from machine import Pin
     reed = Pin(REED_GP, Pin.IN, Pin.PULL_UP)
     usb = Pin(USB_GP, Pin.IN)
+    import log
+    log._reed = reed
     return reed, usb
 
 

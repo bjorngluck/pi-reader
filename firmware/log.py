@@ -245,10 +245,24 @@ _origin_title = 0
 _origin_page = 0
 hold_armed = 0
 _view = None
+_reed = None
+
+
+def _shut():
+    reed = _reed
+    if reed is None:
+        return 0
+    try:
+        return reed.value() == 0
+    except Exception:
+        return 0
 
 
 def hold_press(key, now, title_i, page):
     global _held, _held_at, _hold_on, _step_at, _origin_title, _origin_page
+    if _shut():
+        _held = None
+        return
     if key == "next" or key == "prev":
         _held = key
         _held_at = now
@@ -262,6 +276,10 @@ def hold_press(key, now, title_i, page):
 
 def hold_poll(pins, view, now, held_ms, step_ms):
     global _held, _hold_on, hold_armed
+    if _shut():
+        _held = None
+        hold_armed = 0
+        return None
     if _held is None or pins is None:
         return None
     down = 0
