@@ -1,0 +1,19 @@
+#!/bin/bash
+# Exports the v0.4t STLs (one current design set, versions live in git): print pose (z=0 on the bed) into stl/, fit coupons beside the parts.
+cd "$(dirname "$0")"
+mkdir -p stl
+LOG=$(mktemp -d)
+ex(){ openscad -D "part=\"$1\"" -D 'echo_tables=false' -o "$2" pi_reader_case.scad > "$LOG/export_$1.log" 2>&1 || echo "FAILED $1"; grep -i "warn" "$LOG/export_$1.log" | head -2; }
+for p in back front bezel cover backer screen_pad battery_insert caps_black caps_white btnstrip_black btnstrip_white amigo_pwr_plunger coupon_btnstrip_black coupon_btnstrip_white coupon_back_corner coupon_corner coupon_bezel_corner coupon_button_front coupon_pad coupon_cover_corner coupon_cap_black coupon_cap_white; do
+  ex print_$p stl/$p.stl & done; wait
+# DuPont Pico base variant. stl/back.stl stays the soldered base (pico_dupont false).
+openscad -D "part=\"print_back\"" -D 'echo_tables=false' -D 'pico_dupont=true' -o stl/back_dupont.stl pi_reader_case.scad > "$LOG/export_back_dupont.log" 2>&1 || echo "FAILED back_dupont"; grep -i "warn" "$LOG/export_back_dupont.log" | head -2
+for c in amigo gauge hat_full switch; do ex cp_$c stl/coupon_fit_$c.stl & done; wait
+# v0.4s: zip tie anchor coupon (an 8 wide and a 5 wide anchor), printed floor down like the tray
+ex anchor_coupon stl/coupon_fit_zip_anchor.stl
+# v0.4n: the SD fit coupon is the signed off standalone sd_coupon.scad (not a tray cut)
+openscad -o stl/coupon_fit_sd.stl sd_coupon.scad > "$LOG/export_cp_sd.log" 2>&1 || echo "FAILED cp_sd"
+# v0.4o: the signed off Amigo PWR plunger coupon (pwr_coupon.scad)
+openscad -o stl/coupon_fit_pwr.stl pwr_coupon.scad > "$LOG/export_cp_pwr.log" 2>&1 || echo "FAILED cp_pwr"
+rm -rf "$LOG"
+ls -la stl

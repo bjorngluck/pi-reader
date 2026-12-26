@@ -9,11 +9,13 @@
 # restriction, subject to the MIT conditions in the Waveshare repository.
 # The software is provided as is, without warranty.
 #
-# Buffer convention: the Waveshare framebuffer is 1 = white. This driver's
-# display() and display_partial() keep that convention and invert on the way
-# to command 0x13, where the controller wants 1 = black.
-# EPBK pages are already 1 = black, so display_epbk() inverts relative to the
-# Waveshare buffer and writes those bytes to 0x13 unchanged.
+# Buffer convention: the Waveshare framebuffer is 1 = white. display()
+# inverts that on the way to command 0x13, where a full refresh wants 1 = black.
+# display_partial() writes its buffer straight to 0x13. In the e-Paper Python
+# driver, display_Partial inverts getbuffer (already 1 = black), so the bytes
+# on 0x13 are 1 = white: the inverse of a full refresh's 0x13.
+# EPBK pages are already 1 = black, so display_epbk() writes them to 0x13
+# unchanged.
 
 from machine import Pin, SPI
 import time
@@ -24,6 +26,9 @@ CS = 9
 DC = 8
 RST = 12
 BUSY = 13
+# GP1, active low. High or floating keeps the HAT rail off.
+PWR = 1
+ON_MS = 50
 
 WIDTH = 800
 HEIGHT = 480
@@ -38,13 +43,105 @@ class EPD:
         self.row_bytes = ROW_BYTES
         self.buf_bytes = BUF_BYTES
         self.partial_on = False
-        self.cs = Pin(CS, Pin.OUT, value=1)
+        self.alive = False
+        self.asleep = True
+        self.rail_on = False
+        self.needs_full = True
+        self.fresh = False
+        self.spi = None
+        self._clk = CLK
+        self._din = DIN
+        self._cs_n = CS
+        self._dc_n = DC
+        self._rst_n = RST
+        # Low until the rail is on. A high signal pin back-feeds the HAT.
         self.dc = Pin(DC, Pin.OUT, value=0)
-        self.rst = Pin(RST, Pin.OUT, value=1)
+        self.cs = Pin(CS, Pin.OUT, value=0)
+        self.rst = Pin(RST, Pin.OUT, value=0)
+        self.clk_pin = Pin(CLK, Pin.OUT, value=0)
+        self.din_pin = Pin(DIN, Pin.OUT, value=0)
         self.busy = Pin(BUSY, Pin.IN, Pin.PULL_UP)
-        self.spi = SPI(1, baudrate=4000000, polarity=0, phase=0,
-                       sck=Pin(CLK), mosi=Pin(DIN))
+        self.pwr = Pin(PWR, Pin.OUT, value=1)
+        self._open()
+
+    def _open(self):
+        """Turn the rail on. A stuck BUSY line still ends asleep, then the rail goes off."""
+        try:
+            self.power_on()
+        except Exception:
+            try:
+                self.power_off()
+            except Exception:
+                pass
+            raise
+
+    def power_on(self):
+        """GP1 low, wait for the rail, then reset and a full init."""
+        if getattr(self, "rail_on", False) and not getattr(self, "asleep", True):
+            return
+        self._lines_low()
+        if getattr(self, "pwr", None) is not None:
+            self.pwr.value(0)
+            time.sleep_ms(ON_MS)
+            self._spi_on()
+        self.rail_on = True
+        self.asleep = False
+        self.needs_full = True
         self.init()
+        self.fresh = True
+
+    def power_off(self):
+        """Deep sleep, wait until BUSY is idle, drop the signal pins, then GP1 high.
+
+        Never cuts the rail during a refresh. sleep() owns that wait.
+        A panel that is already in deep sleep is not sent another command.
+        """
+        if getattr(self, "rail_on", False) and not getattr(self, "asleep", False):
+            self.sleep()
+        self._lines_low()
+        if getattr(self, "pwr", None) is not None:
+            self.pwr.value(1)
+        self.rail_on = False
+        self.asleep = True
+        self.needs_full = True
+        self.fresh = False
+        self.partial_on = False
+
+    def _spi_on(self):
+        # SPI(1) defaults MISO to GP8, which is DC. Pass miso=None, then
+        # claim GP8 as an output.
+        self.spi = SPI(1, baudrate=4000000, polarity=0, phase=0,
+                       sck=Pin(self._clk), mosi=Pin(self._din), miso=None)
+        self.dc = Pin(self._dc_n, Pin.OUT, value=0)
+        self.cs = Pin(self._cs_n, Pin.OUT, value=1)
+
+    def _drive_low(self, pin):
+        if pin is None:
+            return
+        init = getattr(pin, "init", None)
+        if init is not None:
+            try:
+                init(Pin.OUT, value=0)
+                return
+            except Exception:
+                pass
+        pin.value(0)
+
+    def _lines_low(self):
+        spi = getattr(self, "spi", None)
+        if spi is not None:
+            deinit = getattr(spi, "deinit", None)
+            if deinit is not None:
+                try:
+                    deinit()
+                except Exception:
+                    pass
+            self.spi = None
+            if getattr(self, "_clk", None) is not None:
+                self.clk_pin = Pin(self._clk, Pin.OUT, value=0)
+                self.din_pin = Pin(self._din, Pin.OUT, value=0)
+        for name in ("dc", "cs", "rst", "clk_pin", "din_pin"):
+            self._drive_low(getattr(self, name, None))
 
     def send_command(self, command):
         self.dc.value(0)
@@ -77,15 +174,13 @@ class EPD:
         t0 = time.ticks_ms()
         self.send_command(0x12)
         time.sleep_ms(100)
-        while self.busy.value() == 0:
-            self.send_command(0x71)
-            time.sleep_ms(1)
-        ms = time.ticks_diff(time.ticks_ms(), t0)
-        time.sleep_ms(20)
-        return ms
+        self._wait_busy(15000)
+        return time.ticks_diff(time.ticks_ms(), t0)
 
     def init(self):
         self.partial_on = False
+        self.alive = False
+        self.asleep = False
         self.reset()
         self.send_command(0x06)
         self.send_data(0x17)
@@ -101,7 +196,12 @@ class EPD:
 
         self.send_command(0x04)
         time.sleep_ms(100)
-        self._wait_ready()
+        # A stuck BUSY line ignores later commands, and those commands keep
+        # it stuck. Stop here. The controller needs its power removed.
+        if not self._wait_ready():
+            self.alive = False
+            return 0
+        self.alive = True
 
         self.send_command(0x00)
         self.send_data(0x1F)
@@ -126,11 +226,16 @@ class EPD:
     def init_part(self):
         """Partial mode. Only on panels sold after 2023-10-24."""
         self.reset()
+        self.alive = False
+        self.asleep = False
         self.send_command(0x00)
         self.send_data(0x1F)
         self.send_command(0x04)
         time.sleep_ms(100)
-        self._wait_ready()
+        if not self._wait_ready():
+            self.alive = False
+            return 0
+        self.alive = True
         self.send_command(0xE0)
         self.send_data(0x02)
         self.send_command(0xE5)
@@ -139,10 +244,21 @@ class EPD:
         return 0
 
     def _wait_ready(self):
+        return self._wait_busy(5000)
+
+    def _wait_busy(self, timeout_ms):
+        """True when BUSY releases. OSError when the panel stays busy too long."""
+        if self.busy.value() != 0:
+            time.sleep_ms(20)
+            return True
+        t0 = time.ticks_ms()
         while self.busy.value() == 0:
+            if time.ticks_diff(time.ticks_ms(), t0) >= timeout_ms:
+                raise OSError("busy timeout")
             self.send_command(0x71)
             time.sleep_ms(20)
         time.sleep_ms(20)
+        return True
 
     def _rows(self, image, invert):
         row = self.row_bytes
@@ -154,6 +270,8 @@ class EPD:
 
     def display(self, image):
         """Full refresh. image is 48000 bytes, 1 = white."""
+        if not self.alive:
+            return 0
         if len(image) != self.buf_bytes:
             raise ValueError("need %d bytes" % self.buf_bytes)
         self.send_command(0x10)
@@ -164,6 +282,8 @@ class EPD:
 
     def display_epbk(self, image):
         """Full refresh of an EPBK page, 1 = black. 0x13 gets the bytes as stored."""
+        if not self.alive:
+            return 0
         if len(image) != self.buf_bytes:
             raise ValueError("need %d bytes" % self.buf_bytes)
         self.send_command(0x10)
@@ -175,9 +295,16 @@ class EPD:
     def display_partial(self, image, x, y, w, h):
         """Partial window. image is the window only, row-major, 1 = white.
 
+        A power cycle clears the controller, so this refuses until a full
+        refresh has run.
+
+        Those are the bytes Waveshare's Python display_Partial stores in 0x13
+        after inverting getbuffer. This method does not invert again.
         x and w are pixels and must be multiples of 8. The first call switches
         the controller into partial mode (init_part).
         """
+        if getattr(self, "needs_full", False) or not getattr(self, "rail_on", True):
+            raise OSError("full refresh required")
         if x % 8 or w % 8:
             raise ValueError("x and w must be multiples of 8")
         if x < 0 or y < 0 or x + w > self.width or y + h > self.height:
@@ -185,10 +312,13 @@ class EPD:
         wb = w // 8
         if len(image) != wb * h:
             raise ValueError("window buffer length")
+        if not self.alive:
+            return 0
         if not self.partial_on:
             self.init_part()
         xend = x + w
         yend = y + h
+        # Same CDI byte as epd7in5_V2 display_Partial. Sent here, not in init_part.
         self.send_command(0x50)
         self.send_data(0xA9)
         self.send_data(0x07)
@@ -205,15 +335,21 @@ class EPD:
         self.send_data(0x01)
         self.send_command(0x13)
         for row in range(h):
-            src = image[row * wb:(row + 1) * wb]
-            self.send_bytes(bytes(b ^ 0xFF for b in src))
+            self.send_bytes(image[row * wb:(row + 1) * wb])
         return self.refresh()
 
     def sleep(self):
+        """Deep sleep. A stuck BUSY line must not skip the power-off command."""
         self.send_command(0x50)
         self.send_data(0xF7)
         self.send_command(0x02)
-        self._wait_ready()
+        try:
+            self._wait_ready()
+        except OSError as exc:
+            if not exc.args or exc.args[0] != "busy timeout":
+                raise
         self.send_command(0x07)
         self.send_data(0xA5)
         self.partial_on = False
+        self.asleep = True
+        self.fresh = False

@@ -1,9 +1,14 @@
-# lightsleep, wake on the four buttons and the reed, then show the next page.
-# Prints press-to-page-shown ms. That interval starts in the pin handler and
-# ends when the full refresh has released BUSY, so it includes panel init.
+# lightsleep, then read the buttons. The first IRQ name is not the source.
 #
-# Buttons, to GND, internal pull-ups: prev GP14, next GP15, menu GP20, back GP21.
-# Reed (cover) GP7, to GND, internal pull-up. A change of the reed wakes too.
+# After lightsleep returns, wait about 20 ms and read GP14, GP26, GP20, GP21,
+# and GP7. Every pin that is low (value 0) is the source. If none are low,
+# print the IRQ name with an irq_only tag and sleep again. Do not turn a page.
+# press_to_page_ms starts when lightsleep returns and ends when BUSY releases.
+# A ticks_ms() sample inside the pin handler still reads the time sleep began.
+#
+# Buttons, to GND, internal pull-ups: prev GP14, next GP26, menu GP20, back GP21.
+# Next is physical pin 31. Reed (cover) GP7, to GND, internal pull-up.
+# A low reed is reported too.
 #
 # machine.lightsleep() with no timeout enters dormant mode. On current
 # MicroPython that path only arms the wireless host-wake pin, so the buttons
@@ -20,40 +25,73 @@ import epd75
 
 BUTTONS = (
     (14, "prev"),
-    (15, "next"),
+    (26, "next"),
     (20, "menu"),
     (21, "back"),
 )
 REED = (7, "reed")
+# Printed on every return from lightsleep, in this order.
+RAW_PINS = (14, 26, 20, 21, 7)
+DEBOUNCE_MS = 20
 SLEEP_MS = 3600000
+PRESS_MS = 20000
+PRESS_POLL_MS = 20
 
-pressed = {"t": None, "name": None}
+pressed = {"name": None}
 
 
 def on_edge(name):
     def handler(_pin):
-        if pressed["t"] is None:
-            pressed["t"] = time.ticks_ms()
+        if pressed["name"] is None:
             pressed["name"] = name
     return handler
 
 
+def arm(pin, name, trigger):
+    # Input and pull-up after any SPI claim, then the wake IRQ.
+    pin.init(mode=Pin.IN, pull=Pin.PULL_UP)
+    pin.irq(on_edge(name), trigger=trigger)
+    return pin
+
+
 def make_pins():
-    pins = []
+    """List of (gp, name, pin). The pin objects stay alive across lightsleep."""
+    items = []
     for gp, name in BUTTONS:
-        pin = Pin(gp, Pin.IN, Pin.PULL_UP)
-        pin.irq(on_edge(name), Pin.IRQ_FALLING)
-        pins.append(pin)
+        items.append((gp, name, arm(Pin(gp, mode=Pin.IN, pull=Pin.PULL_UP), name, Pin.IRQ_FALLING)))
     gp, name = REED
-    pin = Pin(gp, Pin.IN, Pin.PULL_UP)
-    pin.irq(on_edge(name), Pin.IRQ_FALLING | Pin.IRQ_RISING)
-    pins.append(pin)
-    return pins
+    items.append((gp, name, arm(
+        Pin(gp, mode=Pin.IN, pull=Pin.PULL_UP),
+        name,
+        Pin.IRQ_FALLING | Pin.IRQ_RISING,
+    )))
+    return items
 
 
-def disarm(pins):
-    for pin in pins:
+def disarm(items):
+    for _gp, _name, pin in items:
         pin.irq(handler=None)
+
+
+def read_levels(items):
+    by_gp = {}
+    for gp, _name, pin in items:
+        by_gp[gp] = pin.value()
+    return by_gp
+
+
+def low_names(values):
+    found = []
+    for gp, name in BUTTONS + (REED,):
+        if values[gp] == 0:
+            found.append(name)
+    return found
+
+
+def format_pins(values):
+    return "gp14=%d gp26=%d gp20=%d gp21=%d gp7=%d" % (
+        values[14], values[26], values[20], values[21], values[7],
+    )
 
 
 def show(epd, n, source):
@@ -64,6 +102,22 @@ def show(epd, n, source):
     fb.text("page %d" % n, 40, 200, 0)
     fb.text(source, 40, 220, 0)
     epd.display(buf)
+
+
+def watch_presses(pins, sleep_ms, ticks_ms, ticks_diff, emit):
+    """Print each new low edge for PRESS_MS. No lightsleep, so USB stays up."""
+    last = {}
+    for gp, _name, pin in pins:
+        last[gp] = pin.value()
+    t0 = ticks_ms()
+    while ticks_diff(ticks_ms(), t0) < PRESS_MS:
+        for gp, name, pin in pins:
+            level = pin.value()
+            if last[gp] != 0 and level == 0:
+                emit("press %s" % name)
+            last[gp] = level
+        sleep_ms(PRESS_POLL_MS)
+    emit("press window done")
 
 
 def meter_prompt():
@@ -79,6 +133,15 @@ def meter_prompt():
 
 
 def main():
+    print("mode press or sleep [press]")
+    mode = input().strip().lower()
+    if mode in ("", "press", "p"):
+        print("press names for %d s. no sleep." % (PRESS_MS // 1000))
+        pins = []
+        for gp, name in BUTTONS:
+            pins.append((gp, name, Pin(gp, mode=Pin.IN, pull=Pin.PULL_UP)))
+        watch_presses(pins, time.sleep_ms, time.ticks_ms, time.ticks_diff, print)
+        return
     meter_prompt()
     epd = epd75.EPD()
     page = 0
@@ -86,22 +149,31 @@ def main():
     print("page 0 shown")
     epd.sleep()
     while True:
-        pressed["t"] = None
         pressed["name"] = None
-        pins = make_pins()
+        items = make_pins()
         print("asleep")
         time.sleep_ms(200)
-        while pressed["t"] is None:
-            machine.lightsleep(SLEEP_MS)
-        name = pressed["name"]
-        t0 = pressed["t"]
-        disarm(pins)
+        # Drop an edge from the settle window. It is not a wake source.
+        pressed["name"] = None
+        machine.lightsleep(SLEEP_MS)
+        t0 = time.ticks_ms()
+        irq_name = pressed["name"]
+        time.sleep_ms(DEBOUNCE_MS)
+        values = read_levels(items)
+        print("pins %s" % format_pins(values))
+        lows = low_names(values)
+        disarm(items)
+        if not lows:
+            if irq_name:
+                print("source %s irq_only" % irq_name)
+            continue
+        source = "+".join(lows)
         page += 1
         epd.init()
-        show(epd, page, name)
+        show(epd, page, source)
         dt = time.ticks_diff(time.ticks_ms(), t0)
         print("press_to_page_ms %d" % dt)
-        print("source %s" % name)
+        print("source %s" % source)
         epd.sleep()
 
 

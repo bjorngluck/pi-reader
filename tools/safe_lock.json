@@ -1,0 +1,8 @@
+{
+  "note": "Hashes of the safe boot layer. The gate compares these files and never rewrites this lock. Change it only by editing this file.",
+  "files": {
+    "firmware/boot.py": "a213b7260e9244533cab19b1665231b66dac08c53e3cfdbbbac91d5d8870a005",
+    "firmware/update.py": "0dcaadc75ed88a0a03880131982597154c278d988754a7f604b223b6a9d61e79",
+    "firmware/guard.py": "3b4379d1c74487bef0957f4fc46616312dbd8f72b7047f8f48bb49ea1d2e3abd"
+  }
+}
