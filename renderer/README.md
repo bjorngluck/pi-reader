@@ -11,13 +11,13 @@ Local files only. Nothing here talks to any server.
 ```
 cd render-proto
 python3 -m venv .venv
-.venv/bin/pip install pillow beautifulsoup4 heatshrink2
+.venv/bin/pip install pillow beautifulsoup4 heatshrink2 pypdf
 ```
 
 Test input: Pride and Prejudice (Project Gutenberg ebook #1342, public
 domain), saved in `input/` as the illustrated EPUB3 (`pg1342-images.epub`),
 the no-images EPUB (`pg1342.epub`) and plain text UTF-8 (`pg1342.txt`).
-Any DRM-free EPUB or `.txt` works.
+Any DRM-free EPUB, `.txt`, or PDF with a text layer works. A scanned PDF that has no text is refused.
 
 Fonts in `fonts/` (all free licenses): Literata (OFL), DejaVu Serif
 (Bitstream Vera license), Terminus BDF 4.49.1 (OFL, see `fonts/Terminus-OFL.txt`).
@@ -51,6 +51,8 @@ Build defaults: mode `d`, DejaVu Serif 17 px, justified, margins 36/40/28/40
 placeholder` draws a box with the alt text, `--images skip` drops them),
 `--orientation portrait` (the default) lays out 480x800 and rotates into the
 native 800x480 buffer. `--orientation landscape` lays out 800x480 directly.
+`--rotate 180` (the default) turns that native page before packing so it is
+upright on the panel. `--rotate 0` skips that turn.
 
 Measurements and determinism check (writes `results/bench.json`, about 3 min):
 

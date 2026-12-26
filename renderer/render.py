@@ -3,6 +3,7 @@
 
 Default layout is portrait 480x800, rotated 90 degrees into the native
 800x480 panel buffer. `--orientation landscape` lays out 800x480 directly.
+`--rotate 180` (the default) turns that native page before packing.
 
 Subcommands:
   preview  render the first N pages in several modes to PNG + raw 1bpp buffers
@@ -28,7 +29,7 @@ import zipfile
 from xml.etree import ElementTree as ET
 
 from bs4 import BeautifulSoup, NavigableString, Comment, Tag
-from PIL import Image, ImageDraw, ImageFont, features
+from PIL import Image, ImageDraw, ImageFont, ImageOps, features
 from PIL import BdfFontFile
 import PIL
 
@@ -246,14 +247,8 @@ def parse_epub(path):
     return sink.blocks, images
 
 
-def parse_txt(path):
-    text = open(path, encoding="utf-8-sig").read().replace("\r\n", "\n")
-    m = re.search(r"^\*\*\* ?START OF.*$", text, re.M)
-    if m:
-        text = text[m.end():]
-    m = re.search(r"^\*\*\* ?END OF.*$", text, re.M)
-    if m:
-        text = text[:m.start()]
+def blocks_from_text(text):
+    """Paragraphs, chapter headings, and illustration captions."""
     blocks = []
     for para in re.split(r"\n\s*\n", text):
         p = " ".join(line.strip() for line in para.strip().split("\n")).strip()
@@ -268,12 +263,45 @@ def parse_txt(path):
             blocks.append(("caption", p))
         else:
             blocks.append(("p", p))
+    return blocks
+
+
+def parse_txt(path):
+    text = open(path, encoding="utf-8-sig").read().replace("\r\n", "\n")
+    m = re.search(r"^\*\*\* ?START OF.*$", text, re.M)
+    if m:
+        text = text[m.end():]
+    m = re.search(r"^\*\*\* ?END OF.*$", text, re.M)
+    if m:
+        text = text[:m.start()]
+    return blocks_from_text(text), {}
+
+
+def parse_pdf(path):
+    """Text from a PDF. A scan with no text layer cannot be converted."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        raise SystemExit("pypdf")
+    reader = PdfReader(path)
+    parts = []
+    for page in reader.pages:
+        extracted = page.extract_text() or ""
+        extracted = extracted.strip()
+        if extracted:
+            parts.append(extracted)
+    blocks = blocks_from_text("\n\n".join(parts))
+    if not blocks:
+        raise SystemExit("pdf has no text")
     return blocks, {}
 
 
 def load_input(path):
-    if path.lower().endswith(".epub"):
+    lower = path.lower()
+    if lower.endswith(".epub"):
         return parse_epub(path)
+    if lower.endswith(".pdf"):
+        return parse_pdf(path)
     return parse_txt(path)
 
 
@@ -545,6 +573,22 @@ def to_native(img1, portrait):
     return img1
 
 
+def page_rotate(img, rotate=180):
+    """Rotate the native 800x480 page. Default 180 is upright on the panel."""
+    if rotate == 0:
+        return img
+    if rotate == 180:
+        return img.transpose(Image.Transpose.ROTATE_180)
+    raise SystemExit("rotate must be 0 or 180")
+
+
+def rotate_of(args):
+    value = getattr(args, "rotate", 180)
+    if value not in (0, 180):
+        raise SystemExit("rotate must be 0 or 180")
+    return value
+
+
 def make_layout(args, mode):
     fonts = FontSet(mode, ttf=args.font, size=args.size, line_spacing=args.line_spacing,
                     bdf_size=args.bdf_size)
@@ -564,7 +608,9 @@ def cmd_preview(args):
         if args.chapter:
             start = toc[args.chapter - 1][0]
         for i in range(start, min(start + args.pages, len(pages))):
-            img = to_native(lay.render(pages[i], i + 1, len(pages), mode), is_portrait(args))
+            img = page_rotate(
+                to_native(lay.render(pages[i], i + 1, len(pages), mode), is_portrait(args)),
+                rotate_of(args))
             base = os.path.join(args.out, f"mode-{mode}_p{i + 1:03d}")
             img.save(base + ".png", optimize=False)
             img.resize((NATIVE_W * 2, NATIVE_H * 2), Image.Resampling.NEAREST).save(base + "_2x.png")
@@ -574,6 +620,23 @@ def cmd_preview(args):
             assert os.path.getsize(base + ".bin") == 48000
         report[mode] = {"font": fonts.desc, "pages": len(pages)}
     print(json.dumps(report, indent=2))
+
+
+def cover_bits(path):
+    """Shelf cover: crop to 184x276, Floyd-Steinberg to 1 bit. Upright, rows MSB first, 1 = white."""
+    im = ImageOps.exif_transpose(Image.open(path))
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+        im = Image.alpha_composite(bg, im)
+    im = ImageOps.fit(im.convert("L"), (bookfmt.COVER_W, bookfmt.COVER_H), Image.Resampling.LANCZOS)
+    return im.convert("1", dither=Image.Dither.FLOYDSTEINBERG).tobytes()
+
+
+def cmd_cover(args):
+    block = bookfmt.COVER_HEAD.pack(bookfmt.COVER_MAGIC, bookfmt.COVER_W, bookfmt.COVER_H) + cover_bits(args.input)
+    with open(args.output, "wb") as handle:
+        handle.write(block)
 
 
 def build(args):
@@ -587,7 +650,9 @@ def build(args):
     raws, times = [], []
     for i, pg in enumerate(pages):
         t0 = time.perf_counter()
-        img = to_native(lay.render(pg, i + 1, len(pages), args.mode), is_portrait(args))
+        img = page_rotate(
+            to_native(lay.render(pg, i + 1, len(pages), args.mode), is_portrait(args)),
+            rotate_of(args))
         raws.append((page_to_raw(img, args.polarity), pg["anchor"], pg["start_char"]))
         times.append(time.perf_counter() - t0)
     src_hash = hashlib.sha256(open(args.input, "rb").read()).hexdigest()
@@ -603,14 +668,16 @@ def build(args):
         "justify": int(not args.ragged),
         "images": args.images,
         "orientation": "portrait" if is_portrait(args) else "landscape",
+        "rotate": rotate_of(args),
         "pillow": PIL.__version__,
         "freetype": features.version("freetype2"),
         "source_sha256": src_hash,
         "source_name": os.path.basename(args.input),
     }
     codec = bookfmt.CODEC_NAMES[args.codec]
+    cover = cover_bits(args.cover) if getattr(args, "cover", "") else None
     stats, size = bookfmt.write_book(args.output, raws, toc, params, codec, args.polarity,
-                                     book_id, args.hs_window, args.hs_lookahead)
+                                     book_id, args.hs_window, args.hs_lookahead, cover=cover)
     return {"pages": len(pages), "toc": toc, "page_sizes": stats, "file_size": size,
             "render_times": times, "t_parse": t_parse, "t_layout": t_layout,
             "raws": raws, "params": params}
@@ -637,6 +704,8 @@ def add_common(p):
     p.add_argument("--images", default="dither", choices=["dither", "placeholder", "skip"])
     p.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait",
                    help="portrait (default) lays out 480x800 and rotates into native 800x480; landscape lays out 800x480")
+    p.add_argument("--rotate", type=int, choices=(0, 180), default=180,
+                   help="rotate the native 800x480 page before packing. 180 is upright on the panel")
     p.add_argument("--polarity", type=int, default=bookfmt.POLARITY_BLACK_IS_1,
                    help="1 = bit set means black (controller native for 0x13), 0 = bit set means white")
 
@@ -661,7 +730,12 @@ def build_parser():
     p.set_defaults(font="dejavu", size=17)  # hinted TrueType: cleanest mono output
     p.add_argument("--hs-window", type=int, default=8)
     p.add_argument("--hs-lookahead", type=int, default=4)
+    p.add_argument("--cover", default="", help="png or jpg for the reader shelf")
     p.set_defaults(func=cmd_build)
+    p = sub.add_parser("cover")
+    p.add_argument("input")
+    p.add_argument("-o", "--output", required=True)
+    p.set_defaults(func=cmd_cover)
     return ap
 
 

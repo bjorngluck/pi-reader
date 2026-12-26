@@ -8,3 +8,6 @@ renderer/fonts/pil-cache/
 renderer/c/host_test
 *.epbk
 *.csv
+gateway/deploy/.env
+gateway/deploy/local/
+gateway/deploy/local/logs/

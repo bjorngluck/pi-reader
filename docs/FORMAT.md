@@ -14,6 +14,9 @@ the panel. All integers are little-endian. Offsets are absolute file offsets.
   rotated 90 degrees into this buffer. `--orientation landscape` lays the text
   out at 800 x 480 with no rotation. Render params record `orientation` as
   `portrait` or `landscape`.
+* `--rotate` then turns that whole 800 x 480 page before packing. The default
+  is 180, which is upright on the panel. `0` leaves the buffer as the
+  orientation step produced it. Render params record `rotate` as `0` or `180`.
 * Polarity is stored in the header. Default and recommended: `polarity = 1`,
   a set bit means BLACK.
 
@@ -35,7 +38,10 @@ Checked against the official Waveshare driver for the 7.5in V2 panel
   (comment: "in the e-paper world 0=white and 1=black"), `display()` sends
   `~image` to 0x10 and `image` to 0x13.
 * `Clear()` confirms it: 0x10 gets all 0xFF, 0x13 gets all 0x00, result is a
-  white screen. `display_Partial()` writes 0x13 only.
+  white screen. Python `display_Partial()` writes 0x13 only, after inverting
+  the 1=black buffer, so partial 0x13 is the inverse of full 0x13. The C
+  `Display_Part` does not invert: the paint buffer is already 1=white
+  (`WHITE` is 0xFF), and those bytes are what land on 0x13.
 
 So with polarity 1 the decoded bytes go to command 0x13 with no transform.
 The official full-refresh sequence also writes the bitwise inverse to 0x10;
@@ -123,7 +129,7 @@ be smaller than 48000 bytes, so `comp_len <= 48000` always.
 
 UTF-8 text, one `key=value` per line, keys sorted. v0 keys: `renderer`,
 `mode`, `font`, `font_size`, `line_spacing`, `margins_trbl`, `justify`,
-`images`, `orientation`, `pillow`, `freetype`, `source_sha256`,
+`images`, `orientation`, `rotate`, `pillow`, `freetype`, `source_sha256`,
 `source_name`. No timestamps, so identical input and params give identical
 bytes (verified by building twice and comparing sha256, see README).
 
@@ -194,10 +200,15 @@ The JSON object maps book-id hex (32 lowercase hex digits, the 16-byte
 ```
 
 On sync, compare each book on its own. The entry with the newest
-`last_read` wins.
+`last_read` wins. A page turned while the clock was unset is given
+the time of that sync first. A later time still wins.
 
 To switch size, open the other `<title>.s<px>.epbk` and show the last page
 whose `start_char` is less than or equal to the saved offset.
+
+## Shelf cover (optional)
+
+A book may end with a cover block at `file_size`: `EPCV`, u16 width 184, u16 height 276, then 6348 bytes, 23 bytes a row, MSB first, 1 = white, upright portrait. The block with its header is 6356 bytes. `file_size` stays the end of the page data, so a reader that does not know the block ignores it. The header and its CRC do not change.
 
 ## Not in v0 (candidates for v1)
 

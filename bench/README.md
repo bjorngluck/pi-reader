@@ -1,6 +1,12 @@
 # bench
 
-Pi Zero 2 W test of the Waveshare 7.5in V2 panel. Step 1 of the build order.
+The Zero 2 W rig is dropped. The official bench is the Pico 2 W reader: `mpremote run bench/pico/01_panel.py` through `04_gauge.py`. See `pico/README.md` and `TEST_PLAN.md`.
+
+`bench_refresh.py` below is legacy. It is not the bench gate.
+
+## Legacy: bench_refresh.py
+
+This script drove the Waveshare 7.5in V2 from a Pi Zero 2 W. That board is not part of the current bench.
 
 ## Panel note
 
@@ -10,7 +16,7 @@ check the panel revision before debugging code.
 
 ## Wiring
 
-The HAT plugs straight onto the 40 pin header of the Zero 2 W, no wires.
+Legacy only. The HAT plugged onto the 40 pin header, no wires.
 For reference, the HAT uses SPI0 and these BCM pins:
 
 | Signal | BCM pin | Physical |

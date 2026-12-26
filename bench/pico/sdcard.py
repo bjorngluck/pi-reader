@@ -23,6 +23,24 @@ _TOKEN_STOP_TRAN = const(0xFD)
 _TOKEN_DATA = const(0xFE)
 
 
+_bus = None
+
+
+def _bus_lock():
+    """One SPI transaction at a time. The daily post and a page read share the card."""
+    global _bus
+    if _bus is None:
+        try:
+            import _thread
+            _bus = _thread.allocate_lock()
+        except Exception:
+            _bus = False
+    if not _bus:
+        return None
+    _bus.acquire()
+    return _bus
+
+
 def _crc7(buf, n):
     crc = 0
     for i in range(n):
@@ -64,11 +82,16 @@ class SDCard:
         # init SPI bus; use low data rate for initialisation
         self.init_spi(100000)
 
-        # clock card at least 100 cycles with cs high
+        # CS stays high. 16 bytes is 128 clocks, more than the 74 the card
+        # needs after power-up or a soft reset.
         for i in range(16):
             self.spi.write(b"\xff")
 
-        # CMD0: init card; should return _R1_IDLE_STATE (allow 5 attempts)
+        # A Ctrl-D leaves the card inside CMD18. CMD12 stops that transfer
+        # before CMD0. An idle card may ignore it, so the result is discarded.
+        self.cmd(12, 0, skip1=True)
+
+        # CMD0: idle. Retry: the first try often loses to leftover clocks.
         for _ in range(5):
             if self.cmd(0, 0) == _R1_IDLE_STATE:
                 break
@@ -144,10 +167,10 @@ class SDCard:
         # create and send the command
         buf = self.cmdbuf
         buf[0] = 0x40 | cmd
-        buf[1] = arg >> 24
-        buf[2] = arg >> 16
-        buf[3] = arg >> 8
-        buf[4] = arg
+        buf[1] = (arg >> 24) & 0xFF
+        buf[2] = (arg >> 16) & 0xFF
+        buf[3] = (arg >> 8) & 0xFF
+        buf[4] = arg & 0xFF
         buf[5] = _crc7(buf, 5) | 0x01  # ensure stop bit is always set
         self.spi.write(buf)
 
@@ -179,15 +202,23 @@ class SDCard:
     def readinto(self, buf, release):
         self.cs(0)
 
-        # read until start byte (0xff)
-        for i in range(_CMD_TIMEOUT):
+        # A page read finds the token in the first few clocks. After a long
+        # write the card can stay busy for a fraction of a second, so the
+        # fast poll falls through to a slower wait. The slow wait yields so
+        # the network stack still runs during a book download.
+        for i in range(2048):
             self.spi.readinto(self.tokenbuf, 0xFF)
             if self.tokenbuf[0] == _TOKEN_DATA:
                 break
-            time.sleep_ms(1)
         else:
-            self.cs(1)
-            raise OSError("timeout waiting for response")
+            for i in range(500):
+                time.sleep_ms(1)
+                self.spi.readinto(self.tokenbuf, 0xFF)
+                if self.tokenbuf[0] == _TOKEN_DATA:
+                    break
+            else:
+                self.cs(1)
+                raise OSError("timeout waiting for response")
 
         # read data
         mv = self.dummybuf_memoryview
@@ -203,6 +234,25 @@ class SDCard:
             self.cs(1)
             self.spi.write(b"\xff")
 
+    def _wait_ready(self):
+        """Clock until the card leaves busy.
+
+        One Python call per byte makes a book-sized write take minutes.
+        A ready card answers on the first byte. A busy card is clocked a
+        sector at a time, the same way a page read avoids a sleep per sector.
+        """
+        self.spi.readinto(self.tokenbuf, 0xFF)
+        if self.tokenbuf[0] != 0:
+            return
+        buf = self.dummybuf
+        for _ in range(1000):
+            self.spi.readinto(buf, 0xFF)
+            if buf[0] != 0:
+                return
+        self.cs(1)
+        self.spi.write(b"\xff")
+        raise OSError("timeout waiting for response")
+
     def write(self, token, buf, release):
         self.cs(0)
 
@@ -213,14 +263,13 @@ class SDCard:
         self.spi.write(b"\xff")
 
         # check the response
-        if (self.spi.read(1, 0xFF)[0] & 0x1F) != 0x05:
+        self.spi.readinto(self.tokenbuf, 0xFF)
+        if (self.tokenbuf[0] & 0x1F) != 0x05:
             self.cs(1)
             self.spi.write(b"\xff")
             return
 
-        # wait for write to finish
-        while self.spi.read(1, 0xFF)[0] == 0:
-            pass
+        self._wait_ready()
 
         if release:
             self.cs(1)
@@ -230,14 +279,20 @@ class SDCard:
         self.cs(0)
         self.spi.read(1, token)
         self.spi.write(b"\xff")
-        # wait for write to finish
-        while self.spi.read(1, 0xFF)[0] == 0x00:
-            pass
+        self._wait_ready()
 
         self.cs(1)
         self.spi.write(b"\xff")
 
     def readblocks(self, block_num, buf):
+        lock = _bus_lock()
+        try:
+            return self._readblocks(block_num, buf)
+        finally:
+            if lock is not None:
+                lock.release()
+
+    def _readblocks(self, block_num, buf):
         # workaround for shared bus, required for (at least) some Kingston
         # devices, ensure MOSI is high before starting transaction
         self.spi.write(b"\xff")
@@ -271,6 +326,14 @@ class SDCard:
                 raise OSError(5)  # EIO
 
     def writeblocks(self, block_num, buf):
+        lock = _bus_lock()
+        try:
+            return self._writeblocks(block_num, buf)
+        finally:
+            if lock is not None:
+                lock.release()
+
+    def _writeblocks(self, block_num, buf):
         # workaround for shared bus, required for (at least) some Kingston
         # devices, ensure MOSI is high before starting transaction
         self.spi.write(b"\xff")

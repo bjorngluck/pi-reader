@@ -2,7 +2,7 @@
 
 Date: 2026-11-01 (v0.4 draft 2026-11-02). Case source: `case/pi_reader_case.scad` (OpenSCAD 2021.01). Status: v0.3 designed and clash tested in CAD, not printed yet. **v0.4 is a DRAFT, untested: do not print until the bench passes.** v0.4 changes only the Pico area, the wire harness and the access openings, see section 4a. **v0.4b (2026-11-02, this copy) is also a DRAFT, untested: do not print until the bench passes.** v0.4b removes the SD wall slot and the Pico USB opening, moves the SD shield inside next to the Pico, re-routes the harness (40 wires, 4437.7 mm routed, 5077.7 mm cut) and adds the battery power leads, see section 4b.
 
-> **v0.4p (2026-11-16, this copy) is the FINAL design.** The gauge uses the Pico Panel gauge mount turned 90 degrees with both JST plugs up (north), its bottom lined up with the Amigo, and the Amigo sits 2 mm further east (x 103.2 to 126.2). Wire bridges are closed (two legs and a flat roof, no support), 4 mm along the wire, about every 3 cm. The Amigo PWR plunger, tact switch pocket, HAT mount and microSD mount are signed off on printed coupons. Decisions 59 and 60. Print the fit coupons first, then the full set from `case/stl/print/`.
+> **v0.4p (2026-11-16, this copy) is the FINAL design.** The gauge uses the Pico Panel gauge mount turned 90 degrees with both JST plugs up (north), its bottom lined up with the Amigo, and the Amigo sits 2 mm further east (x 103.2 to 126.2). Wire bridges are closed (two legs and a flat roof, no support), 4 mm along the wire, about every 3 cm. The Amigo PWR plunger, tact switch pocket, HAT mount and microSD mount are signed off on printed coupons. Decisions 59 and 60. Print the fit coupons first, then the full set from `case/stl/`.
 
 > **v0.4j (2026-11-14, this copy) is a DRAFT, untested. DO NOT PRINT until the bench passes.** v0.4j moves the MAX17048 to the north courtyard, west of the Amigo (pads south, JST north toward the cell, STEMMA QT desoldered, decision 55), removes the v0.4i wire channels, and adds 15 printed bridge loops on the inner face of the back tray. 40 wires, 4063.2 mm routed, 4703.2 mm cut. The overall size stays 138.7 x 181 x 14.0.
 >
@@ -380,8 +380,11 @@ Pico 2 W pins (bench wiring v0, buttons and sensors are active low with internal
 
 | Function | Pico pins |
 | --- | --- |
-| e-ink HAT on SPI1 | GP11 DIN, GP10 CLK, GP9 CS, GP8 DC, GP12 RST, GP13 BUSY, VCC 3V3, GND |
+| e-ink HAT on SPI1 | GP11 DIN, GP10 CLK, GP9 CS, GP8 DC, GP12 RST, GP13 BUSY, VCC 3V3, GND. GP1 is EPD_PWR, active low, and switches the HAT 3V3 rail |
 | microSD on SPI0 | GP18 CLK, GP19 MOSI, GP16 MISO, GP17 CS, 3V3, GND |
+| MAX17048 gauge (I2C, 0x36) | GP4 SDA, GP5 SCL, 3V3, GND. The INT pin is not connected |
+| Buttons | prev GP14, next GP15 (physical pin 20), menu GP20, back GP21, other leg of each tact to GND |
+| Reed switch (MKA14103) | one lead to GP7 with internal pull-up, other lead to GND, wakes the Pico when the cover magnet moves away |
 | MAX17048 gauge (I2C, 0x36) | GP4 SDA, GP5 SCL, 3V3, GND, INT optional to GP22 |
 | Buttons | prev GP14, next GP15, menu GP20, back GP21, other leg of each tact to GND |
 | USB present sense | Amigo 5V pad through a 100k / 100k divider to GP6 (v0.4 draft) |
@@ -391,14 +394,14 @@ Power chain: LiPo 2800 mAh (protected cell) to the MAX17048 plug A (lead L01 and
 
 ## 8. Runtime math
 
-From `architecture.md`: the Pico deep sleeps between page turns. Runtime in hours is the cell capacity divided by the average current.
+From `architecture.md`: between page turns the Pico uses timed `lightsleep`, not deep sleep. Runtime in hours is the cell capacity divided by the average current.
 
 | Average current | Runtime from 2800 mAh |
 | --- | --- |
 | 5 mA | 2800 / 5 = 560 h, about 23 days (about 3 weeks) |
 | 1 mA | 2800 / 1 = 2800 h, about 117 days (about 4 months) |
 
-For comparison a Pi Zero 2 W gets about 12 to 16 h from 10.4 Wh. Not included and not measured yet: Amigo Pro quiescent current, gauge current, Wi-Fi sync (state-only sync estimated under 1 mAh a day, a new book about 1 to 2 mAh), cell self discharge and the usable fraction of the cell. Treat the table as an upper bound until the bench current test (`bench/TEST_PLAN.md`) is done.
+For comparison a Pi Zero 2 W gets about 12 to 16 h from 10.4 Wh. Not included and not measured yet: Amigo Pro quiescent current, gauge current, Wi-Fi sync (state-only sync estimated under 1 mAh a day, a new book about 1 to 2 mAh), cell self discharge and the usable fraction of the cell. Treat the table as an upper bound. Sleep current is not part of the bench.
 
 ## 9. Print guide
 
