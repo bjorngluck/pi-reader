@@ -1,10 +1,10 @@
 # Gateway
 
-HTTPS update service for one reader. It serves a directory that `publish` wrote, records `POST /report`, and swaps a one-time pairing code for a per-reader HMAC key.
+HTTPS update and book service for one reader. It serves a directory that `publish` wrote, records `POST /report`, stores books and profiles, and swaps a one-time pairing code for a per-reader HMAC key.
 
 The certificate is a wildcard (or any other certificate) dropped into `/certs` by something outside this process. This service does not speak ACME. When the cert or key file mtime changes, or the process receives SIGHUP, it reloads the TLS context.
 
-Books are not in this milestone. The closed case has no SD slot and no USB, so this service is the field update path. USB flash (`./flash.sh`) is only for an open board, and it does not copy credentials.
+The closed case has no SD slot and no USB, so this service is the field update and book path. USB flash (`./flash.sh`) is only for an open board, and it does not copy credentials. Books, `/ui` pages, upload, profiles, and progress are current.
 
 Name: `gateway.example.com`. Default listen port: `10443`.
 
@@ -33,7 +33,7 @@ python3 tools/publish.py pair
 python3 tools/publish.py --src DIR --dest /srv/pi-reader/releases --key /srv/pi-reader/reader.key --channel dev
 ```
 
-`DIR` is the tree to ship. The reader posts a pairing code to `/pair` during phone setup, then stores the returned key on the card. Do not pass `app`. `./flash.sh` copies the setup code and the public roots. It does not copy `wifi.json` or `reader.json`.
+`DIR` is the tree to ship. Use `--src firmware`. The reader posts a pairing code to `/pair` during phone setup, then stores the returned key on the card. `./flash.sh` copies the setup code and the public roots. It does not copy `wifi.json` or `reader.json`.
 
 In Compose, the same entrypoint:
 

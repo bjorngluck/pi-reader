@@ -380,7 +380,7 @@ Pico 2 W pins (bench wiring v0, buttons and sensors are active low with internal
 
 | Function | Pico pins |
 | --- | --- |
-| e-ink HAT on SPI1 | GP11 DIN, GP10 CLK, GP9 CS, GP8 DC, GP12 RST, GP13 BUSY, VCC 3V3, GND. GP1 is EPD_PWR, active low, and switches the HAT 3V3 rail |
+| e-ink HAT on SPI1 | GP11 DIN, GP10 CLK, GP9 CS, GP8 DC, GP12 RST, GP13 BUSY, VCC 3V3, GND. GP1 is EPD_PWR, active high, and switches the HAT 3V3 rail |
 | microSD on SPI0 | GP18 CLK, GP19 MOSI, GP16 MISO, GP17 CS, 3V3, GND |
 | MAX17048 gauge (I2C, 0x36) | GP4 SDA, GP5 SCL, 3V3, GND. The INT pin is not connected |
 | Buttons | prev GP14, next GP15 (physical pin 20), menu GP20, back GP21, other leg of each tact to GND |
