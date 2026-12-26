@@ -13,7 +13,7 @@
 Instead:
 
 1. Email the maintainer via the address listed on [github.com/bjorngluck](https://github.com/bjorngluck), **or**
-2. Use [GitHub private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability) on [bjorngluck/pi-reader](https://github.com/bjorngluck/pi-reader) if enabled for the repository.
+2. Use [GitHub private vulnerability reporting](https://github.com/bjorngluck/pi-reader/security/advisories/new) on [bjorngluck/pi-reader](https://github.com/bjorngluck/pi-reader).
 
 Include:
 
