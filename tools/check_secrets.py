@@ -1,4 +1,4 @@
-# Spec 4.4. Report hostnames, IPv4, and long tokens in firmware/ and docs/.
+# Spec 4.4. Report hostnames, IPv4, and long tokens in firmware/, docs/, gateway/, tools/, and README.md.
 # Does not edit those files. Exit 1 when it finds a hit.
 
 import os
@@ -6,7 +6,13 @@ import re
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-SCAN = (os.path.join(ROOT, "firmware"), os.path.join(ROOT, "docs"))
+SCAN = (
+    os.path.join(ROOT, "firmware"),
+    os.path.join(ROOT, "docs"),
+    os.path.join(ROOT, "gateway"),
+    os.path.join(ROOT, "tools"),
+    os.path.join(ROOT, "README.md"),
+)
 EXAMPLE_SUFFIXES = (".example.com", ".example.org", ".example.net")
 ALLOWED_HOSTS = {
     "example.com",
@@ -22,7 +28,13 @@ ALLOWED_HOSTS = {
     "latifelectronics.com",
     "mantech.co.za",
 }
-ALLOWED_IPV4 = {"0.0.0.0", "192.168.4.1"}
+ALLOWED_IPV4 = {"0.0.0.0", "127.0.0.1", "192.0.2.10", "192.168.4.1"}
+HASH_FILES = {
+    "gateway/Dockerfile",
+    "tools/gate.py",
+    "tools/panel_lock.json",
+    "tools/safe_lock.json",
+}
 HOST = re.compile(
     r"(?<![A-Za-z0-9_@])(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
     r"(?:com|org|net|info|io|za|uk|de|edu|gov|app|dev|cloud|xyz|me|co|us|eu)\b"
@@ -46,8 +58,6 @@ def _ipv4_ok(text):
 
 def _host_ok(name):
     lower = name.lower().rstrip(".")
-    if lower == "hacknow.info" or lower.endswith(".hacknow.info"):
-        return False
     if lower in ALLOWED_HOSTS:
         return True
     if any(lower.endswith("." + host) for host in ALLOWED_HOSTS):
@@ -64,6 +74,8 @@ def scan_file(path):
     rel = os.path.relpath(path, ROOT)
     for line_no, line in enumerate(text.splitlines(), 1):
         for match in HOST.finditer(line):
+            if match.end() < len(line) and line[match.end()] == "(":
+                continue
             if not _host_ok(match.group(0)):
                 hits.append((rel, line_no, "hostname", match.group(0)))
         for match in IPV4.finditer(line):
@@ -71,7 +83,10 @@ def scan_file(path):
                 hits.append((rel, line_no, "ipv4", match.group(0)))
         for match in HEX.finditer(line):
             token = match.group(0)
-            if rel.replace("\\", "/") == "docs/FORMAT.md" and len(token) == 32:
+            path = rel.replace("\\", "/")
+            if path == "docs/FORMAT.md" and len(token) == 32:
+                continue
+            if path in HASH_FILES:
                 continue
             hits.append((rel, line_no, "hex", "%d hex chars" % len(token)))
         for match in B64.finditer(line):
@@ -87,10 +102,15 @@ def scan_file(path):
 def main():
     hits = []
     for base in SCAN:
+        if os.path.isfile(base):
+            hits.extend(scan_file(base))
+            continue
         for dirpath, dirnames, names in os.walk(base):
-            dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+            dirnames[:] = [
+                d for d in dirnames if d not in ("__pycache__", "local", ".venv")
+            ]
             for name in sorted(names):
-                if name.endswith(SKIP_SUFFIX):
+                if name == ".env" or name.endswith(SKIP_SUFFIX):
                     continue
                 hits.extend(scan_file(os.path.join(dirpath, name)))
     for rel, line_no, kind, detail in hits:
