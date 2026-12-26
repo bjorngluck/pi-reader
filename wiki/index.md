@@ -29,6 +29,7 @@ Star the project, join the discussion, or open an issue.
 </figure>
 
 <p>
+<a href="https://pi-reader-docs.hacknow.info/"><img alt="Release v0.1.0" src="https://img.shields.io/badge/release-v0.1.0-green.svg"></a>
 <a href="https://github.com/bjorngluck/pi-reader/blob/main/LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
 <a href="https://pi-reader-docs.hacknow.info/"><img alt="Docs wiki" src="https://img.shields.io/badge/docs-wiki-red.svg"></a>
 <a href="https://github.com/bjorngluck/pi-reader/discussions"><img alt="Discussions" src="https://img.shields.io/badge/Discussions-github-blue.svg"></a>
@@ -39,6 +40,8 @@ Star the project, join the discussion, or open an issue.
 
 | | |
 |---|---|
+| **Version** | **0.1.0**. Public source tree and this wiki. Reader firmware updates use the integer version on the gateway manifest. |
+| **Next** | 0.2 adds real wiki images, build pictures, the full build components, and hardware buy links. |
 | **Source** | [github.com/bjorngluck/pi-reader](https://github.com/bjorngluck/pi-reader) |
 | **Docs (this site)** | [pi-reader-docs.hacknow.info](https://pi-reader-docs.hacknow.info/) |
 | **Support** | [GitHub Issues](https://github.com/bjorngluck/pi-reader/issues) |
