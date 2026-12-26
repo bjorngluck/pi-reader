@@ -3,6 +3,11 @@
 Pi Reader is a Pico 2 W, a 7.5 inch e-ink HAT, an SD card, and a 1S LiPo in a printed case.
 
 <figure class="ph-figure" markdown>
+  ![Pi Reader closed view](../assets/reader-closed.png)
+  <figcaption>Assembled Pi Reader (closed view).</figcaption>
+</figure>
+
+<figure class="ph-figure" markdown>
   ![Exploded case](../assets/exploded-iso.png)
   <figcaption>Exploded assembly.</figcaption>
 </figure>
