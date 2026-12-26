@@ -71,6 +71,8 @@ docker compose up -d --build
 - SD card on its own SPI bus for book files
 - 1S LiPo through the LiPo Amigo Pro, MAX17048 fuel gauge
 
+![Pi Reader closed view](wiki/assets/reader-closed.png)
+
 Parts, wiring, and print notes:
 
 - [docs/bom.md](docs/bom.md)
