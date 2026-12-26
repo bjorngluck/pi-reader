@@ -1,4 +1,6 @@
-# Spec 4.4. Report hostnames, IPv4, and long tokens in firmware/, docs/, gateway/, tools/, and README.md.
+# Spec 4.4. Report hostnames, IPv4, and long tokens in firmware/, docs/,
+# gateway/, tools/, wiki/, README.md, CONTRIBUTING.md, SECURITY.md,
+# AGENTS.md, CODE_OF_CONDUCT.md, and mkdocs.yml.
 # Does not edit those files. Exit 1 when it finds a hit.
 
 import os
@@ -11,7 +13,13 @@ SCAN = (
     os.path.join(ROOT, "docs"),
     os.path.join(ROOT, "gateway"),
     os.path.join(ROOT, "tools"),
+    os.path.join(ROOT, "wiki"),
     os.path.join(ROOT, "README.md"),
+    os.path.join(ROOT, "CONTRIBUTING.md"),
+    os.path.join(ROOT, "SECURITY.md"),
+    os.path.join(ROOT, "AGENTS.md"),
+    os.path.join(ROOT, "CODE_OF_CONDUCT.md"),
+    os.path.join(ROOT, "mkdocs.yml"),
 )
 EXAMPLE_SUFFIXES = (".example.com", ".example.org", ".example.net")
 ALLOWED_HOSTS = {
@@ -20,6 +28,12 @@ ALLOWED_HOSTS = {
     "example.net",
     "localhost",
     "github.com",
+    "pi-reader-docs.hacknow.info",
+    "img.shields.io",
+    "micropython.org",
+    "python.org",
+    "buymeacoffee.com",
+    "contributor-covenant.org",
     "pool.ntp.org",
     "time.cloudflare.com",
     "pishop.co.za",
@@ -107,7 +121,9 @@ def main():
             continue
         for dirpath, dirnames, names in os.walk(base):
             dirnames[:] = [
-                d for d in dirnames if d not in ("__pycache__", "local", ".venv")
+                d
+                for d in dirnames
+                if d not in ("__pycache__", "local", ".venv", ".venv-docs", "site")
             ]
             for name in sorted(names):
                 if name == ".env" or name.endswith(SKIP_SUFFIX):

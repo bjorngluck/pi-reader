@@ -1,6 +1,6 @@
-# render-proto
+# renderer
 
-PC-side pre-render prototype for the DIY e-reader (Waveshare 7.5in V2,
+PC-side pre-render tools for the Pi Reader (Waveshare 7.5in V2,
 800x480, 1-bit black/white). Target: Pico 2 W that only decodes and streams
 pre-rendered pages; all layout and rendering happens here.
 
@@ -9,7 +9,7 @@ Local files only. Nothing here talks to any server.
 ## Setup
 
 ```
-cd render-proto
+cd renderer
 python3 -m venv .venv
 .venv/bin/pip install pillow beautifulsoup4 heatshrink2 pypdf
 ```

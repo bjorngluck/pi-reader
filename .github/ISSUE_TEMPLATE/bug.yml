@@ -1,0 +1,50 @@
+name: Bug report
+description: Report something that does not work as expected. This is the support path.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security issues go to the [security policy](https://github.com/bjorngluck/pi-reader/security/policy). Do not open a public issue for a vulnerability.
+
+        Strip secrets before you paste anything (Wi-Fi password, reader key, pairing code, TLS key).
+  - type: input
+    id: version
+    attributes:
+      label: Firmware or commit
+      description: Reader version, commit, or gateway note.
+      placeholder: "main"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw on the panel, serial, or gateway.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What was expected
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Enough detail for someone else to try the same thing. Name the button path.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or other context
+      description: Logs, photos of the panel, or environment notes. Strip secrets.
+      render: text
+    validations:
+      required: false

@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
 .venv/
+.venv-docs/
+site/
 renderer/input/
 renderer/out/
 renderer/results/

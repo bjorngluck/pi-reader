@@ -1,0 +1,188 @@
+# Pi Reader user + developer wiki
+# Build:  pip install -r requirements-docs.txt && mkdocs serve
+# Deploy: GitHub Actions to Pages
+# Workflow: .github/workflows/docs.yml · validate: mkdocs build --strict
+
+site_name: Pi Reader Docs
+site_description: Operator and developer documentation for the Pi Reader e-ink book reader.
+site_author: Björn Glück
+site_url: https://pi-reader-docs.hacknow.info/
+repo_url: https://github.com/bjorngluck/pi-reader
+repo_name: bjorngluck/pi-reader
+edit_uri: edit/main/wiki/
+docs_dir: wiki
+site_dir: site
+copyright: Copyright &copy; 2026 Björn Glück · MIT License
+
+theme:
+  name: material
+  custom_dir: wiki/overrides
+  logo: assets/exploded-iso.png
+  favicon: assets/exploded-iso.png
+  language: en
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.expand
+    - navigation.path
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - content.tooltips
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme)"
+      scheme: default
+      primary: red
+      accent: green
+      toggle:
+        icon: material/brightness-auto
+        name: System theme
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: red
+      accent: green
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: red
+      accent: green
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+  font:
+    text: Roboto
+    code: Roboto Mono
+  icon:
+    repo: fontawesome/brands/github
+    admonition:
+      note: material/information-outline
+      tip: material/lightbulb-outline
+      warning: material/alert-outline
+      danger: material/lightning-bolt
+      success: material/check-circle-outline
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search:
+      lang: en
+  - tags
+  - minify:
+      minify_html: true
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path:
+        - .
+        - wiki
+      check_paths: true
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.keys
+  - pymdownx.caret
+  - pymdownx.mark
+  - pymdownx.tilde
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/bjorngluck/pi-reader
+      name: GitHub
+    - icon: fontawesome/solid/comments
+      link: https://github.com/bjorngluck/pi-reader/discussions
+      name: Discussions
+    - icon: fontawesome/solid/circle-question
+      link: https://github.com/bjorngluck/pi-reader/issues
+      name: Issues
+    - icon: fontawesome/solid/heart
+      link: https://github.com/sponsors/bjorngluck
+      name: GitHub Sponsors
+    - icon: simple/buymeacoffee
+      link: https://www.buymeacoffee.com/bjorngluck
+      name: Buy Me a Coffee
+  generator: false
+
+nav:
+  - Home: index.md
+  - Support the project: support.md
+  - Getting started:
+      - Overview: getting-started/index.md
+      - Requirements: getting-started/requirements.md
+      - Flash the reader: getting-started/flash.md
+      - First boot and Wi-Fi: getting-started/setup.md
+      - Run the gateway: getting-started/gateway.md
+      - Reader scenarios: getting-started/scenarios.md
+  - Reading:
+      - Home menu: reading/home-menu.md
+      - Books and shelf: reading/books.md
+      - Page turns: reading/page-turns.md
+      - Profiles: reading/profiles.md
+      - Cover sleep and battery: reading/sleep-battery.md
+  - Hardware:
+      - Overview: hardware/index.md
+      - Bill of materials: hardware/bom.md
+      - Pins: hardware/pins.md
+      - Print and assembly: hardware/print.md
+      - Safety: hardware/safety.md
+  - Books:
+      - EPBK format: books/format.md
+      - PC renderer: books/renderer.md
+      - Upload and convert: books/upload.md
+  - Gateway:
+      - Overview: gateway/index.md
+      - TLS and pairing: gateway/tls-pairing.md
+      - Web pages: gateway/web.md
+      - Publish firmware: gateway/publish.md
+  - Updates:
+      - Check for updates: updates/check.md
+      - Trial install and restore: updates/trial.md
+  - Troubleshooting:
+      - Overview: troubleshooting/index.md
+      - Blank panel: troubleshooting/blank-panel.md
+      - Setup and join: troubleshooting/setup.md
+      - Sync and updates: troubleshooting/sync-updates.md
+      - Logs: troubleshooting/logs.md
+  - Developers:
+      - Overview: developers/index.md
+      - Architecture: developers/architecture.md
+      - Firmware contract: developers/firmware.md
+      - Testing: developers/testing.md
+      - Contributing docs: developers/contributing-docs.md
