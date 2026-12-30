@@ -366,6 +366,38 @@ def move_book(data_dir, src, dst, key):
     _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
 
 
+def remove_book(data_dir, name, key):
+    """Drop one book from a profile. The reader drops it on the next sync."""
+    if not _stem(name):
+        raise ValueError("Name must be 1 to 32 characters with no dots or slashes.")
+    if not _hex_key(key):
+        raise ValueError("That book is not on this profile.")
+    stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
+    profiles = stored.get("profiles")
+    if not isinstance(profiles, dict):
+        profiles = {}
+    if name not in profiles:
+        raise ValueError("That profile does not exist.")
+    source = profiles.get(name)
+    if not isinstance(source, dict) or key not in source:
+        raise ValueError("That book is not on this profile.")
+    del source[key]
+    removed, gone = _flags(stored)
+    source_marks = removed.get(name)
+    if not isinstance(source_marks, dict):
+        source_marks = {}
+    else:
+        source_marks = dict(source_marks)
+    source_marks[key] = 1
+    removed[name] = source_marks
+    stored["profiles"] = profiles
+    stored["removed"] = removed
+    stored["gone"] = gone
+    _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
+
+
 def delete_profile(data_dir, name):
     """Drop a profile, its progress, and its picture. The last one stays."""
     if not _stem(name):

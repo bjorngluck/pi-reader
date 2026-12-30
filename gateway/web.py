@@ -308,20 +308,29 @@ def profile_body(gateway, token, name):
         '<option value="%s">%s</option>' % (html.escape(item), html.escape(item))
         for item in others)
 
-    def move_cell(book):
-        if not others:
-            return "<td></td>"
-        form = (
+    def action_cell(book, show_move):
+        parts = []
+        if show_move and others:
+            parts.append((
+                '<form method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
+                '<input type="hidden" name="action" value="move">'
+                '<input type="hidden" name="name" value="%s">'
+                '<input type="hidden" name="book" value="%s">'
+                '<select name="to">%s</select> '
+                '<button type="submit">%s</button></form>'
+            ) % (
+                html.escape(token), html.escape(name), html.escape(book),
+                options, html.escape("Move")))
+        parts.append((
             '<form method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
-            '<input type="hidden" name="action" value="move">'
+            '<input type="hidden" name="action" value="remove">'
             '<input type="hidden" name="name" value="%s">'
             '<input type="hidden" name="book" value="%s">'
-            '<select name="to">%s</select> '
             '<button type="submit">%s</button></form>'
         ) % (
             html.escape(token), html.escape(name), html.escape(book),
-            options, html.escape("Move"))
-        return "<td>%s</td>" % form
+            html.escape("Remove")))
+        return "<td>%s</td>" % " ".join(parts)
 
     progress = []
     finished = []
@@ -335,12 +344,12 @@ def profile_body(gateway, token, name):
             label = "Unknown book " + key[:8] if isinstance(key, str) else "Unknown book"
             title_html = html.escape(label)
             count = None
-            move = "<td></td>"
+            move = action_cell(key, False) if isinstance(key, str) else "<td></td>"
         else:
             title, _path, count = info
             title_html = '<a href="/ui/book/%s">%s</a>' % (
                 html.escape(quote(title)), html.escape(title))
-            move = move_cell(key)
+            move = action_cell(key, True)
         page_ok = not isinstance(page, bool) and isinstance(page, int)
         if page_ok and count is not None:
             page_text = "page %d of %d" % (page + 1, count)
@@ -422,7 +431,7 @@ def check_profile_action(form):
         return None, "Bad form."
     action = form.get("action", ("", b""))[1].decode("utf-8", "replace").strip()
     name = form.get("name", ("", b""))[1].decode("utf-8", "replace").strip()
-    if action not in ("move", "delete", "edit"):
+    if action not in ("move", "delete", "edit", "remove"):
         return None, "Bad form."
     if not store._stem(name):
         return None, "Name must be 1 to 32 characters with no dots or slashes."
@@ -451,6 +460,11 @@ def check_profile_action(form):
         if sure != "1":
             return None, "Tick the box to delete."
         return {"action": "delete", "name": name}, ""
+    if action == "remove":
+        book = form.get("book", ("", b""))[1].decode("utf-8", "replace").strip()
+        if not store._hex_key(book):
+            return None, "That book is not on this profile."
+        return {"action": "remove", "name": name, "book": book}, ""
     book = form.get("book", ("", b""))[1].decode("utf-8", "replace").strip()
     dest = form.get("to", ("", b""))[1].decode("utf-8", "replace").strip()
     if not store._hex_key(book):

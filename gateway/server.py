@@ -522,6 +522,10 @@ def make_handler(gateway):
                                 gateway.data_dir, fields["new"],
                                 fields["picture"], fields["kind"])
                         where = "/ui/profile/" + quote(fields["new"])
+                    elif fields["action"] == "remove":
+                        store.remove_book(
+                            gateway.data_dir, fields["name"], fields["book"])
+                        where = "/ui/profile/" + quote(fields["name"])
                     else:
                         store.move_book(
                             gateway.data_dir, fields["name"], fields["to"], fields["book"])
