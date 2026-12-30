@@ -786,6 +786,33 @@ def save_web(data_dir, obj):
     _write(web_path(data_dir), json.dumps(obj).encode())
 
 
+def settings_path(data_dir):
+    return os.path.join(data_dir, "settings.json")
+
+
+def load_settings(data_dir):
+    return _read_json(settings_path(data_dir))
+
+
+def save_settings(data_dir, obj):
+    _write(settings_path(data_dir), json.dumps(obj).encode("utf-8"))
+
+
+def display_timezone(data_dir):
+    raw = load_settings(data_dir).get("timezone")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return "UTC"
+
+
+def save_timezone(data_dir, name):
+    obj = load_settings(data_dir)
+    if not isinstance(obj, dict):
+        obj = {}
+    obj["timezone"] = name
+    save_settings(data_dir, obj)
+
+
 def jobs_path(data_dir):
     return os.path.join(data_dir, "jobs.json")
 

@@ -9,6 +9,8 @@ import os
 import re
 import struct
 import time
+import zoneinfo
+from datetime import datetime
 from email import policy
 from email.parser import BytesParser
 from urllib.parse import quote
@@ -262,6 +264,7 @@ def _nav_links(active):
         ("jobs", "Jobs", "/ui/jobs"),
         ("devices", "Devices", "/ui/devices"),
         ("firmware", "Firmware", "/ui/firmware"),
+        ("settings", "Settings", "/ui/settings"),
     )
     nav = []
     for key, label, href in links:
@@ -417,9 +420,27 @@ def note_fail(addr, now):
     _fails[addr] = times
 
 
-def _utc(stamp):
-    parts = time.gmtime(int(stamp))
-    return "%04d-%02d-%02d %02d:%02d:%02d UTC" % parts[:6]
+def _display_zone(data_dir):
+    name = store.display_timezone(data_dir) if data_dir else "UTC"
+    try:
+        return zoneinfo.ZoneInfo(name)
+    except Exception:
+        return zoneinfo.ZoneInfo("UTC")
+
+
+def _utc(stamp, data_dir=None):
+    try:
+        stamp = int(stamp)
+    except (TypeError, ValueError):
+        stamp = 0
+    zone = _display_zone(data_dir)
+    try:
+        when = datetime.fromtimestamp(stamp, zone)
+    except (OverflowError, OSError, ValueError):
+        when = datetime.fromtimestamp(0, zoneinfo.ZoneInfo("UTC"))
+    label = when.tzname() or "UTC"
+    return "%04d-%02d-%02d %02d:%02d:%02d %s" % (
+        when.year, when.month, when.day, when.hour, when.minute, when.second, label)
 
 
 def page(title, active, body, refresh=0, theme="auto", here="/ui/books"):
@@ -687,7 +708,7 @@ def profile_body(gateway, token, name):
         else:
             page_text = "-"
             meter = '<span class="meter"><i style="width:0%"></i></span>'
-        when_text = _utc(when) if when else "-"
+        when_text = _utc(when, gateway.data_dir) if when else "-"
         cover = art
         if isinstance(key, str) and store._hex_key(key):
             cover = '<a href="#b-%s">%s</a>' % (html.escape(key), art)
@@ -821,10 +842,10 @@ def check_profile_action(form):
     return {"action": "move", "name": name, "book": book, "to": dest}, ""
 
 
-def _reader_when(seen):
+def _reader_when(seen, data_dir=None):
     if isinstance(seen, bool) or not isinstance(seen, int) or seen <= 0:
         return "-"
-    return _utc(seen)
+    return _utc(seen, data_dir)
 
 
 def _reader_firmware(version):
@@ -840,7 +861,7 @@ def _reader_books(card):
     return [item for item in files if isinstance(item, dict)]
 
 
-def _reader_facts(row):
+def _reader_facts(row, data_dir=None):
     card = row.get("card") if isinstance(row.get("card"), dict) else {}
     free = card.get("free")
     total = card.get("total")
@@ -856,7 +877,7 @@ def _reader_facts(row):
         '<p class="muted">%s %s</p>'
         '<p class="muted">%s</p>'
         '<p class="muted">%s</p>' % (
-            html.escape("Last sync"), html.escape(_reader_when(row.get("seen"))),
+            html.escape("Last sync"), html.escape(_reader_when(row.get("seen"), data_dir)),
             html.escape("Firmware"), html.escape(_reader_firmware(row.get("version"))),
             html.escape("%s free of %s" % (size_text(free), size_text(total))),
             html.escape("%d %s" % (count, word))),
@@ -878,7 +899,7 @@ def devices_body(gateway, message=""):
         return note + _card(_banner("No reader has posted yet.", "note"))
     tiles = []
     for row in rows:
-        facts, _books = _reader_facts(row)
+        facts, _books = _reader_facts(row, gateway.data_dir)
         tiles.append(
             '<a class="tile" href="/ui/device/%s"><div class="card tight">'
             '<p><strong>%s</strong></p>%s</div></a>' % (
@@ -892,7 +913,7 @@ def device_body(gateway, token, ident, message=""):
     row = store.reader_row(gateway.data_dir, ident)
     if row is None:
         return None
-    facts, books = _reader_facts(row)
+    facts, books = _reader_facts(row, gateway.data_dir)
     lines = [
         _banner(message),
         '<p><a href="/ui/devices">%s</a></p>' % html.escape("Devices"),
@@ -990,8 +1011,59 @@ def firmware_body(gateway):
         html.escape("Version %s" % version),
         html.escape("Channel %s" % channel),
         html.escape("%d files" % count),
-        html.escape(_utc(when)),
+        html.escape(_utc(when, gateway.data_dir)),
     ))
+
+
+def _timezone_choices():
+    try:
+        names = sorted(zoneinfo.available_timezones())
+    except Exception:
+        names = []
+    if "UTC" not in names:
+        names = ["UTC"] + names
+    return names
+
+
+def settings_body(gateway, token, message=""):
+    current = store.display_timezone(gateway.data_dir)
+    options = []
+    for name in _timezone_choices():
+        selected = " selected" if name == current else ""
+        options.append(
+            '<option value="%s"%s>%s</option>' % (
+                html.escape(name), selected, html.escape(name)))
+    form = (
+        '<form method="post" action="/ui/settings-action?t=%s" enctype="multipart/form-data">'
+        '<p><label>%s <select name="timezone">%s</select></label></p>'
+        '<p><button type="submit">%s</button></p></form>'
+    ) % (
+        html.escape(token),
+        html.escape("Timezone"),
+        "".join(options),
+        html.escape("Save"),
+    )
+    return "%s%s" % (
+        _banner(message),
+        _card(
+            "<h2>%s</h2><p>%s</p>%s" % (
+                html.escape("Timezone"),
+                html.escape("Current display timezone: %s" % current),
+                form)))
+
+
+def check_settings_action(form):
+    """Returns (fields, "") or (None, reason)."""
+    if form is None:
+        return None, "Bad form."
+    name = form.get("timezone", ("", b""))[1].decode("utf-8", "replace").strip()
+    try:
+        zones = zoneinfo.available_timezones()
+    except Exception:
+        zones = set()
+    if name not in zones:
+        return None, "That timezone is not available."
+    return {"timezone": name}, ""
 
 
 def parse_form(ctype, body):
@@ -1070,7 +1142,7 @@ def upload_body(gateway, token, message="", limit_mb=32):
         _modal("upload", "Upload", form, bool(message)))
 
 
-def jobs_body(rows):
+def jobs_body(rows, data_dir=None):
     if not rows:
         return _card(_banner("No uploads yet.", "note"))
     out = []
@@ -1087,7 +1159,7 @@ def jobs_body(rows):
         ]
         if error:
             bits.append('<p class="muted">%s</p>' % html.escape(error))
-        bits.append('<p class="muted">%s</p></div>' % html.escape(_utc(when)))
+        bits.append('<p class="muted">%s</p></div>' % html.escape(_utc(when, data_dir)))
         out.append("".join(bits))
     return "".join(out)
 

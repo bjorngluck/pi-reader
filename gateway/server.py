@@ -278,7 +278,7 @@ def make_handler(gateway):
             if path == "/ui/jobs":
                 queue = gateway.jobs()
                 self._ui_page(
-                    "Jobs", "jobs", web.jobs_body(queue.list()),
+                    "Jobs", "jobs", web.jobs_body(queue.list(), gateway.data_dir),
                     refresh=5 if queue.active() else 0)
                 return
             if path.startswith("/ui/cover/"):
@@ -314,6 +314,10 @@ def make_handler(gateway):
                 return
             if path == "/ui/firmware":
                 self._ui_page("Firmware", "firmware", web.firmware_body(gateway))
+                return
+            if path == "/ui/settings":
+                token = web.csrf_token(gateway.data_dir, self._ui_cookie())
+                self._ui_page("Settings", "settings", web.settings_body(gateway, token))
                 return
             self._send(404, b"", "text/plain")
 
@@ -363,6 +367,9 @@ def make_handler(gateway):
                 return
             if path == "/ui/device-action":
                 self._ui_device_action(length)
+                return
+            if path == "/ui/settings-action":
+                self._ui_settings_action(length)
                 return
             self._send(404, b"", "text/plain")
 
@@ -653,6 +660,54 @@ def make_handler(gateway):
             finally:
                 gateway.upload_lock.release()
             self._ui_go(where)
+
+        def _ui_settings_action(self, length):
+            if not self._ui_on():
+                return
+            cookie = self._ui_cookie()
+            if not web.valid_cookie(gateway.data_dir, cookie, gateway.now()):
+                self._drain(length)
+                self._ui_go("/ui/login")
+                return
+            query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            if not web.csrf_ok(gateway.data_dir, cookie, (query.get("t") or [""])[0]):
+                self._drain(length)
+                self._send(403, b"", "text/plain")
+                return
+            if length <= 0:
+                self._send(411, b"", "text/plain")
+                return
+            if length > BOOK_POST_MAX:
+                self._drain(length)
+                self._send(413, b"", "text/plain")
+                return
+            if not gateway.upload_lock.acquire(False):
+                self._drain(length)
+                self._send(503, b"", "text/plain")
+                return
+            token = web.csrf_token(gateway.data_dir, cookie)
+            try:
+                body = self.rfile.read(length)
+                form = web.parse_form(self.headers.get("Content-Type", ""), body)
+                fields, why = web.check_settings_action(form)
+                del body
+                if fields is None:
+                    self._ui_page(
+                        "Settings", "settings", web.settings_body(gateway, token, why),
+                        status=400)
+                    return
+                try:
+                    store.save_timezone(gateway.data_dir, fields["timezone"])
+                except OSError as exc:
+                    log.info("timezone save failed: %s", type(exc).__name__)
+                    self._ui_page(
+                        "Settings", "settings",
+                        web.settings_body(gateway, token, "The change failed."),
+                        status=500)
+                    return
+            finally:
+                gateway.upload_lock.release()
+            self._ui_go("/ui/settings")
 
         def _ui_upload(self, length):
             if not self._ui_on():
