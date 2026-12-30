@@ -279,7 +279,7 @@ def merge_progress(data_dir, incoming, card=None):
     if cleaned is not None:
         obj["card"] = cleaned
     readers = stored.get("readers")
-    if isinstance(readers, dict) and readers:
+    if isinstance(readers, dict):
         obj["readers"] = readers
     _write(progress_path(data_dir), json.dumps(obj).encode("utf-8"))
     return profiles
@@ -324,7 +324,8 @@ def default_reader_name(ident):
 
 def _reader_rows(stored):
     readers = stored.get("readers") if isinstance(stored, dict) else None
-    if not isinstance(readers, dict):
+    known = isinstance(readers, dict)
+    if not known:
         readers = {}
     rows = []
     for ident, row in readers.items():
@@ -348,7 +349,7 @@ def _reader_rows(stored):
             "seen": seen,
             "card": card,
         })
-    if not rows:
+    if not rows and not known:
         card = _clean_card(stored.get("card") if isinstance(stored, dict) else None)
         if card is not None:
             rows.append({
@@ -385,15 +386,6 @@ def note_reader(data_dir, reader, card, now):
     readers = stored.get("readers")
     if not isinstance(readers, dict):
         readers = {}
-    if not readers:
-        legacy = _clean_card(stored.get("card"))
-        if legacy is not None:
-            seen = 0
-            try:
-                seen = int(os.path.getmtime(progress_path(data_dir)))
-            except OSError:
-                seen = 0
-            readers["older"] = {"card": legacy, "version": 0, "seen": seen}
     ident = ""
     version = 0
     if isinstance(reader, dict):
@@ -443,6 +435,25 @@ def rename_reader(data_dir, ident, name):
         }
     row["name"] = name
     readers[ident] = row
+    stored["readers"] = readers
+    _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
+
+
+def forget_reader(data_dir, ident):
+    """Drop one reader row. The next progress post from that reader stores it again."""
+    if ident != "older":
+        ident = _reader_id(ident)
+    if not ident:
+        raise ValueError("That reader is not known.")
+    if reader_row(data_dir, ident) is None:
+        raise ValueError("That reader is not known.")
+    stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
+    readers = stored.get("readers")
+    if not isinstance(readers, dict):
+        readers = {}
+    readers.pop(ident, None)
     stored["readers"] = readers
     _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
 

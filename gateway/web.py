@@ -912,6 +912,7 @@ def device_body(gateway, token, ident, message=""):
                 html.escape(_book_title(name)), html.escape(size_text(size))))
     form = (
         '<form method="post" action="/ui/device-action?t=%s" enctype="multipart/form-data">'
+        '<input type="hidden" name="action" value="rename">'
         '<input type="hidden" name="id" value="%s">'
         '<p><label>%s <input name="name" maxlength="32" required value="%s"></label></p>'
         '<p><button type="submit">%s</button></p></form>'
@@ -923,6 +924,35 @@ def device_body(gateway, token, ident, message=""):
         html.escape("Save"),
     )
     lines.append(_card("<h2>%s</h2>%s" % (html.escape("Rename"), form)))
+    forget = (
+        '<div class="modal" id="forget">'
+        '<a class="back" href="#_" aria-label="%s"></a>'
+        '<div class="panel"><div class="modal-head"><h2>%s</h2>'
+        '<a class="close" href="#_">%s</a></div>'
+        '<div class="pick"><p><a class="btn danger" href="#c-forget">%s</a></p></div>'
+        '<div class="confirm" id="c-forget">'
+        '<form method="post" action="/ui/device-action?t=%s" enctype="multipart/form-data">'
+        '<input type="hidden" name="action" value="forget">'
+        '<input type="hidden" name="id" value="%s">'
+        '<p>%s</p>'
+        '<div class="confirm-acts">'
+        '<button class="danger" type="submit">%s</button>'
+        '<a class="btn cancel" href="#forget">%s</a>'
+        '</div></form></div></div></div>'
+    ) % (
+        html.escape("Close"),
+        html.escape(row["name"]),
+        html.escape("Close"),
+        html.escape("Forget this reader"),
+        html.escape(token),
+        html.escape(row["id"]),
+        html.escape("Forget %s? It comes back the next time this reader syncs." % row["name"]),
+        html.escape("Confirm"),
+        html.escape("Cancel"),
+    )
+    lines.append(
+        '<p><a class="btn danger" href="#forget">%s</a></p>%s' % (
+            html.escape("Forget this reader"), forget))
     return "".join(lines)
 
 
@@ -930,13 +960,18 @@ def check_device_action(form):
     """Returns (fields, "") or (None, reason)."""
     if form is None:
         return None, "Bad form."
+    action = form.get("action", ("", b""))[1].decode("utf-8", "replace").strip() or "rename"
     ident = form.get("id", ("", b""))[1].decode("utf-8", "replace").strip()
-    name = form.get("name", ("", b""))[1].decode("utf-8", "replace").strip()
     if ident != "older" and not store._reader_id(ident):
         return None, "That reader is not known."
+    if action == "forget":
+        return {"action": "forget", "id": ident}, ""
+    if action != "rename":
+        return None, "Bad form."
+    name = form.get("name", ("", b""))[1].decode("utf-8", "replace").strip()
     if not store.reader_name_ok(name):
         return None, "Name must be 1 to 32 characters."
-    return {"id": ident, "name": name}, ""
+    return {"action": "rename", "id": ident, "name": name}, ""
 
 
 def firmware_body(gateway):

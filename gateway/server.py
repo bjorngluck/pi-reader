@@ -625,6 +625,7 @@ def make_handler(gateway):
                 title = row["name"] if row else "Devices"
                 self._ui_page(title, "devices", body, status=status)
 
+            where = "/ui/devices"
             try:
                 body = self.rfile.read(length)
                 form = web.parse_form(self.headers.get("Content-Type", ""), body)
@@ -637,17 +638,21 @@ def make_handler(gateway):
                     show(why, guessed)
                     return
                 try:
-                    store.rename_reader(gateway.data_dir, fields["id"], fields["name"])
+                    if fields["action"] == "forget":
+                        store.forget_reader(gateway.data_dir, fields["id"])
+                    else:
+                        store.rename_reader(gateway.data_dir, fields["id"], fields["name"])
+                        where = "/ui/device/" + quote(fields["id"])
                 except ValueError as exc:
                     show(str(exc)[:200], fields["id"])
                     return
                 except OSError as exc:
-                    log.info("reader rename failed: %s", type(exc).__name__)
+                    log.info("reader change failed: %s", type(exc).__name__)
                     show("The change failed.", fields["id"], 500)
                     return
             finally:
                 gateway.upload_lock.release()
-            self._ui_go("/ui/device/" + quote(fields["id"]))
+            self._ui_go(where)
 
         def _ui_upload(self, length):
             if not self._ui_on():
