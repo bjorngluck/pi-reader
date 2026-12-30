@@ -13,6 +13,9 @@ from email import policy
 from email.parser import BytesParser
 from urllib.parse import quote
 
+THEME = "theme"
+THEME_MAX_AGE = 365 * 24 * 3600
+
 import gateway.books as books
 import gateway.jobs as jobs
 import gateway.store as store
@@ -23,53 +26,74 @@ _WINDOW = 300
 _LIMIT = 5
 _fails = {}
 _BOOK = re.compile(r"^(.+)\.s(\d+)\.epbk$")
+_LIGHT = (
+    "--bg:#e8edf3;--surface:#ffffff;--text:#111827;--muted:#5b6472;"
+    "--border:#a8b2c0;--nav:#dce3ed;--primary:#e60012;--accent:#00a651;"
+    "--danger:#dc2626;--on-danger:#ffffff;--active:rgba(0,166,81,0.10);"
+    "--err-bg:#fee2e2;--err-bd:#fecaca;--err-fg:#991b1b;"
+    "--note-bg:#dbeafe;--note-bd:#93c5fd;--note-fg:#1e40af;"
+    "--ok-bg:#d1fae5;--ok-bd:#a7f3d0;--ok-fg:#065f46;"
+)
+_DARK = (
+    "--bg:#0a0f1c;--surface:#111827;--text:#f1f3f5;--muted:#a1a1aa;"
+    "--border:#374151;--nav:#1e293b;--primary:#e60012;--accent:#00a651;"
+    "--danger:#f87171;--on-danger:#0a0f1c;--active:rgba(0,166,81,0.15);"
+    "--err-bg:rgba(185,28,28,0.25);--err-bd:#7f1d1d;--err-fg:#fca5a5;"
+    "--note-bg:rgba(59,130,246,0.2);--note-bd:#1e3a8a;--note-fg:#93c5fd;"
+    "--ok-bg:rgba(16,185,129,0.15);--ok-bd:#047857;--ok-fg:#6ee7b7;"
+)
 _STYLE = (
+    ":root{" + _LIGHT + "}"
+    "@media (prefers-color-scheme:dark){:root{" + _DARK + "}}"
+    "html.light{" + _LIGHT + "}"
+    "html.dark{" + _DARK + "}"
     "*{box-sizing:border-box}"
-    "body{margin:0;background:#e8edf3;color:#111827;"
+    "body{margin:0;background:var(--bg);color:var(--text);"
     "font-family:system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif;"
     "font-size:16px;line-height:1.45}"
     "nav{display:flex;flex-wrap:wrap;gap:0.25rem;align-items:center;"
-    "background:#dce3ed;border-bottom:1px solid #a8b2c0;padding:0.4rem 0.75rem;"
+    "background:var(--nav);border-bottom:1px solid var(--border);padding:0.4rem 0.75rem;"
     "overflow-x:auto;-webkit-overflow-scrolling:touch}"
     "nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 0.75rem;"
-    "color:#111827;text-decoration:none;border-radius:0.5rem;white-space:nowrap}"
-    "nav a.active{color:#e60012;font-weight:600;background:rgba(0,166,81,0.10)}"
-    "nav a[href=\"/ui/logout\"]{color:#dc2626;margin-left:auto}"
+    "color:var(--text);text-decoration:none;border-radius:0.5rem;white-space:nowrap}"
+    "nav a.active{color:var(--primary);font-weight:600;background:var(--active)}"
+    "nav .themes{margin-left:auto;display:inline-flex;align-items:center}"
+    "nav a[href=\"/ui/logout\"]{color:var(--danger)}"
     "main{max-width:64rem;margin:0 auto;padding:1rem}"
     "h1{font-size:1.5rem;margin:0 0 1rem}"
     "h2{font-size:1.15rem;margin:0 0 0.75rem}"
-    ".card{background:#fff;border:1px solid #a8b2c0;border-radius:0.75rem;"
+    ".card{background:var(--surface);border:1px solid var(--border);border-radius:0.75rem;"
     "padding:1rem;margin:0 0 1rem}"
     "p{margin:0 0 0.75rem}"
-    ".muted,p.none{color:#5b6472}"
-    "a{color:#111827}"
+    ".muted,p.none{color:var(--muted)}"
+    "a{color:var(--text)}"
     "table a{display:inline-flex;align-items:center;min-height:44px}"
     "table{width:100%;border-collapse:collapse}"
-    "td,th{border-bottom:1px solid #a8b2c0;padding:0.55rem 0.6rem;text-align:left;vertical-align:middle}"
-    "th{color:#5b6472;font-weight:600}"
+    "td,th{border-bottom:1px solid var(--border);padding:0.55rem 0.6rem;text-align:left;vertical-align:middle}"
+    "th{color:var(--muted);font-weight:600}"
     "img{max-width:100%;height:auto;border-radius:0.4rem}"
     "label{display:block;margin:0 0 0.75rem}"
     "input,select,button{font:inherit}"
     "input:not([type=checkbox]),select{width:100%;min-height:44px;padding:0.4rem 0.6rem;"
-    "border:1px solid #a8b2c0;border-radius:0.5rem;background:#fff;color:#111827}"
+    "border:1px solid var(--border);border-radius:0.5rem;background:var(--surface);color:var(--text)}"
     "input[type=file]{padding:0.45rem 0.5rem}"
     "input[type=checkbox]{width:1.15rem;height:1.15rem;min-height:0;margin-right:0.4rem}"
     "button{min-height:44px;padding:0.45rem 0.9rem;border:0;border-radius:0.5rem;"
-    "background:#e60012;color:#fff;font-weight:600;cursor:pointer}"
-    "button.danger{background:#dc2626}"
+    "background:var(--primary);color:#fff;font-weight:600;cursor:pointer}"
+    "button.danger{background:var(--danger);color:var(--on-danger)}"
     "td form{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0.4rem;margin:0.15rem 0.4rem 0.15rem 0}"
     "td select{width:auto;min-width:7rem}"
     ".banner{padding:0.75rem 0.9rem;border-radius:0.6rem;border:1px solid;margin:0 0 1rem}"
-    ".banner.error,p:has(>b){background:#fee2e2;border-color:#fecaca;color:#991b1b}"
-    ".banner.note{background:#dbeafe;border-color:#93c5fd;color:#1e40af}"
-    ".banner.ok{background:#d1fae5;border-color:#a7f3d0;color:#065f46}"
+    ".banner.error,p:has(>b){background:var(--err-bg);border-color:var(--err-bd);color:var(--err-fg)}"
+    ".banner.note{background:var(--note-bg);border-color:var(--note-bd);color:var(--note-fg)}"
+    ".banner.ok{background:var(--ok-bg);border-color:var(--ok-bd);color:var(--ok-fg)}"
     "p:has(>b) b{font-weight:600}"
-    ":focus{outline:2px solid #00a651;outline-offset:2px}"
+    ":focus{outline:2px solid var(--accent);outline-offset:2px}"
     "@media (max-width:639px){"
     "main{padding:0.75rem}"
     "table,thead,tbody,tr,th,td{display:block;width:100%}"
     "thead,tr:has(>th){display:none}"
-    "tr{background:#fff;border:1px solid #a8b2c0;border-radius:0.75rem;"
+    "tr{background:var(--surface);border:1px solid var(--border);border-radius:0.75rem;"
     "padding:0.75rem;margin:0 0 0.75rem}"
     "td,th{border:0;padding:0.2rem 0}"
     "td:first-child{font-weight:600;font-size:1.05rem}"
@@ -88,6 +112,47 @@ def _banner(message, kind="error"):
     if not message:
         return ""
     return '<p class="banner %s">%s</p>' % (html.escape(kind), html.escape(message))
+
+
+def theme_of(value):
+    if value in ("light", "dark", "auto"):
+        return value
+    return "auto"
+
+
+def theme_back(path):
+    if not isinstance(path, str) or not path.startswith("/ui/"):
+        return "/ui"
+    if path == "/ui/theme" or path.startswith("/ui/theme/") or ".." in path:
+        return "/ui"
+    for bad in ("\r", "\n", "\\"):
+        if bad in path:
+            return "/ui"
+    return path
+
+
+def theme_cookie(value):
+    return "%s=%s; Path=/ui; HttpOnly; Secure; SameSite=Lax; Max-Age=%d" % (
+        THEME, theme_of(value), THEME_MAX_AGE)
+
+
+def _html_open(theme):
+    theme = theme_of(theme)
+    if theme in ("light", "dark"):
+        return "<!DOCTYPE html><html class=\"%s\">" % theme
+    return "<!DOCTYPE html><html>"
+
+
+def _theme_switch(theme, here):
+    theme = theme_of(theme)
+    back = quote(theme_back(here), safe="/")
+    bits = []
+    for name, label in (("light", "Light"), ("dark", "Dark"), ("auto", "Auto")):
+        kind = "active" if name == theme else "link"
+        href = "/ui/theme?set=%s&back=%s" % (name, back)
+        bits.append('<a class="%s" href="%s">%s</a>' % (
+            kind, html.escape(href), html.escape(label)))
+    return '<span class="themes">%s</span>' % "".join(bits)
 
 
 def _field(data, name, nbytes):
@@ -210,7 +275,7 @@ def _utc(stamp):
     return "%04d-%02d-%02d %02d:%02d:%02d UTC" % parts[:6]
 
 
-def page(title, active, body, refresh=0):
+def page(title, active, body, refresh=0, theme="auto", here="/ui/books"):
     links = (
         ("books", "Books", "/ui/books"),
         ("profiles", "Profiles", "/ui/profiles"),
@@ -224,10 +289,11 @@ def page(title, active, body, refresh=0):
         kind = "active" if key == active else "link"
         nav.append('<a class="%s" href="%s">%s</a>' % (
             html.escape(kind), html.escape(href), html.escape(label)))
+    nav.append(_theme_switch(theme, here))
     nav.append('<a href="/ui/logout">%s</a>' % html.escape("Log out"))
     fresh = '<meta http-equiv="refresh" content="%d">' % int(refresh) if refresh else ""
     return (
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+        _html_open(theme) + "<head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         + fresh
         + "<title>" + html.escape(title) + "</title><style>" + _STYLE
@@ -237,13 +303,14 @@ def page(title, active, body, refresh=0):
     )
 
 
-def login_page(error=""):
+def login_page(error="", theme="auto", here="/ui/login"):
     note = _banner(error)
     return (
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+        _html_open(theme) + "<head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         "<title>" + html.escape("Log in") + "</title><style>" + _STYLE
-        + "</style></head><body><main><h1>" + html.escape("Log in") + "</h1>"
+        + "</style></head><body><nav>" + _theme_switch(theme, here) + "</nav>"
+        + "<main><h1>" + html.escape("Log in") + "</h1>"
         + note + "<div class=\"card\">"
         "<form method=\"post\" action=\"/ui/login\">"
         "<label>" + html.escape("Password")
