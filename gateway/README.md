@@ -73,7 +73,7 @@ To stop: `docker compose down`
 
 ## Web pages
 
-`/ui` is served on the gateway port. It answers only from a private or loopback address, and it stays off until a password is set. From `gateway/deploy`:
+A GET or HEAD for `https://gateway.example.com:10443/` returns 302 to `/ui`. `/ui` is served on the gateway port. It answers only from a private or loopback address, and it stays off until a password is set. From `gateway/deploy`:
 
 ```
 docker compose run --rm gateway web-passwd
@@ -81,13 +81,17 @@ docker compose run --rm gateway web-passwd
 
 The command asks for the password twice. It must be 8 or more characters, and both entries must match.
 
-/ui/book/TITLE changes one title: delete one text size, rename, set a new cover, or add a text size. Rename and cover keep the book id, so reading places stay. The original upload is kept in /data/sources so another text size can be made. The books command also takes: rm FILE, mv OLD NEW, cover TITLE IMAGE, recover. GET /library (X-Code) lists name, byte size and cover id for the reader.
+The pages are Books, Profiles, Upload, Jobs, Devices, Firmware, and Settings. A Light, Dark, and Auto switch sets the `theme` cookie. On a phone the page title and a menu button replace the bar.
 
-`/ui/upload` takes an epub, a pdf with text, or a txt file, up to 32 MB.
-It also takes a title, a size from 12 to 30, and an optional png or jpg cover.
-`/ui/jobs` shows queued, running, done, and failed.
-The books folder (`/releases/books`) must be writable by uid 10001.
-A cover uploaded with a book, or `books add --cover IMAGE`, is also written into the book file for the reader shelf.
+Books shows each title as a cover. `/ui/book/TITLE` shows the cover, the text sizes, the file size, the page count, and the book id, then who is reading or has finished that book. Rename, Change cover, Add text size, and Delete open from buttons. Delete asks for confirmation. Rename and cover keep the book id, so reading places stay. The original upload is kept in `/data/sources` so another text size can be made. The books command also takes: rm FILE, mv OLD NEW, cover TITLE IMAGE, recover. GET /library (X-Code) lists name, byte size and cover id for the reader.
+
+Profiles lists each profile. A profile page shows books still being read and books finished. Tapping a cover opens Move and Remove. Both ask for confirmation. Remove drops that profile's place for the book. The book file stays in the library.
+
+`/ui/upload` takes an epub, a pdf with text, or a txt file, up to 32 MB. It also takes a title, a size from 12 to 30, and an optional png or jpg cover. `/ui/jobs` shows queued, running, done, and failed. The books folder (`/releases/books`) must be writable by uid 10001. A cover uploaded with a book, or `books add --cover IMAGE`, is also written into the book file for the reader shelf.
+
+Devices shows one tile per reader that has posted progress: name, last sync, firmware version, free space, and the number of books on its card. A reader on firmware that does not send an id shows as Older reader. `/ui/device/ID` lists the books on that card, and can rename the reader or Forget this reader. A forgotten reader comes back the next time it syncs.
+
+Settings saves a display timezone. The default is UTC. Times on the pages use that zone. Times sent to readers stay unchanged.
 
 ## Reverse proxy
 

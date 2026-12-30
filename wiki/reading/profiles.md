@@ -10,4 +10,6 @@ Sync books also downloads each profile picture as a 184x276 bitmap. The daily po
 
 The gateway profile page can change a name, replace a picture, or remove a picture. A rename keeps reading places. Sync books moves the local files, including a change of letter case. The daily post does not apply a rename.
 
+The profile page lists books still being read and books finished. Tap a cover to Move the book to another profile or Remove it from this profile. Both ask for confirmation. Remove drops that profile's place. The book file stays on the gateway.
+
 A deleted profile is removed on Sync books.
