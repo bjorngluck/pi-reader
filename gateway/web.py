@@ -126,6 +126,17 @@ _STYLE = (
     ".profile-head h1{margin:0 0 0.5rem}"
     ".head-acts{display:flex;flex-wrap:wrap;gap:0.5rem}"
     "main:has(.profile-head)>h1{display:none}"
+    ".book-head{display:flex;flex-direction:column;align-items:center;gap:1rem;"
+    "margin:0 0 1rem;text-align:center}"
+    ".book-head .art{width:10rem;flex:0 0 auto}"
+    ".book-head>div{min-width:0}"
+    ".book-head h1{margin:0 0 0.5rem}"
+    ".book-facts p{margin:0 0 0.25rem}"
+    ".book-head .head-acts{justify-content:center}"
+    ".who .meter{margin:0.35rem auto}"
+    "main:has(.book-head)>h1{display:none}"
+    "@media (min-width:640px){.book-head{flex-direction:row;align-items:flex-start;text-align:left}"
+    ".book-head .art{width:12rem}.book-head .head-acts{justify-content:flex-start}}"
     ".rail{display:flex;gap:0.85rem;overflow-x:auto;scroll-snap-type:x mandatory;"
     "padding:0.15rem 0.1rem 0.6rem;-webkit-overflow-scrolling:touch}"
     ".rail .tile{flex:0 0 9.5rem;scroll-snap-align:start}"
@@ -1171,6 +1182,18 @@ def _book_form(token, title, action, inner):
     ) % (html.escape(token), action, html.escape(title), inner)
 
 
+def _book_head_info(path):
+    """Full book id and page count, or empty values when the file is not a book."""
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(72)
+    except OSError:
+        return "", None
+    if len(head) < 72 or not head.startswith(b"EPBK"):
+        return "", None
+    return head[52:68].hex(), struct.unpack_from("<I", head, 20)[0]
+
+
 def book_body(gateway, token, title, message=""):
     """The page for one title, or None when no size of it exists."""
     folder = os.path.join(gateway.publish_dir, "books")
@@ -1178,25 +1201,112 @@ def book_body(gateway, token, title, message=""):
     if not files:
         return None
     note = _banner(message)
-    shown = ""
-    if jobs.cover_path(gateway.data_dir, title):
-        shown = '<p><img src="/ui/cover/%s" alt="" width="96"></p>' % html.escape(quote(title))
-    rows = []
+    sizes = []
+    file_sizes = []
+    pages = []
+    ids = []
+    deletes = []
     for size, name in files:
         path = os.path.join(folder, name)
-        on_reader = "yes" if books.cover_hash(path) else "no"
+        sizes.append("%d px" % size)
+        try:
+            file_sizes.append(size_text(os.path.getsize(path)))
+        except OSError:
+            file_sizes.append("")
+        ident, count = _book_head_info(path)
+        pages.append(str(count) if count is not None else "-")
+        if ident and ident not in ids:
+            ids.append(ident)
         gone = _book_form(token, title, "delete", (
             '<input type="hidden" name="name" value="%s">'
             '<label><input type="checkbox" name="sure" value="1" required> Delete</label> '
             '<button class="danger" type="submit">Delete</button>') % html.escape(name))
-        try:
-            nbytes = size_text(os.path.getsize(path))
-        except OSError:
-            nbytes = ""
-        ident = _book_id(path)
-        rows.append("<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            size, html.escape(nbytes), on_reader, html.escape(ident), gone))
-    table = "<table><tr><th>Text size px</th><th>File size</th><th>Cover on reader</th><th>Id</th><th></th></tr>%s</table>" % "".join(rows)
+        deletes.append((size, gone))
+    facts = (
+        '<div class="book-facts">'
+        '<p class="muted">%s</p><p class="muted">%s</p>'
+        '<p class="muted">%s</p><p class="muted">%s</p></div>'
+    ) % (
+        html.escape("Text sizes: %s" % ", ".join(sizes)),
+        html.escape("File size: %s" % ", ".join(item for item in file_sizes if item)),
+        html.escape("Page count: %s" % ", ".join(pages)),
+        html.escape("Id: %s" % ", ".join(ids or ["-"])),
+    )
+    head = (
+        '<div class="book-head">%s<div><h1>%s</h1>%s'
+        '<div class="head-acts">'
+        '<a class="btn" href="#rename">%s</a>'
+        '<a class="btn" href="#cover">%s</a>'
+        '<a class="btn" href="#size">%s</a>'
+        '<a class="btn danger" href="#delete">%s</a>'
+        '</div></div></div>'
+    ) % (
+        _cover_art(gateway, title), html.escape(title), facts,
+        html.escape("Rename"), html.escape("Change cover"),
+        html.escape("Add text size"), html.escape("Delete"),
+    )
+    known = {}
+    for filename in gateway.book_names():
+        path = gateway.book_path(filename)
+        if not path:
+            continue
+        ident, count = _book_head_info(path)
+        if ident:
+            known[ident] = count
+    stored = store._read_json(store.progress_path(gateway.data_dir))
+    profiles = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
+    reading = []
+    finished = []
+    for pname in store.profile_names(gateway.data_dir):
+        here = profiles.get(pname)
+        if not isinstance(here, dict):
+            continue
+        for ident, entry in here.items():
+            if not isinstance(ident, str) or ident not in ids:
+                continue
+            count = known.get(ident)
+            page = entry.get("page") if isinstance(entry, dict) else None
+            when = entry.get("last_read", 0) if isinstance(entry, dict) else 0
+            if isinstance(when, bool) or not isinstance(when, int) or when <= 0:
+                when = 0
+            page_ok = not isinstance(page, bool) and isinstance(page, int)
+            done = count is not None and page_ok and page >= count - 1
+            extra = ""
+            if not done:
+                if page_ok and count is not None:
+                    page_text = "page %d of %d" % (page + 1, count)
+                    width = 0
+                    if count > 0:
+                        width = int(round(100.0 * (page + 1) / count))
+                        if width < 0:
+                            width = 0
+                        if width > 100:
+                            width = 100
+                else:
+                    page_text = "-"
+                    width = 0
+                extra = (
+                    '<span class="meter"><i style="width:%d%%"></i></span>'
+                    '<span class="muted">%s</span><span class="muted">%s</span>'
+                ) % (width, html.escape(page_text), html.escape(_utc(when, gateway.data_dir) if when else "-"))
+            tile = (
+                '<a href="/ui/profile/%s">%s<span class="ttl">%s</span>%s</a>'
+            ) % (
+                html.escape(quote(pname)), _face(gateway, pname),
+                html.escape(pname), extra)
+            (finished if done else reading).append(tile)
+    if not reading and not finished:
+        readers = "<p class=\"none\">%s</p>" % html.escape("Nobody has opened this book yet.")
+        rows = readers
+    else:
+        def who(tiles):
+            if not tiles:
+                return "<p class=\"none\">%s</p>" % html.escape("None.")
+            return '<div class="who">%s</div>' % "".join(tiles)
+        rows = (
+            _card("<h2>%s</h2>%s" % (html.escape("Reading"), who(reading)))
+            + _card("<h2>%s</h2>%s" % (html.escape("Finished"), who(finished)))
+        )
     rename = _book_form(token, title, "rename", (
         '<p><label>New title <input name="new" maxlength="80" required></label> '
         '<button type="submit">Rename</button></p>'))
@@ -1211,7 +1321,35 @@ def book_body(gateway, token, title, message=""):
             '<button type="submit">Convert</button></p>') % options)
     else:
         again = "<p class=\"muted\">%s</p>" % html.escape("The original file was not kept, so another text size needs a new upload.")
-    return note + _card(shown + table) + _card(rename) + _card(cover) + _card(again)
+    pick = []
+    confirms = []
+    for size, gone in deletes:
+        pick.append(
+            '<p><a class="btn danger" href="#c-del-%d">%s</a></p>' % (
+                size, html.escape("Delete %d px" % size)))
+        confirms.append(
+            '<div class="confirm" id="c-del-%d"><p>%s</p>%s'
+            '<div class="confirm-acts">'
+            '<a class="btn cancel" href="#delete">%s</a>'
+            '</div></div>' % (
+                size, html.escape("Delete %s at %d px?" % (title, size)),
+                gone, html.escape("Cancel")))
+    delete = (
+        '<div class="modal" id="delete">'
+        '<a class="back" href="#_" aria-label="%s"></a>'
+        '<div class="panel"><div class="modal-head"><h2>%s</h2>'
+        '<a class="close" href="#_">%s</a></div>'
+        '<div class="pick">%s</div>%s</div></div>'
+    ) % (
+        html.escape("Close"), html.escape("Delete"), html.escape("Close"),
+        "".join(pick), "".join(confirms))
+    return "".join((
+        note, head, rows,
+        _modal("rename", "Rename", rename),
+        _modal("cover", "Change cover", cover),
+        _modal("size", "Add text size", again),
+        delete,
+    ))
 
 
 def check_book(form):
