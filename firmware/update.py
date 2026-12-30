@@ -75,51 +75,15 @@ def _stamp_unset(profiles):
             entry["last_read"] = now
 
 
-def _installed_version():
-    """Firmware version from version.py, or 0 when that file cannot be read."""
-    try:
-        text = ""
-        for path in ("version.py", "/version.py"):
-            try:
-                handle = open(path)
-            except OSError:
-                continue
-            try:
-                text = handle.read(80)
-            finally:
-                handle.close()
-            break
-        if isinstance(text, bytes):
-            text = text.decode("utf-8")
-        if not isinstance(text, str):
-            return 0
-        mark = text.find("VERSION")
-        if mark < 0:
-            return 0
-        digits = ""
-        for ch in text[mark + 7:]:
-            if ch >= "0" and ch <= "9":
-                digits += ch
-            elif digits:
-                break
-        if not digits:
-            return 0
-        return int(digits)
-    except Exception:
-        return 0
-
-
 def _reader_note():
-    """Reader id and version for the progress post, or None when that fails."""
+    import machine, binascii
+    ver = 0
     try:
-        import machine
-        import binascii
-        ident = binascii.hexlify(machine.unique_id()).decode().lower()
-        if not ident:
-            return None
-        return {"id": ident, "version": _installed_version()}
+        import version
+        ver = int(version.VERSION)
     except Exception:
-        return None
+        pass
+    return {"id": binascii.hexlify(machine.unique_id()).decode().lower(), "version": ver}
 
 
 def _exchange_places(root, gateway, code, prune=False):
