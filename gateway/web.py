@@ -51,19 +51,30 @@ _STYLE = (
     "body{margin:0;background:var(--bg);color:var(--text);"
     "font-family:system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif;"
     "font-size:16px;line-height:1.45}"
-    "nav{display:flex;flex-wrap:wrap;gap:0.25rem;align-items:center;"
-    "background:var(--nav);border-bottom:1px solid var(--border);padding:0.4rem 0.75rem;"
+    "#menu{position:absolute;opacity:0;width:1px;height:1px}"
+    ".bar{display:flex;align-items:center;gap:0.5rem;background:var(--nav);"
+    "border-bottom:1px solid var(--border);padding:0.4rem 0.75rem}"
+    ".bar-title,.burger,.shade,.drawer{display:none}"
+    ".desk,nav.login{display:flex;flex-wrap:wrap;gap:0.25rem;align-items:center;flex:1;"
     "overflow-x:auto;-webkit-overflow-scrolling:touch}"
-    "nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 0.75rem;"
-    "color:var(--text);text-decoration:none;border-radius:0.5rem;white-space:nowrap}"
-    "nav a.active{color:var(--primary);font-weight:600;background:var(--active)}"
-    "nav .themes{margin-left:auto;display:inline-flex;align-items:center}"
-    "nav a[href=\"/ui/logout\"]{color:var(--danger)}"
-    "main{max-width:64rem;margin:0 auto;padding:1rem}"
+    "nav.login{background:var(--nav);border-bottom:1px solid var(--border);padding:0.4rem 0.75rem}"
+    ".desk a,nav.login a,.drawer a{display:inline-flex;align-items:center;min-height:44px;"
+    "padding:0 0.75rem;color:var(--text);text-decoration:none;border-radius:0.5rem;white-space:nowrap}"
+    ".desk a.active,.drawer a.active{color:var(--primary);font-weight:600;background:var(--active)}"
+    ".themes{margin-left:auto;display:inline-flex;align-items:center}"
+    "a[href=\"/ui/logout\"]{color:var(--danger)}"
+    ".burger{align-items:center;justify-content:center;width:44px;height:44px;"
+    "border-radius:0.5rem;cursor:pointer}"
+    ".burger i{display:block;width:1.15rem;height:2px;background:var(--text);margin:3px 0}"
+    ".sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}"
+    "main{max-width:72rem;margin:0 auto;padding:1rem}"
     "h1{font-size:1.5rem;margin:0 0 1rem}"
     "h2{font-size:1.15rem;margin:0 0 0.75rem}"
     ".card{background:var(--surface);border:1px solid var(--border);border-radius:0.75rem;"
     "padding:1rem;margin:0 0 1rem}"
+    ".card.tight{padding:0.75rem 0.9rem}"
+    ".card.tight p{margin:0 0 0.25rem}"
+    ".card.tight p:last-child{margin:0}"
     "p{margin:0 0 0.75rem}"
     ".muted,p.none{color:var(--muted)}"
     "a{color:var(--text)}"
@@ -78,19 +89,95 @@ _STYLE = (
     "border:1px solid var(--border);border-radius:0.5rem;background:var(--surface);color:var(--text)}"
     "input[type=file]{padding:0.45rem 0.5rem}"
     "input[type=checkbox]{width:1.15rem;height:1.15rem;min-height:0;margin-right:0.4rem}"
-    "button{min-height:44px;padding:0.45rem 0.9rem;border:0;border-radius:0.5rem;"
-    "background:var(--primary);color:#fff;font-weight:600;cursor:pointer}"
-    "button.danger{background:var(--danger);color:var(--on-danger)}"
+    "button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;"
+    "padding:0.45rem 0.9rem;border:0;border-radius:0.5rem;background:var(--primary);color:#fff;"
+    "font-weight:600;cursor:pointer;text-decoration:none}"
+    "button.danger,.btn.danger{background:var(--danger);color:var(--on-danger)}"
     "td form{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0.4rem;margin:0.15rem 0.4rem 0.15rem 0}"
     "td select{width:auto;min-width:7rem}"
     ".banner{padding:0.75rem 0.9rem;border-radius:0.6rem;border:1px solid;margin:0 0 1rem}"
     ".banner.error,p:has(>b){background:var(--err-bg);border-color:var(--err-bd);color:var(--err-fg)}"
     ".banner.note{background:var(--note-bg);border-color:var(--note-bd);color:var(--note-fg)}"
     ".banner.ok{background:var(--ok-bg);border-color:var(--ok-bd);color:var(--ok-fg)}"
+    "p:has(>b){padding:0.75rem 0.9rem;border-radius:0.6rem;border:1px solid;margin:0 0 1rem}"
     "p:has(>b) b{font-weight:600}"
+    ".shelf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}"
+    ".tile{display:block;color:var(--text);text-decoration:none;min-height:44px}"
+    ".art{display:block;position:relative;aspect-ratio:2/3;border-radius:0.55rem;overflow:hidden;"
+    "background:var(--nav);box-shadow:0 4px 12px rgba(0,0,0,0.18);transition:transform .15s ease}"
+    ".art img,.art .ph{width:100%;height:100%;object-fit:cover;border-radius:0;display:block}"
+    ".art .ph{display:flex;align-items:center;justify-content:center;padding:0.6rem;"
+    "text-align:center;color:var(--muted);font-size:0.9rem}"
+    ".tile:hover .art,.tile:focus .art{transform:scale(1.04)}"
+    ".ttl{display:block;margin:0.45rem 0 0.15rem;font-weight:600}"
+    ".tile .muted,.who .muted{display:block;font-size:0.85rem}"
+    ".who{display:flex;flex-wrap:wrap;justify-content:center;gap:1.25rem;margin:0 0 1rem}"
+    ".who a{display:block;width:8.5rem;text-align:center;text-decoration:none;color:var(--text)}"
+    ".face{display:flex;align-items:center;justify-content:center;width:7.5rem;height:7.5rem;"
+    "margin:0 auto;border-radius:0.7rem;overflow:hidden;background:var(--nav);"
+    "box-shadow:0 4px 12px rgba(0,0,0,0.18);transition:transform .15s ease}"
+    ".face img{width:100%;height:100%;object-fit:cover;border-radius:0}"
+    ".face .ph{font-size:2.4rem;font-weight:700;color:var(--muted)}"
+    ".who a:hover .face,.who a:focus .face{transform:scale(1.04)}"
+    ".profile-head{display:flex;align-items:center;gap:1rem;margin:0 0 1rem}"
+    ".profile-head .face{width:8rem;height:8rem;margin:0;flex:0 0 auto}"
+    ".profile-head h1{margin:0 0 0.5rem}"
+    ".head-acts{display:flex;flex-wrap:wrap;gap:0.5rem}"
+    "main:has(.profile-head)>h1{display:none}"
+    ".rail{display:flex;gap:0.85rem;overflow-x:auto;scroll-snap-type:x mandatory;"
+    "padding:0.15rem 0.1rem 0.6rem;-webkit-overflow-scrolling:touch}"
+    ".rail .tile{flex:0 0 9.5rem;scroll-snap-align:start}"
+    ".rail .art{margin:0 0 0.35rem}"
+    ".meter{display:block;height:4px;margin:0.3rem 0 0.35rem;border-radius:2px;background:var(--border)}"
+    ".meter i{display:block;height:100%;border-radius:2px;background:var(--accent)}"
+    ".acts{display:flex;flex-direction:column;gap:0.35rem}"
+    ".acts form{display:flex;flex-wrap:wrap;align-items:center;gap:0.35rem;margin:0}"
+    ".acts select{width:100%;min-width:0}"
+    ".acts button{width:100%}"
+    ".pill{display:inline-flex;align-items:center;min-height:1.5rem;padding:0 0.55rem;"
+    "border-radius:999px;font-size:0.8rem;font-weight:600}"
+    ".pill.done{background:var(--ok-bg);color:var(--ok-fg)}"
+    ".pill.failed{background:var(--err-bg);color:var(--err-fg)}"
+    ".pill.running{background:var(--note-bg);color:var(--note-fg)}"
+    ".pill.queued{background:var(--nav);color:var(--muted)}"
+    ".modal{display:none;position:fixed;inset:0;z-index:40;align-items:center;"
+    "justify-content:center;padding:1rem}"
+    ".modal:target,.modal.open{display:flex}"
+    ".modal .back{position:absolute;inset:0;background:rgba(0,0,0,0.45)}"
+    ".modal .panel{position:relative;z-index:1;width:100%;max-width:28rem;max-height:90vh;"
+    "overflow:auto;background:var(--surface);border:1px solid var(--border);"
+    "border-radius:0.75rem;padding:1rem;box-shadow:0 12px 32px rgba(0,0,0,0.25)}"
+    ".modal-head{display:flex;align-items:center;justify-content:space-between;gap:0.75rem;margin:0 0 0.75rem}"
+    ".modal-head h2{margin:0}"
+    ".modal .close{display:inline-flex;align-items:center;min-height:44px;padding:0 0.75rem;"
+    "text-decoration:none;color:var(--muted);border:1px solid var(--border);border-radius:0.5rem}"
+    "strong{font-weight:700}"
+    "main:has(>p>b) .modal.need{display:block;position:static;padding:0;background:none}"
+    "main:has(>p>b) .modal.need .back,main:has(>p>b) .modal.need .close{display:none}"
+    "main:has(>p>b) .modal.need .panel{max-width:none;box-shadow:none}"
     ":focus{outline:2px solid var(--accent);outline-offset:2px}"
-    "@media (max-width:639px){"
+    "@media (min-width:640px){.shelf{grid-template-columns:repeat(3,minmax(0,1fr))}}"
+    "@media (min-width:900px){.shelf{grid-template-columns:repeat(4,minmax(0,1fr))}}"
+    "@media (min-width:1100px){.shelf{grid-template-columns:repeat(5,minmax(0,1fr))}}"
+    "@media (max-width:767px){"
+    ".desk{display:none}"
+    ".bar{justify-content:space-between}"
+    ".bar-title{display:block;font-size:1.15rem;font-weight:600}"
+    ".burger{display:inline-flex;flex-direction:column}"
     "main{padding:0.75rem}"
+    "body:has(.bar) main>h1{display:none}"
+    ".shade{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:20}"
+    ".drawer{display:flex;flex-direction:column;position:fixed;top:0;right:0;bottom:0;"
+    "width:78%;max-width:260px;background:var(--surface);border-left:1px solid var(--border);"
+    "padding:0.75rem;overflow:auto;z-index:30;transform:translateX(100%);"
+    "transition:transform .25s ease;box-shadow:-8px 0 30px rgba(0,0,0,0.18)}"
+    ".drawer a{display:flex;width:100%}"
+    ".drawer .themes{margin:0.5rem 0;display:flex;flex-wrap:wrap}"
+    "#menu:checked~.shade{display:block}"
+    "#menu:checked~.drawer{transform:none}"
+    "#menu:focus+.bar .burger{outline:2px solid var(--accent);outline-offset:2px}"
+    "}"
+    "@media (max-width:639px){"
     "table,thead,tbody,tr,th,td{display:block;width:100%}"
     "thead,tr:has(>th){display:none}"
     "tr{background:var(--surface);border:1px solid var(--border);border-radius:0.75rem;"
@@ -153,6 +240,54 @@ def _theme_switch(theme, here):
         bits.append('<a class="%s" href="%s">%s</a>' % (
             kind, html.escape(href), html.escape(label)))
     return '<span class="themes">%s</span>' % "".join(bits)
+
+
+def _nav_links(active):
+    links = (
+        ("books", "Books", "/ui/books"),
+        ("profiles", "Profiles", "/ui/profiles"),
+        ("upload", "Upload", "/ui/upload"),
+        ("jobs", "Jobs", "/ui/jobs"),
+        ("devices", "Devices", "/ui/devices"),
+        ("firmware", "Firmware", "/ui/firmware"),
+    )
+    nav = []
+    for key, label, href in links:
+        kind = "active" if key == active else "link"
+        nav.append('<a class="%s" href="%s">%s</a>' % (
+            html.escape(kind), html.escape(href), html.escape(label)))
+    return "".join(nav)
+
+
+def _modal(ident, heading, inner, opened=False, need=False):
+    kind = "modal"
+    if opened:
+        kind += " open"
+    if need:
+        kind += " need"
+    return (
+        '<div id="%s" class="%s">'
+        '<a class="back" href="#_" aria-label="%s"></a>'
+        '<div class="panel"><div class="modal-head"><h2>%s</h2>'
+        '<a class="close" href="#_">%s</a></div>%s</div></div>'
+    ) % (
+        html.escape(ident), kind, html.escape("Close"),
+        html.escape(heading), html.escape("Close"), inner)
+
+
+def _face(gateway, name):
+    tag = _picture_tag(gateway, name, 120)
+    if tag:
+        return '<span class="face">%s</span>' % tag
+    letter = name[:1].upper() if name else "?"
+    return '<span class="face"><span class="ph">%s</span></span>' % html.escape(letter)
+
+
+def _cover_art(gateway, title):
+    if jobs.cover_path(gateway.data_dir, title):
+        img = '<img src="/ui/cover/%s" alt="">' % html.escape(quote(title))
+        return '<span class="art">%s</span>' % img
+    return '<span class="art"><span class="ph">%s</span></span>' % html.escape(title)
 
 
 def _field(data, name, nbytes):
@@ -276,28 +411,22 @@ def _utc(stamp):
 
 
 def page(title, active, body, refresh=0, theme="auto", here="/ui/books"):
-    links = (
-        ("books", "Books", "/ui/books"),
-        ("profiles", "Profiles", "/ui/profiles"),
-        ("upload", "Upload", "/ui/upload"),
-        ("jobs", "Jobs", "/ui/jobs"),
-        ("devices", "Devices", "/ui/devices"),
-        ("firmware", "Firmware", "/ui/firmware"),
-    )
-    nav = []
-    for key, label, href in links:
-        kind = "active" if key == active else "link"
-        nav.append('<a class="%s" href="%s">%s</a>' % (
-            html.escape(kind), html.escape(href), html.escape(label)))
-    nav.append(_theme_switch(theme, here))
-    nav.append('<a href="/ui/logout">%s</a>' % html.escape("Log out"))
+    links = _nav_links(active)
+    tail = _theme_switch(theme, here) + '<a href="/ui/logout">%s</a>' % html.escape("Log out")
     fresh = '<meta http-equiv="refresh" content="%d">' % int(refresh) if refresh else ""
     return (
         _html_open(theme) + "<head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         + fresh
         + "<title>" + html.escape(title) + "</title><style>" + _STYLE
-        + "</style></head><body><nav>" + "".join(nav) + "</nav>"
+        + "</style></head><body>"
+        + "<input type=\"checkbox\" id=\"menu\">"
+        + "<header class=\"bar\"><strong class=\"bar-title\">" + html.escape(title)
+        + "</strong><label class=\"burger\" for=\"menu\"><span class=\"sr\">"
+        + html.escape("Menu") + "</span><i></i><i></i><i></i></label>"
+        + "<nav class=\"desk\">" + links + tail + "</nav></header>"
+        + "<label class=\"shade\" for=\"menu\"></label>"
+        + "<nav class=\"drawer\">" + links + tail + "</nav>"
         + "<main><h1>" + html.escape(title) + "</h1>" + body
         + "</main></body></html>"
     )
@@ -309,7 +438,7 @@ def login_page(error="", theme="auto", here="/ui/login"):
         _html_open(theme) + "<head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         "<title>" + html.escape("Log in") + "</title><style>" + _STYLE
-        + "</style></head><body><nav>" + _theme_switch(theme, here) + "</nav>"
+        + "</style></head><body><nav class=\"login\">" + _theme_switch(theme, here) + "</nav>"
         + "<main><h1>" + html.escape("Log in") + "</h1>"
         + note + "<div class=\"card\">"
         "<form method=\"post\" action=\"/ui/login\">"
@@ -341,29 +470,39 @@ def size_text(nbytes):
 
 
 def books_body(gateway):
-    rows = []
+    order = []
+    grouped = {}
     for name in gateway.book_names():
         found = _BOOK.match(name)
         title = found.group(1) if found else name
         size = found.group(2) if found else ""
         path = gateway.book_path(name)
         kb = ""
-        ident = ""
         if path:
             try:
                 kb = size_text(os.path.getsize(path))
             except OSError:
                 kb = ""
-            ident = _book_id(path)
-        cover = ""
-        if jobs.cover_path(gateway.data_dir, title):
-            cover = '<img src="/ui/cover/%s" alt="" width="48">' % html.escape(quote(title))
-        link = '<a href="/ui/book/%s">%s</a>' % (html.escape(quote(title)), html.escape(title))
-        rows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            cover, link, html.escape(size), html.escape(kb), html.escape(ident)))
-    head = "<tr><th></th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
-        html.escape("Title"), html.escape("Text size px"), html.escape("File size"), html.escape("Id"))
-    return _card("<table>%s%s</table>" % (head, "".join(rows)))
+        if title not in grouped:
+            grouped[title] = []
+            order.append(title)
+        bits = []
+        if size:
+            bits.append("%s px" % size)
+        if kb:
+            bits.append(kb)
+        grouped[title].append(" · ".join(bits) if bits else "")
+    tiles = []
+    for title in order:
+        meta = ", ".join(item for item in grouped[title] if item)
+        tiles.append(
+            '<a class="tile" href="/ui/book/%s">%s<span class="ttl">%s</span>'
+            '<span class="muted">%s</span></a>' % (
+                html.escape(quote(title)), _cover_art(gateway, title),
+                html.escape(title), html.escape(meta)))
+    if not tiles:
+        return _card("<p class=\"none\">%s</p>" % html.escape("None."))
+    return "<div class=\"shelf\">%s</div>" % "".join(tiles)
 
 
 def _picture_tag(gateway, name, width):
@@ -383,16 +522,15 @@ def profiles_body(gateway, token, message=""):
     note = _banner(message)
     stored = store._read_json(store.progress_path(gateway.data_dir))
     profiles = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
-    rows = []
+    cards = []
     for name in store.profile_names(gateway.data_dir):
         books_here = profiles.get(name)
         count = len(books_here) if isinstance(books_here, dict) else 0
-        picture = _picture_tag(gateway, name, 48)
-        link = '<a href="/ui/profile/%s">%s</a>' % (html.escape(quote(name)), html.escape(name))
-        rows.append("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            picture, link, html.escape(str(count))))
-    head = "<tr><th></th><th>%s</th><th>%s</th></tr>" % (
-        html.escape("Name"), html.escape("Books"))
+        cards.append(
+            '<a href="/ui/profile/%s">%s<span class="ttl">%s</span>'
+            '<span class="muted">%s</span></a>' % (
+                html.escape(quote(name)), _face(gateway, name),
+                html.escape(name), html.escape(str(count))))
     form = (
         '<form method="post" action="/ui/profile?t=%s" enctype="multipart/form-data">'
         "<p><label>%s <input name=\"name\" maxlength=\"32\" required></label></p>"
@@ -404,11 +542,11 @@ def profiles_body(gateway, token, message=""):
         html.escape("Picture, optional (png or jpg, up to 2 MB)"),
         html.escape("Create"),
     )
-    return "%s%s%s" % (
-        note,
-        _card("<table>%s%s</table>" % (head, "".join(rows))),
-        _card(form),
-    )
+    grid = '<div class="who">%s</div>' % "".join(cards) if cards else (
+        "<p class=\"none\">%s</p>" % html.escape("None."))
+    return "%s%s<p><a class=\"btn\" href=\"#new-profile\">%s</a></p>%s" % (
+        note, grid, html.escape("New profile"),
+        _modal("new-profile", "New profile", form, bool(message)))
 
 
 def profile_body(gateway, token, name):
@@ -441,7 +579,7 @@ def profile_body(gateway, token, name):
         '<option value="%s">%s</option>' % (html.escape(item), html.escape(item))
         for item in others)
 
-    def action_cell(book, show_move):
+    def action_bits(book, show_move):
         parts = []
         if show_move and others:
             parts.append((
@@ -463,7 +601,7 @@ def profile_body(gateway, token, name):
         ) % (
             html.escape(token), html.escape(name), html.escape(book),
             html.escape("Remove")))
-        return "<td>%s</td>" % " ".join(parts)
+        return '<div class="acts">%s</div>' % "".join(parts)
 
     progress = []
     finished = []
@@ -476,37 +614,50 @@ def profile_body(gateway, token, name):
         if info is None:
             label = "Unknown book " + key[:8] if isinstance(key, str) else "Unknown book"
             title_html = html.escape(label)
+            art = '<span class="art"><span class="ph">%s</span></span>' % html.escape(label)
             count = None
-            move = action_cell(key, False) if isinstance(key, str) else "<td></td>"
+            move = action_bits(key, False) if isinstance(key, str) else ""
+            href = ""
         else:
             title, _path, count = info
-            title_html = '<a href="/ui/book/%s">%s</a>' % (
-                html.escape(quote(title)), html.escape(title))
-            move = action_cell(key, True)
+            title_html = html.escape(title)
+            art = _cover_art(gateway, title)
+            move = action_bits(key, True)
+            href = "/ui/book/%s" % quote(title)
         page_ok = not isinstance(page, bool) and isinstance(page, int)
         if page_ok and count is not None:
             page_text = "page %d of %d" % (page + 1, count)
+            width = 0
+            if count > 0:
+                width = int(round(100.0 * (page + 1) / count))
+                if width < 0:
+                    width = 0
+                if width > 100:
+                    width = 100
+            meter = '<span class="meter"><i style="width:%d%%"></i></span>' % width
         else:
             page_text = "-"
+            meter = '<span class="meter"><i style="width:0%"></i></span>'
         when_text = _utc(when) if when else "-"
-        row = "<tr><td>%s</td><td>%s</td><td>%s</td>%s</tr>" % (
-            title_html, html.escape(page_text), html.escape(when_text), move)
+        cover = art
+        if href:
+            cover = '<a class="tile" href="%s">%s</a>' % (html.escape(href), art)
+        row = (
+            '<div class="tile">%s%s<span class="ttl">%s</span>'
+            '<span class="muted">%s</span>'
+            '<span class="muted">%s</span>%s</div>'
+        ) % (cover, meter, title_html, html.escape(page_text), html.escape(when_text), move)
         done = info is not None and page_ok and page >= count - 1
         (finished if done else progress).append((when, row))
     progress.sort(key=lambda item: item[0], reverse=True)
     finished.sort(key=lambda item: item[0], reverse=True)
 
-    def table(rows):
+    def rail(rows):
         if not rows:
             return "<p class=\"none\">%s</p>" % html.escape("None.")
-        head = "<tr><th>%s</th><th>%s</th><th>%s</th><th></th></tr>" % (
-            html.escape("Title"), html.escape("Page"), html.escape("Last read"))
-        return "<table>%s%s</table>" % (head, "".join(item[1] for item in rows))
+        return '<div class="rail">%s</div>' % "".join(item[1] for item in rows)
 
-    tag = _picture_tag(gateway, name, 96)
-    shown = "<p>%s</p>" % tag if tag else ""
     edit = (
-        "<h2>%s</h2>"
         '<form method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
         '<input type="hidden" name="action" value="edit">'
         '<input type="hidden" name="name" value="%s">'
@@ -515,7 +666,6 @@ def profile_body(gateway, token, name):
         "<p><label><input type=\"checkbox\" name=\"clear\" value=\"1\"> %s</label></p>"
         "<p><button type=\"submit\">%s</button></p></form>"
     ) % (
-        html.escape("Edit"),
         html.escape(token),
         html.escape(name),
         html.escape("Name"),
@@ -525,6 +675,7 @@ def profile_body(gateway, token, name):
         html.escape("Save"),
     )
     delete = ""
+    delete_btn = ""
     if others:
         delete = (
             '<form method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
@@ -536,14 +687,19 @@ def profile_body(gateway, token, name):
             html.escape(token), html.escape(name),
             html.escape("Delete this profile and its reading progress"),
             html.escape("Delete"))
-    parts = []
-    if shown:
-        parts.append(_card(shown))
-    parts.append(_card(edit))
-    parts.append(_card("<h2>%s</h2>%s" % (html.escape("In progress"), table(progress))))
-    parts.append(_card("<h2>%s</h2>%s" % (html.escape("Finished"), table(finished))))
+        delete_btn = '<a class="btn danger" href="#delete">%s</a>' % html.escape("Delete")
+    head = (
+        '<div class="profile-head">%s<div><h1>%s</h1><div class="head-acts">'
+        '<a class="btn" href="#edit">%s</a>%s</div></div></div>'
+    ) % (_face(gateway, name), html.escape(name), html.escape("Edit"), delete_btn)
+    parts = [
+        head,
+        _modal("edit", "Edit", edit, need=True),
+        _card("<h2>%s</h2>%s" % (html.escape("In progress"), rail(progress))),
+        _card("<h2>%s</h2>%s" % (html.escape("Finished"), rail(finished))),
+    ]
     if delete:
-        parts.append(_card(delete))
+        parts.append(_modal("delete", "Delete", delete, need=True))
     return "".join(parts)
 
 
@@ -628,10 +784,17 @@ def devices_body(gateway):
     if isinstance(total, bool) or not isinstance(total, int) or total < 0:
         total = 0
     lines = [
-        "<p>%s %s</p>" % (html.escape("Last sync"), html.escape(synced)),
-        "<p>%s</p>" % html.escape("%s free of %s" % (size_text(free), size_text(total))),
+        '<div class="card tight"><p><strong>%s</strong></p>'
+        '<p class="muted">%s %s</p>'
+        '<p class="muted">%s</p>'
+        '<p class="muted">%s</p>'
+        '<p class="muted">%s</p></div>' % (
+            html.escape("Reader"),
+            html.escape("Last sync"), html.escape(synced),
+            html.escape("%s free of %s" % (size_text(free), size_text(total))),
+            html.escape("Firmware: not reported yet"),
+            html.escape("Readers share one code, so this is the last card any reader posted.")),
     ]
-    rows = []
     for item in card.get("files") or []:
         if not isinstance(item, dict):
             continue
@@ -640,15 +803,11 @@ def devices_body(gateway):
         if isinstance(size, bool) or not isinstance(size, int):
             size = 0
         ident = item.get("book_id") if isinstance(item.get("book_id"), str) else ""
-        rows.append("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            html.escape(name), html.escape(size_text(size)), html.escape(ident)))
-    head = "<tr><th>%s</th><th>%s</th><th>%s</th></tr>" % (
-        html.escape("File"), html.escape("Size"), html.escape("Id"))
-    lines.append("<table>%s%s</table>" % (head, "".join(rows)))
-    lines.append("<p>%s</p>" % html.escape("Firmware: not reported yet"))
-    lines.append("<p class=\"muted\">%s</p>" % html.escape(
-        "Readers share one code, so this is the last card any reader posted."))
-    return _card("".join(lines))
+        lines.append(
+            '<div class="card tight"><p><strong>%s</strong></p>'
+            '<p class="muted">%s</p><p class="muted">%s</p></div>' % (
+                html.escape(name), html.escape(size_text(size)), html.escape(ident)))
+    return "".join(lines)
 
 
 def firmware_body(gateway):
@@ -734,15 +893,17 @@ def upload_body(gateway, token, message="", limit_mb=32):
     options = "".join(
         '<option value="%d"%s>%d</option>' % (n, " selected" if n == 17 else "", n)
         for n in jobs.SIZES)
-    return (
-        "%s<div class=\"card\"><form method=\"post\" action=\"/ui/upload?t=%s\" enctype=\"multipart/form-data\">"
+    form = (
+        "<form method=\"post\" action=\"/ui/upload?t=%s\" enctype=\"multipart/form-data\">"
         "<p><label>Book (epub, pdf with text, or txt; up to %d MB) <input type=\"file\" name=\"book\" required></label></p>"
         "<p><label>Title <input name=\"title\" maxlength=\"80\"></label></p>"
         "<p><label>Text size px <select name=\"size\">%s</select></label></p>"
         "<p><label>Cover, optional (png or jpg, up to 2 MB) <input type=\"file\" name=\"cover\"></label></p>"
         "<p><button type=\"submit\">Convert</button></p></form>"
-        "</div>"
-    ) % (note, html.escape(token), limit_mb, options)
+    ) % (html.escape(token), limit_mb, options)
+    return "%s<p><a class=\"btn\" href=\"#upload\">%s</a></p>%s" % (
+        note, html.escape("Upload a book"),
+        _modal("upload", "Upload", form, bool(message)))
 
 
 def jobs_body(rows):
@@ -751,13 +912,20 @@ def jobs_body(rows):
     out = []
     for job in rows[:50]:
         when = job.get("finished") or job.get("started") or job.get("created") or 0
-        out.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            html.escape(str(job.get("title", ""))), html.escape(str(job.get("size", ""))),
-            html.escape(str(job.get("state", ""))), html.escape(str(job.get("error", ""))),
-            html.escape(_utc(when))))
-    head = "<tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
-        "Title", "Text size px", "State", "Error", "Time")
-    return _card("<table>%s%s</table>" % (head, "".join(out)))
+        state = str(job.get("state", ""))
+        kind = state if state in ("queued", "running", "done", "failed") else "queued"
+        error = str(job.get("error", ""))
+        bits = [
+            '<div class="card tight"><p><strong>%s</strong> <span class="pill %s">%s</span></p>'
+            % (html.escape(str(job.get("title", ""))), html.escape(kind), html.escape(state)),
+            '<p class="muted">%s %s</p>' % (
+                html.escape("Text size px"), html.escape(str(job.get("size", "")))),
+        ]
+        if error:
+            bits.append('<p class="muted">%s</p>' % html.escape(error))
+        bits.append('<p class="muted">%s</p></div>' % html.escape(_utc(when)))
+        out.append("".join(bits))
+    return "".join(out)
 
 
 def _book_form(token, title, action, inner):
@@ -789,9 +957,10 @@ def book_body(gateway, token, title, message=""):
             nbytes = size_text(os.path.getsize(path))
         except OSError:
             nbytes = ""
-        rows.append("<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-            size, html.escape(nbytes), on_reader, gone))
-    table = "<table><tr><th>Text size px</th><th>File size</th><th>Cover on reader</th><th></th></tr>%s</table>" % "".join(rows)
+        ident = _book_id(path)
+        rows.append("<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            size, html.escape(nbytes), on_reader, html.escape(ident), gone))
+    table = "<table><tr><th>Text size px</th><th>File size</th><th>Cover on reader</th><th>Id</th><th></th></tr>%s</table>" % "".join(rows)
     rename = _book_form(token, title, "rename", (
         '<p><label>New title <input name="new" maxlength="80" required></label> '
         '<button type="submit">Rename</button></p>'))
