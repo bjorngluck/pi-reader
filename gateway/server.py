@@ -301,6 +301,17 @@ def make_handler(gateway):
             if path == "/ui/devices":
                 self._ui_page("Devices", "devices", web.devices_body(gateway))
                 return
+            if path.startswith("/ui/device/"):
+                ident = path[len("/ui/device/"):]
+                token = web.csrf_token(gateway.data_dir, self._ui_cookie())
+                body = web.device_body(gateway, token, ident)
+                if body is None:
+                    self._send(404, b"", "text/plain")
+                    return
+                row = store.reader_row(gateway.data_dir, ident)
+                title = row["name"] if row else "Devices"
+                self._ui_page(title, "devices", body)
+                return
             if path == "/ui/firmware":
                 self._ui_page("Firmware", "firmware", web.firmware_body(gateway))
                 return
@@ -349,6 +360,9 @@ def make_handler(gateway):
                 return
             if path == "/ui/profile-action":
                 self._ui_profile_action(length)
+                return
+            if path == "/ui/device-action":
+                self._ui_device_action(length)
                 return
             self._send(404, b"", "text/plain")
 
@@ -574,6 +588,67 @@ def make_handler(gateway):
                 gateway.upload_lock.release()
             self._ui_go(where)
 
+        def _ui_device_action(self, length):
+            if not self._ui_on():
+                return
+            cookie = self._ui_cookie()
+            if not web.valid_cookie(gateway.data_dir, cookie, gateway.now()):
+                self._drain(length)
+                self._ui_go("/ui/login")
+                return
+            query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            if not web.csrf_ok(gateway.data_dir, cookie, (query.get("t") or [""])[0]):
+                self._drain(length)
+                self._send(403, b"", "text/plain")
+                return
+            if length <= 0:
+                self._send(411, b"", "text/plain")
+                return
+            if length > BOOK_POST_MAX:
+                self._drain(length)
+                self._send(413, b"", "text/plain")
+                return
+            if not gateway.upload_lock.acquire(False):
+                self._drain(length)
+                self._send(503, b"", "text/plain")
+                return
+            token = web.csrf_token(gateway.data_dir, cookie)
+
+            def show(message, ident, status=400):
+                body = web.device_body(gateway, token, ident, message) if ident else None
+                if body is None:
+                    self._ui_page(
+                        "Devices", "devices", web.devices_body(gateway, message),
+                        status=status)
+                    return
+                row = store.reader_row(gateway.data_dir, ident)
+                title = row["name"] if row else "Devices"
+                self._ui_page(title, "devices", body, status=status)
+
+            try:
+                body = self.rfile.read(length)
+                form = web.parse_form(self.headers.get("Content-Type", ""), body)
+                fields, why = web.check_device_action(form)
+                del body
+                if fields is None:
+                    guessed = ""
+                    if form and "id" in form:
+                        guessed = form["id"][1].decode("utf-8", "replace").strip()
+                    show(why, guessed)
+                    return
+                try:
+                    store.rename_reader(gateway.data_dir, fields["id"], fields["name"])
+                except ValueError as exc:
+                    show(str(exc)[:200], fields["id"])
+                    return
+                except OSError as exc:
+                    log.info("reader rename failed: %s", type(exc).__name__)
+                    show("The change failed.", fields["id"], 500)
+                    return
+            finally:
+                gateway.upload_lock.release()
+            self._ui_go("/ui/device/" + quote(fields["id"]))
+
         def _ui_upload(self, length):
             if not self._ui_on():
                 return
@@ -766,6 +841,9 @@ def make_handler(gateway):
                     return
                 profiles = store.merge_progress(
                     gateway.data_dir, incoming.get("profiles"), incoming.get("card"))
+                store.note_reader(
+                    gateway.data_dir, incoming.get("reader"), incoming.get("card"),
+                    gateway.now())
                 payload = {
                     "time": gateway.now(),
                     "profiles": profiles,

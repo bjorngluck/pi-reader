@@ -160,6 +160,9 @@ _STYLE = (
     ".modal-head h2{margin:0}"
     ".modal .close{display:inline-flex;align-items:center;min-height:44px;padding:0 0.75rem;"
     "text-decoration:none;color:var(--muted);border:1px solid var(--border);border-radius:0.5rem}"
+    ".readers{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem}"
+    ".readers .card{margin:0}"
+    ".readers a.tile .card{height:100%}"
     "strong{font-weight:700}"
     "main:has(>p>b) .modal.need{display:block;position:static;padding:0;background:none}"
     "main:has(>p>b) .modal.need .back,main:has(>p>b) .modal.need .close{display:none}"
@@ -818,45 +821,122 @@ def check_profile_action(form):
     return {"action": "move", "name": name, "book": book, "to": dest}, ""
 
 
-def devices_body(gateway):
-    card = store.saved_card(gateway.data_dir)
-    if card is None:
-        return _card(_banner("No reader has posted yet.", "note"))
-    try:
-        synced = _utc(os.path.getmtime(store.progress_path(gateway.data_dir)))
-    except OSError:
-        synced = ""
+def _reader_when(seen):
+    if isinstance(seen, bool) or not isinstance(seen, int) or seen <= 0:
+        return "-"
+    return _utc(seen)
+
+
+def _reader_firmware(version):
+    if isinstance(version, bool) or not isinstance(version, int) or version <= 0:
+        return "Unknown"
+    return str(version)
+
+
+def _reader_books(card):
+    files = card.get("files") if isinstance(card, dict) else None
+    if not isinstance(files, list):
+        return []
+    return [item for item in files if isinstance(item, dict)]
+
+
+def _reader_facts(row):
+    card = row.get("card") if isinstance(row.get("card"), dict) else {}
     free = card.get("free")
     total = card.get("total")
     if isinstance(free, bool) or not isinstance(free, int) or free < 0:
         free = 0
     if isinstance(total, bool) or not isinstance(total, int) or total < 0:
         total = 0
-    lines = [
-        '<div class="card tight"><p><strong>%s</strong></p>'
+    books = _reader_books(card)
+    count = len(books)
+    word = "book" if count == 1 else "books"
+    return (
+        '<p class="muted">%s %s</p>'
         '<p class="muted">%s %s</p>'
         '<p class="muted">%s</p>'
-        '<p class="muted">%s</p>'
-        '<p class="muted">%s</p></div>' % (
-            html.escape("Reader"),
-            html.escape("Last sync"), html.escape(synced),
+        '<p class="muted">%s</p>' % (
+            html.escape("Last sync"), html.escape(_reader_when(row.get("seen"))),
+            html.escape("Firmware"), html.escape(_reader_firmware(row.get("version"))),
             html.escape("%s free of %s" % (size_text(free), size_text(total))),
-            html.escape("Firmware: not reported yet"),
-            html.escape("Readers share one code, so this is the last card any reader posted.")),
+            html.escape("%d %s" % (count, word))),
+        books,
+    )
+
+
+def _book_title(name):
+    found = _BOOK.match(name) if isinstance(name, str) else None
+    if found:
+        return found.group(1)
+    return name if isinstance(name, str) else ""
+
+
+def devices_body(gateway, message=""):
+    rows = store.reader_rows(gateway.data_dir)
+    note = _banner(message)
+    if not rows:
+        return note + _card(_banner("No reader has posted yet.", "note"))
+    tiles = []
+    for row in rows:
+        facts, _books = _reader_facts(row)
+        tiles.append(
+            '<a class="tile" href="/ui/device/%s"><div class="card tight">'
+            '<p><strong>%s</strong></p>%s</div></a>' % (
+                html.escape(quote(row["id"])),
+                html.escape(row["name"]),
+                facts))
+    return note + '<div class="readers">%s</div>' % "".join(tiles)
+
+
+def device_body(gateway, token, ident, message=""):
+    row = store.reader_row(gateway.data_dir, ident)
+    if row is None:
+        return None
+    facts, books = _reader_facts(row)
+    lines = [
+        _banner(message),
+        '<p><a href="/ui/devices">%s</a></p>' % html.escape("Devices"),
+        '<div class="card tight"><p><strong>%s</strong></p>%s</div>' % (
+            html.escape(row["name"]), facts),
     ]
-    for item in card.get("files") or []:
-        if not isinstance(item, dict):
-            continue
+    if not books:
+        lines.append(_card("<p class=\"none\">%s</p>" % html.escape("None.")))
+    for item in books:
         name = item.get("name") if isinstance(item.get("name"), str) else ""
         size = item.get("size")
         if isinstance(size, bool) or not isinstance(size, int):
             size = 0
-        ident = item.get("book_id") if isinstance(item.get("book_id"), str) else ""
         lines.append(
             '<div class="card tight"><p><strong>%s</strong></p>'
-            '<p class="muted">%s</p><p class="muted">%s</p></div>' % (
-                html.escape(name), html.escape(size_text(size)), html.escape(ident)))
+            '<p class="muted">%s</p></div>' % (
+                html.escape(_book_title(name)), html.escape(size_text(size))))
+    form = (
+        '<form method="post" action="/ui/device-action?t=%s" enctype="multipart/form-data">'
+        '<input type="hidden" name="id" value="%s">'
+        '<p><label>%s <input name="name" maxlength="32" required value="%s"></label></p>'
+        '<p><button type="submit">%s</button></p></form>'
+    ) % (
+        html.escape(token),
+        html.escape(row["id"]),
+        html.escape("Name"),
+        html.escape(row["name"]),
+        html.escape("Save"),
+    )
+    lines.append(_card("<h2>%s</h2>%s" % (html.escape("Rename"), form)))
     return "".join(lines)
+
+
+def check_device_action(form):
+    """Returns (fields, "") or (None, reason)."""
+    if form is None:
+        return None, "Bad form."
+    ident = form.get("id", ("", b""))[1].decode("utf-8", "replace").strip()
+    name = form.get("name", ("", b""))[1].decode("utf-8", "replace").strip()
+    if ident != "older" and not store._reader_id(ident):
+        return None, "That reader is not known."
+    if not store.reader_name_ok(name):
+        return None, "Name must be 1 to 32 characters."
+    return {"id": ident, "name": name}, ""
 
 
 def firmware_body(gateway):
