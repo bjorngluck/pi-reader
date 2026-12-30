@@ -73,7 +73,7 @@ A new firmware tree is also served from the gateway. Publish it with `tools/publ
 
 HEAP_BYTES: 457076
 
-That is the rp2 heap. The gate passes it to the MicroPython v1.29.0 unix port as `-X heapsize` for the upgrade sim. A device report still has to confirm the number.
+That is the rp2 heap. The gate passes it to the MicroPython v1.29.0 unix port as `-X heapsize` for the upgrade sim. A device report still has to confirm the number. The 64-bit gate's upgrade_next import check now sits very close to HEAP_BYTES 457076. The reader-note change in 6948147 needs about 457140 in /tmp and 456884 in another layout. Any growth of update.py must be trimmed elsewhere. Do not raise HEAP_BYTES to make that check pass.
 
 BOOT_HEAP: 380000
 
@@ -113,6 +113,12 @@ The reader appends one line to `/sd/log.txt` after the draw for that press. Each
 House, then Settings, then Upload log sends `/sd/log.txt` and `/sd/log.old` when that file is there. The station is on only for that send, with the same code header as the progress post, in small chunks. The card keeps both files. The screen shows Sent or Failed. Three bars returns to Settings.
 
 POST `/log` uses that same code check, refuses a body over 2 MB, and writes `gateway/deploy/local/logs/reader-YYYYMMDD-HHMMSS.log` from the gateway clock. A second file in the same second is `reader-YYYYMMDD-HHMMSS-2.log`. There is no page for it. The compose file mounts that folder at `/data/logs`. The container runs as uid 10001 with a read-only root, so it cannot create the host folder, and a folder Docker created as root makes every save fail. On the host, before the gateway starts: `mkdir -p gateway/deploy/local/logs` and `chown 10001:10001 gateway/deploy/local/logs`. At startup the gateway creates or checks `/data/logs` and logs an error when that folder is not writable.
+
+## Gateway progress and pages
+
+A `/progress` post may include `"reader": {"id": <machine.unique_id() as lowercase hex>, "version": <the installed firmware version, or 0 if unknown>}`. The field is optional. `_reader_note` in `firmware/update.py` wraps that read so any failure leaves the field out. The post must never fail because of it. A valid id is lowercase hex, 8 to 32 characters. The gateway keeps one record per reader id: the card, the version, the name, and the gateway time of the last post. A post with no valid reader id is stored as Older reader. The Devices page shows the legacy card as Older reader only while there are no reader rows at all. Forget this reader removes that row, including Older reader. A reader that syncs again comes back. Profile merge and the `/progress` reply are unchanged by the reader field.
+
+`POST /ui/device-action` renames or forgets a reader. It uses the same login and token checks as the other `/ui` actions. `POST /ui/settings-action` saves the display timezone. The name must be one of `zoneinfo.available_timezones()`. The default is UTC, stored in `settings.json` in the gateway data dir. Every time on a `/ui` page is shown in that zone. Times sent to readers stay unix or UTC. `GET /ui/theme` sets the `theme` cookie to light, dark, or auto and returns to the page. A GET or HEAD for exactly `/`, with or without a query string, returns 302 to `/ui` with no body, before the reader signature check. POST to `/` is unchanged.
 
 ## Panel session
 

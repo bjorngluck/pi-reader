@@ -278,8 +278,184 @@ def merge_progress(data_dir, incoming, card=None):
     }
     if cleaned is not None:
         obj["card"] = cleaned
+    readers = stored.get("readers")
+    if isinstance(readers, dict):
+        obj["readers"] = readers
     _write(progress_path(data_dir), json.dumps(obj).encode("utf-8"))
     return profiles
+
+
+def _reader_id(value):
+    """Lowercase hex id of 8 to 32 characters, or empty when it is not usable."""
+    if not isinstance(value, str):
+        return ""
+    text = value.strip().lower()
+    if len(text) < 8 or len(text) > 32:
+        return ""
+    for ch in text:
+        if ch not in "0123456789abcdef":
+            return ""
+    return text
+
+
+def _reader_version(value):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return 0
+    return value
+
+
+def reader_name_ok(name):
+    if not isinstance(name, str):
+        return False
+    text = name.strip()
+    if not text or len(text) > 32:
+        return False
+    for ch in text:
+        if ch in "/\\" or ord(ch) < 32:
+            return False
+    return True
+
+
+def default_reader_name(ident):
+    if ident == "older":
+        return "Older reader"
+    return "Reader " + ident[-4:]
+
+
+def _reader_rows(stored):
+    readers = stored.get("readers") if isinstance(stored, dict) else None
+    known = isinstance(readers, dict)
+    if not known:
+        readers = {}
+    rows = []
+    for ident, row in readers.items():
+        if ident != "older" and not _reader_id(ident):
+            continue
+        if not isinstance(row, dict):
+            continue
+        card = _clean_card(row.get("card"))
+        if card is None:
+            card = {"free": 0, "total": 0, "files": []}
+        name = row.get("name") if isinstance(row.get("name"), str) else ""
+        if not reader_name_ok(name):
+            name = default_reader_name(ident)
+        seen = row.get("seen")
+        if isinstance(seen, bool) or not isinstance(seen, int) or seen < 0:
+            seen = 0
+        rows.append({
+            "id": ident,
+            "name": name.strip(),
+            "version": _reader_version(row.get("version")),
+            "seen": seen,
+            "card": card,
+        })
+    if not rows and not known:
+        card = _clean_card(stored.get("card") if isinstance(stored, dict) else None)
+        if card is not None:
+            rows.append({
+                "id": "older",
+                "name": "Older reader",
+                "version": 0,
+                "seen": 0,
+                "card": card,
+            })
+    rows.sort(key=lambda item: (item["id"] == "older", item["name"].lower(), item["id"]))
+    return rows
+
+
+def reader_rows(data_dir):
+    return _reader_rows(_read_json(progress_path(data_dir)))
+
+
+def reader_row(data_dir, ident):
+    if ident != "older":
+        ident = _reader_id(ident)
+        if not ident:
+            return None
+    for row in reader_rows(data_dir):
+        if row["id"] == ident:
+            return row
+    return None
+
+
+def note_reader(data_dir, reader, card, now):
+    """Save one reader's card, version, and gateway time. A missing id stays the older card."""
+    stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
+    readers = stored.get("readers")
+    if not isinstance(readers, dict):
+        readers = {}
+    ident = ""
+    version = 0
+    if isinstance(reader, dict):
+        ident = _reader_id(reader.get("id"))
+        version = _reader_version(reader.get("version"))
+    if not ident:
+        ident = "older"
+        version = 0
+    row = readers.get(ident)
+    if not isinstance(row, dict):
+        row = {}
+    cleaned = _clean_card(card)
+    if cleaned is not None:
+        row["card"] = cleaned
+    elif "card" not in row:
+        row["card"] = {"free": 0, "total": 0, "files": []}
+    row["version"] = version
+    row["seen"] = int(now) if isinstance(now, int) and not isinstance(now, bool) else 0
+    readers[ident] = row
+    stored["readers"] = readers
+    _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
+
+
+def rename_reader(data_dir, ident, name):
+    if ident != "older":
+        ident = _reader_id(ident)
+    if not ident:
+        raise ValueError("That reader is not known.")
+    name = name.strip() if isinstance(name, str) else ""
+    if not reader_name_ok(name):
+        raise ValueError("Name must be 1 to 32 characters.")
+    if reader_row(data_dir, ident) is None:
+        raise ValueError("That reader is not known.")
+    stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
+    readers = stored.get("readers")
+    if not isinstance(readers, dict):
+        readers = {}
+    row = readers.get(ident)
+    if not isinstance(row, dict):
+        current = reader_row(data_dir, ident)
+        row = {
+            "card": current["card"],
+            "version": current["version"],
+            "seen": current["seen"],
+        }
+    row["name"] = name
+    readers[ident] = row
+    stored["readers"] = readers
+    _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
+
+
+def forget_reader(data_dir, ident):
+    """Drop one reader row. The next progress post from that reader stores it again."""
+    if ident != "older":
+        ident = _reader_id(ident)
+    if not ident:
+        raise ValueError("That reader is not known.")
+    if reader_row(data_dir, ident) is None:
+        raise ValueError("That reader is not known.")
+    stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
+    readers = stored.get("readers")
+    if not isinstance(readers, dict):
+        readers = {}
+    readers.pop(ident, None)
+    stored["readers"] = readers
+    _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
 
 
 def profiles_dir(data_dir):
@@ -360,6 +536,38 @@ def move_book(data_dir, src, dst, key):
             removed[dst] = target_marks
         else:
             removed.pop(dst, None)
+    stored["profiles"] = profiles
+    stored["removed"] = removed
+    stored["gone"] = gone
+    _write(progress_path(data_dir), json.dumps(stored).encode("utf-8"))
+
+
+def remove_book(data_dir, name, key):
+    """Drop one book from a profile. The reader drops it on the next sync."""
+    if not _stem(name):
+        raise ValueError("Name must be 1 to 32 characters with no dots or slashes.")
+    if not _hex_key(key):
+        raise ValueError("That book is not on this profile.")
+    stored = _read_json(progress_path(data_dir))
+    if not isinstance(stored, dict):
+        stored = {}
+    profiles = stored.get("profiles")
+    if not isinstance(profiles, dict):
+        profiles = {}
+    if name not in profiles:
+        raise ValueError("That profile does not exist.")
+    source = profiles.get(name)
+    if not isinstance(source, dict) or key not in source:
+        raise ValueError("That book is not on this profile.")
+    del source[key]
+    removed, gone = _flags(stored)
+    source_marks = removed.get(name)
+    if not isinstance(source_marks, dict):
+        source_marks = {}
+    else:
+        source_marks = dict(source_marks)
+    source_marks[key] = 1
+    removed[name] = source_marks
     stored["profiles"] = profiles
     stored["removed"] = removed
     stored["gone"] = gone
@@ -576,6 +784,33 @@ def load_web(data_dir):
 
 def save_web(data_dir, obj):
     _write(web_path(data_dir), json.dumps(obj).encode())
+
+
+def settings_path(data_dir):
+    return os.path.join(data_dir, "settings.json")
+
+
+def load_settings(data_dir):
+    return _read_json(settings_path(data_dir))
+
+
+def save_settings(data_dir, obj):
+    _write(settings_path(data_dir), json.dumps(obj).encode("utf-8"))
+
+
+def display_timezone(data_dir):
+    raw = load_settings(data_dir).get("timezone")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return "UTC"
+
+
+def save_timezone(data_dir, name):
+    obj = load_settings(data_dir)
+    if not isinstance(obj, dict):
+        obj = {}
+    obj["timezone"] = name
+    save_settings(data_dir, obj)
 
 
 def jobs_path(data_dir):

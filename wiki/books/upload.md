@@ -4,7 +4,7 @@ On the gateway, `/ui/upload` takes an EPUB, a PDF with text, or a TXT file, up t
 
 `/ui/jobs` shows queued, running, done, and failed.
 
-`/ui/book/TITLE` can delete one text size, rename, set a new cover, or add a text size. Rename and cover keep the book id, so reading places stay.
+`/ui/book/TITLE` shows the cover, the facts, and who is reading or has finished the book. Rename, Change cover, Add text size, and Delete open from buttons. Delete asks for confirmation. Rename and cover keep the book id, so reading places stay.
 
 From a checkout:
 

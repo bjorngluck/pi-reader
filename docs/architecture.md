@@ -85,7 +85,7 @@ The gateway listen port stays 10443. Set `GATEWAY_PORT` in `gateway/deploy/.env`
 
 ### 9. Book sync
 
-This is the Sync books row above. The gateway stores books as `<title>.s<px>.epbk` under the publish directory `books/`. `python -m gateway books add FILE --size 17` converts a text file, an EPUB, or a PDF and writes that name. A PDF must contain a text layer. A scan of pages is not redrawn. `GET /books` and `GET /books/<name>.epbk` require the user code in `X-Code`. `POST /progress` uses that same code. The body is `{"profiles": {name: {book_id: place}}}`. The reply is `{"time": unix, "profiles": merged}`. A renamed profile also sends `renamed`, mapping each old name to the current one. Sync books moves the local profile. The daily post leaves the old name in place until then. A file already on the card is left as it is. The body is written to the card as it arrives.
+This is the Sync books row above. The gateway stores books as `<title>.s<px>.epbk` under the publish directory `books/`. `python -m gateway books add FILE --size 17` converts a text file, an EPUB, or a PDF and writes that name. A PDF must contain a text layer. A scan of pages is not redrawn. `GET /books` and `GET /books/<name>.epbk` require the user code in `X-Code`. `POST /progress` uses that same code. The body is `{"profiles": {name: {book_id: place}}}`, and may also carry the card and an optional `"reader": {"id": hex, "version": N}`. The reader field is optional and must never fail the post. The reply is `{"time": unix, "profiles": merged}`. A renamed profile also sends `renamed`, mapping each old name to the current one. Sync books moves the local profile. The daily post leaves the old name in place until then. A file already on the card is left as it is. The body is written to the card as it arrives.
 
 The flashed image is the current reader. [CONVENTIONS.md](CONVENTIONS.md) is the contract.
 
@@ -178,4 +178,4 @@ PC side:
 The flashed image reads books, turns pages, sleeps on the cover, shows charge, keeps profiles, syncs books, and installs a signed update as a trial.
 
 ## 12. Gateway pages
-The gateway `/ui` pages list books, accept uploads, and edit profiles.
+A GET or HEAD for `/` opens `/ui`. The pages list books, show who is reading a title, edit profiles, accept uploads, list readers, and set the display timezone.

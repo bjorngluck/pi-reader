@@ -11,4 +11,4 @@ The process always speaks TLS. It does not speak ACME. Drop `fullchain.pem` and 
 - [Publish firmware](publish.md)
 - [Run the gateway](../getting-started/gateway.md)
 
-`/ui` answers only from a private or loopback address, and it stays off until a password is set.
+A GET or HEAD for `https://gateway.example.com:10443/` opens `/ui`. `/ui` answers only from a private or loopback address, and it stays off until a password is set.

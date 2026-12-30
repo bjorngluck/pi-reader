@@ -185,19 +185,42 @@ def make_handler(gateway):
             self._send(303, b"", "text/plain", (("Location", location),) + tuple(headers))
 
         def _ui_cookie(self):
+            return self._one_cookie(web.COOKIE)
+
+        def _one_cookie(self, name):
             raw = self.headers.get("Cookie", "")
-            prefix = web.COOKIE + "="
+            prefix = name + "="
             for part in raw.split(";"):
                 part = part.strip()
                 if part.startswith(prefix):
                     return part[len(prefix):]
             return ""
 
+        def _ui_theme(self):
+            return web.theme_of(self._one_cookie(web.THEME))
+
+        def _ui_page(self, title, active, body, refresh=0, status=200):
+            self._ui_send(
+                web.page(title, active, body, refresh, self._ui_theme(), self._path()),
+                status=status)
+
+        def _ui_login_html(self, error=""):
+            self._ui_send(web.login_page(error, self._ui_theme(), self._path()))
+
         def _ui_get(self, path):
             if not self._ui_on():
                 return
+            if path == "/ui/theme":
+                query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+                choice = (query.get("set") or [""])[0]
+                back = web.theme_back((query.get("back") or [""])[0])
+                headers = ()
+                if choice in ("light", "dark", "auto"):
+                    headers = (("Set-Cookie", web.theme_cookie(choice)),)
+                self._ui_go(quote(back, safe="/"), headers)
+                return
             if path == "/ui/login":
-                self._ui_send(web.login_page())
+                self._ui_login_html()
                 return
             if path == "/ui/logout":
                 dead = "%s=; Path=/ui; HttpOnly; Secure; SameSite=Strict; Max-Age=0" % web.COOKIE
@@ -207,15 +230,15 @@ def make_handler(gateway):
                 self._ui_go("/ui/login")
                 return
             if path in ("/ui", "/ui/", "/ui/books"):
-                self._ui_send(web.page("Books", "books", web.books_body(gateway)))
+                self._ui_page("Books", "books", web.books_body(gateway))
                 return
             if path == "/ui/upload":
                 token = web.csrf_token(gateway.data_dir, self._ui_cookie())
-                self._ui_send(web.page("Upload", "upload", web.upload_body(gateway, token)))
+                self._ui_page("Upload", "upload", web.upload_body(gateway, token))
                 return
             if path == "/ui/profiles":
                 token = web.csrf_token(gateway.data_dir, self._ui_cookie())
-                self._ui_send(web.page("Profiles", "profiles", web.profiles_body(gateway, token)))
+                self._ui_page("Profiles", "profiles", web.profiles_body(gateway, token))
                 return
             if path.startswith("/ui/profile-picture/"):
                 found = store.profile_picture(gateway.data_dir, path[len("/ui/profile-picture/"):])
@@ -241,7 +264,7 @@ def make_handler(gateway):
                 if body is None:
                     self._send(404, b"", "text/plain")
                     return
-                self._ui_send(web.page(name, "profiles", body))
+                self._ui_page(name, "profiles", body)
                 return
             if path.startswith("/ui/book/"):
                 title = path[len("/ui/book/"):]
@@ -250,13 +273,13 @@ def make_handler(gateway):
                 if body is None:
                     self._send(404, b"", "text/plain")
                     return
-                self._ui_send(web.page(title, "books", body))
+                self._ui_page(title, "books", body)
                 return
             if path == "/ui/jobs":
                 queue = gateway.jobs()
-                self._ui_send(web.page(
-                    "Jobs", "jobs", web.jobs_body(queue.list()),
-                    refresh=5 if queue.active() else 0))
+                self._ui_page(
+                    "Jobs", "jobs", web.jobs_body(queue.list(), gateway.data_dir),
+                    refresh=5 if queue.active() else 0)
                 return
             if path.startswith("/ui/cover/"):
                 found = jobmod.cover_path(gateway.data_dir, path[len("/ui/cover/"):])
@@ -276,10 +299,25 @@ def make_handler(gateway):
                 ))
                 return
             if path == "/ui/devices":
-                self._ui_send(web.page("Devices", "devices", web.devices_body(gateway)))
+                self._ui_page("Devices", "devices", web.devices_body(gateway))
+                return
+            if path.startswith("/ui/device/"):
+                ident = path[len("/ui/device/"):]
+                token = web.csrf_token(gateway.data_dir, self._ui_cookie())
+                body = web.device_body(gateway, token, ident)
+                if body is None:
+                    self._send(404, b"", "text/plain")
+                    return
+                row = store.reader_row(gateway.data_dir, ident)
+                title = row["name"] if row else "Devices"
+                self._ui_page(title, "devices", body)
                 return
             if path == "/ui/firmware":
-                self._ui_send(web.page("Firmware", "firmware", web.firmware_body(gateway)))
+                self._ui_page("Firmware", "firmware", web.firmware_body(gateway))
+                return
+            if path == "/ui/settings":
+                token = web.csrf_token(gateway.data_dir, self._ui_cookie())
+                self._ui_page("Settings", "settings", web.settings_body(gateway, token))
                 return
             self._send(404, b"", "text/plain")
 
@@ -299,7 +337,7 @@ def make_handler(gateway):
             pw = fields.get("password", [""])[0]
             if not web.check_password(gateway.data_dir, pw):
                 web.note_fail(addr, now)
-                self._ui_send(web.login_page("Wrong password"))
+                self._ui_login_html("Wrong password")
                 return
             token = web.make_cookie(gateway.data_dir, now)
             cookie = (
@@ -326,6 +364,12 @@ def make_handler(gateway):
                 return
             if path == "/ui/profile-action":
                 self._ui_profile_action(length)
+                return
+            if path == "/ui/device-action":
+                self._ui_device_action(length)
+                return
+            if path == "/ui/settings-action":
+                self._ui_settings_action(length)
                 return
             self._send(404, b"", "text/plain")
 
@@ -355,8 +399,8 @@ def make_handler(gateway):
                 return
 
             def again(message, status=400):
-                self._ui_send(web.page(
-                    "Books", "books", "<p><b>%s</b></p>" % html.escape(message) + web.books_body(gateway)),
+                self._ui_page(
+                    "Books", "books", "<p><b>%s</b></p>" % html.escape(message) + web.books_body(gateway),
                     status=status)
 
             try:
@@ -428,8 +472,8 @@ def make_handler(gateway):
             token = web.csrf_token(gateway.data_dir, cookie)
 
             def again(message, status=400):
-                self._ui_send(web.page(
-                    "Profiles", "profiles", web.profiles_body(gateway, token, message)),
+                self._ui_page(
+                    "Profiles", "profiles", web.profiles_body(gateway, token, message),
                     status=status)
 
             try:
@@ -484,12 +528,12 @@ def make_handler(gateway):
             def show(message, name, status=400):
                 body = web.profile_body(gateway, token, name) if name else None
                 if body is None:
-                    self._ui_send(web.page(
-                        "Profiles", "profiles", web.profiles_body(gateway, token, message)),
+                    self._ui_page(
+                        "Profiles", "profiles", web.profiles_body(gateway, token, message),
                         status=status)
                     return
                 note = "<p><b>%s</b></p>" % html.escape(message)
-                self._ui_send(web.page(name, "profiles", note + body), status=status)
+                self._ui_page(name, "profiles", note + body, status=status)
 
             where = None
             try:
@@ -522,6 +566,10 @@ def make_handler(gateway):
                                 gateway.data_dir, fields["new"],
                                 fields["picture"], fields["kind"])
                         where = "/ui/profile/" + quote(fields["new"])
+                    elif fields["action"] == "remove":
+                        store.remove_book(
+                            gateway.data_dir, fields["name"], fields["book"])
+                        where = "/ui/profile/" + quote(fields["name"])
                     else:
                         store.move_book(
                             gateway.data_dir, fields["name"], fields["to"], fields["book"])
@@ -546,6 +594,120 @@ def make_handler(gateway):
             finally:
                 gateway.upload_lock.release()
             self._ui_go(where)
+
+        def _ui_device_action(self, length):
+            if not self._ui_on():
+                return
+            cookie = self._ui_cookie()
+            if not web.valid_cookie(gateway.data_dir, cookie, gateway.now()):
+                self._drain(length)
+                self._ui_go("/ui/login")
+                return
+            query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            if not web.csrf_ok(gateway.data_dir, cookie, (query.get("t") or [""])[0]):
+                self._drain(length)
+                self._send(403, b"", "text/plain")
+                return
+            if length <= 0:
+                self._send(411, b"", "text/plain")
+                return
+            if length > BOOK_POST_MAX:
+                self._drain(length)
+                self._send(413, b"", "text/plain")
+                return
+            if not gateway.upload_lock.acquire(False):
+                self._drain(length)
+                self._send(503, b"", "text/plain")
+                return
+            token = web.csrf_token(gateway.data_dir, cookie)
+
+            def show(message, ident, status=400):
+                body = web.device_body(gateway, token, ident, message) if ident else None
+                if body is None:
+                    self._ui_page(
+                        "Devices", "devices", web.devices_body(gateway, message),
+                        status=status)
+                    return
+                row = store.reader_row(gateway.data_dir, ident)
+                title = row["name"] if row else "Devices"
+                self._ui_page(title, "devices", body, status=status)
+
+            where = "/ui/devices"
+            try:
+                body = self.rfile.read(length)
+                form = web.parse_form(self.headers.get("Content-Type", ""), body)
+                fields, why = web.check_device_action(form)
+                del body
+                if fields is None:
+                    guessed = ""
+                    if form and "id" in form:
+                        guessed = form["id"][1].decode("utf-8", "replace").strip()
+                    show(why, guessed)
+                    return
+                try:
+                    if fields["action"] == "forget":
+                        store.forget_reader(gateway.data_dir, fields["id"])
+                    else:
+                        store.rename_reader(gateway.data_dir, fields["id"], fields["name"])
+                        where = "/ui/device/" + quote(fields["id"])
+                except ValueError as exc:
+                    show(str(exc)[:200], fields["id"])
+                    return
+                except OSError as exc:
+                    log.info("reader change failed: %s", type(exc).__name__)
+                    show("The change failed.", fields["id"], 500)
+                    return
+            finally:
+                gateway.upload_lock.release()
+            self._ui_go(where)
+
+        def _ui_settings_action(self, length):
+            if not self._ui_on():
+                return
+            cookie = self._ui_cookie()
+            if not web.valid_cookie(gateway.data_dir, cookie, gateway.now()):
+                self._drain(length)
+                self._ui_go("/ui/login")
+                return
+            query = parse_qs(self.path.split("?", 1)[1]) if "?" in self.path else {}
+            if not web.csrf_ok(gateway.data_dir, cookie, (query.get("t") or [""])[0]):
+                self._drain(length)
+                self._send(403, b"", "text/plain")
+                return
+            if length <= 0:
+                self._send(411, b"", "text/plain")
+                return
+            if length > BOOK_POST_MAX:
+                self._drain(length)
+                self._send(413, b"", "text/plain")
+                return
+            if not gateway.upload_lock.acquire(False):
+                self._drain(length)
+                self._send(503, b"", "text/plain")
+                return
+            token = web.csrf_token(gateway.data_dir, cookie)
+            try:
+                body = self.rfile.read(length)
+                form = web.parse_form(self.headers.get("Content-Type", ""), body)
+                fields, why = web.check_settings_action(form)
+                del body
+                if fields is None:
+                    self._ui_page(
+                        "Settings", "settings", web.settings_body(gateway, token, why),
+                        status=400)
+                    return
+                try:
+                    store.save_timezone(gateway.data_dir, fields["timezone"])
+                except OSError as exc:
+                    log.info("timezone save failed: %s", type(exc).__name__)
+                    self._ui_page(
+                        "Settings", "settings",
+                        web.settings_body(gateway, token, "The change failed."),
+                        status=500)
+                    return
+            finally:
+                gateway.upload_lock.release()
+            self._ui_go("/ui/settings")
 
         def _ui_upload(self, length):
             if not self._ui_on():
@@ -574,8 +736,8 @@ def make_handler(gateway):
             token = web.csrf_token(gateway.data_dir, cookie)
 
             def again(message, status=400):
-                self._ui_send(web.page(
-                    "Upload", "upload", web.upload_body(gateway, token, message)), status=status)
+                self._ui_page(
+                    "Upload", "upload", web.upload_body(gateway, token, message), status=status)
 
             try:
                 body = self.rfile.read(length)
@@ -626,6 +788,9 @@ def make_handler(gateway):
             if hasattr(self.server, "maybe_reload"):
                 self.server.maybe_reload()
             path = self._path()
+            if path == "/":
+                self._send(302, b"", "text/plain", (("Location", "/ui"),))
+                return
             if path == "/health":
                 self._send(200, b"", "text/plain")
                 return
@@ -693,6 +858,12 @@ def make_handler(gateway):
                 return
             self._send(404, b"", "text/plain")
 
+        def do_HEAD(self):
+            if self._path() == "/":
+                self._send(302, b"", "text/plain", (("Location", "/ui"),))
+                return
+            self.send_error(501, "Unsupported method (%r)" % self.command)
+
         def do_POST(self):
             if hasattr(self.server, "maybe_reload"):
                 self.server.maybe_reload()
@@ -739,6 +910,9 @@ def make_handler(gateway):
                     return
                 profiles = store.merge_progress(
                     gateway.data_dir, incoming.get("profiles"), incoming.get("card"))
+                store.note_reader(
+                    gateway.data_dir, incoming.get("reader"), incoming.get("card"),
+                    gateway.now())
                 payload = {
                     "time": gateway.now(),
                     "profiles": profiles,

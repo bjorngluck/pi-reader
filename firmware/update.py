@@ -75,6 +75,17 @@ def _stamp_unset(profiles):
             entry["last_read"] = now
 
 
+def _reader_note():
+    import machine, binascii
+    ver = 0
+    try:
+        import version
+        ver = int(version.VERSION)
+    except Exception:
+        pass
+    return {"id": binascii.hexlify(machine.unique_id()).decode().lower(), "version": ver}
+
+
 def _exchange_places(root, gateway, code, prune=False):
     """Post local profiles and store the merged copy. Returns (ok, unix time).
 
@@ -83,10 +94,17 @@ def _exchange_places(root, gateway, code, prune=False):
     import tlsclient
     profiles = _local_profiles(root)
     _stamp_unset(profiles)
-    body = json.dumps({
+    payload = {
         "profiles": profiles,
         "card": _card(root),
-    }).encode("utf-8")
+    }
+    try:
+        note = _reader_note()
+        if note is not None:
+            payload["reader"] = note
+    except Exception:
+        pass
+    body = json.dumps(payload).encode("utf-8")
     try:
         status, payload = tlsclient.tls_post(
             gateway, "/progress", body, headers={"X-Code": code.decode("utf-8")})
