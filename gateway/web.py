@@ -130,10 +130,19 @@ _STYLE = (
     ".rail .art{margin:0 0 0.35rem}"
     ".meter{display:block;height:4px;margin:0.3rem 0 0.35rem;border-radius:2px;background:var(--border)}"
     ".meter i{display:block;height:100%;border-radius:2px;background:var(--accent)}"
-    ".acts{display:flex;flex-direction:column;gap:0.35rem}"
-    ".acts form{display:flex;flex-wrap:wrap;align-items:center;gap:0.35rem;margin:0}"
-    ".acts select{width:100%;min-width:0}"
-    ".acts button{width:100%}"
+    ".rail .tile>a{display:block;color:inherit;text-decoration:none}"
+    ".book-modal .art{width:8rem;margin:0 auto 0.75rem}"
+    ".book-modal p{margin:0 0 0.35rem}"
+    ".pick form{margin:0.75rem 0}"
+    ".pick select{width:100%}"
+    ".pick .btn,.confirm-acts .btn,.confirm-acts button{width:100%}"
+    ".confirm{display:none}"
+    ".q{display:none}"
+    ".modal:has(:target){display:flex}"
+    ".modal:has(.confirm:target) .pick{display:none}"
+    ".modal:has(.confirm:target) .confirm:target{display:block}"
+    ".confirm-acts{display:flex;flex-direction:column;gap:0.5rem;margin:0.75rem 0 0}"
+    ".confirm-acts .cancel{background:var(--nav);color:var(--text)}"
     ".pill{display:inline-flex;align-items:center;min-height:1.5rem;padding:0 0.55rem;"
     "border-radius:999px;font-size:0.8rem;font-weight:600}"
     ".pill.done{background:var(--ok-bg);color:var(--ok-fg)}"
@@ -576,32 +585,70 @@ def profile_body(gateway, token, name):
         known[head[52:68].hex()] = (title, path, struct.unpack_from("<I", head, 20)[0])
     others = [item for item in names if item != name]
     options = "".join(
-        '<option value="%s">%s</option>' % (html.escape(item), html.escape(item))
-        for item in others)
+        '<option class="o%d" value="%s">%s</option>' % (
+            index, html.escape(item), html.escape(item))
+        for index, item in enumerate(others))
+    asks = "".join(
+        ".modal:has(option.o%d:checked) .q%d{display:block}" % (index, index)
+        for index in range(len(others)))
+    modals = []
 
-    def action_bits(book, show_move):
-        parts = []
+    def book_modal(book, title, art, page_text, when_text, show_move):
+        move = ""
+        confirm_move = ""
         if show_move and others:
-            parts.append((
-                '<form method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
+            asks_html = "".join(
+                '<p class="q q%d">%s</p>' % (
+                    index, html.escape("Move %s to %s?" % (title, item)))
+                for index, item in enumerate(others))
+            move = (
+                '<form class="mv" id="mv-%s" method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
                 '<input type="hidden" name="action" value="move">'
                 '<input type="hidden" name="name" value="%s">'
                 '<input type="hidden" name="book" value="%s">'
-                '<select name="to">%s</select> '
-                '<button type="submit">%s</button></form>'
+                '<label>%s <select name="to">%s</select></label>'
+                '<p><a class="btn" href="#c-%s-m">%s</a></p></form>'
             ) % (
-                html.escape(token), html.escape(name), html.escape(book),
-                options, html.escape("Move")))
-        parts.append((
+                html.escape(book), html.escape(token), html.escape(name), html.escape(book),
+                html.escape("Move to"), options, html.escape(book), html.escape("Move"))
+            confirm_move = (
+                '<div class="confirm" id="c-%s-m">%s'
+                '<div class="confirm-acts">'
+                '<button type="submit" form="mv-%s">%s</button>'
+                '<a class="btn cancel" href="#b-%s">%s</a>'
+                '</div></div>'
+            ) % (
+                html.escape(book), asks_html, html.escape(book),
+                html.escape("Confirm"), html.escape(book), html.escape("Cancel"))
+        remove = (
+            '<p><a class="btn danger" href="#c-%s-r">%s</a></p>'
+        ) % (html.escape(book), html.escape("Remove from this profile"))
+        confirm_remove = (
+            '<div class="confirm" id="c-%s-r">'
             '<form method="post" action="/ui/profile-action?t=%s" enctype="multipart/form-data">'
             '<input type="hidden" name="action" value="remove">'
             '<input type="hidden" name="name" value="%s">'
             '<input type="hidden" name="book" value="%s">'
-            '<button class="danger" type="submit">%s</button></form>'
+            '<p>%s</p>'
+            '<div class="confirm-acts">'
+            '<button class="danger" type="submit">%s</button>'
+            '<a class="btn cancel" href="#b-%s">%s</a>'
+            '</div></form></div>'
         ) % (
-            html.escape(token), html.escape(name), html.escape(book),
-            html.escape("Remove")))
-        return '<div class="acts">%s</div>' % "".join(parts)
+            html.escape(book), html.escape(token), html.escape(name), html.escape(book),
+            html.escape("Remove %s from %s? Its page position on this profile is cleared." % (title, name)),
+            html.escape("Confirm"), html.escape(book), html.escape("Cancel"))
+        return (
+            '<div class="modal" id="b-%s">'
+            '<a class="back" href="#_" aria-label="%s"></a>'
+            '<div class="panel"><div class="modal-head"><h2>%s</h2>'
+            '<a class="close" href="#_">%s</a></div>'
+            '<div class="book-modal">%s<p class="muted">%s</p><p class="muted">%s</p></div>'
+            '<div class="pick">%s%s</div>%s%s</div></div>'
+        ) % (
+            html.escape(book), html.escape("Close"), html.escape(title), html.escape("Close"),
+            art, html.escape(page_text), html.escape(when_text),
+            move, remove, confirm_move, confirm_remove)
 
     progress = []
     finished = []
@@ -613,17 +660,16 @@ def profile_body(gateway, token, name):
         info = known.get(key) if isinstance(key, str) else None
         if info is None:
             label = "Unknown book " + key[:8] if isinstance(key, str) else "Unknown book"
+            title = label
             title_html = html.escape(label)
             art = '<span class="art"><span class="ph">%s</span></span>' % html.escape(label)
             count = None
-            move = action_bits(key, False) if isinstance(key, str) else ""
-            href = ""
+            show_move = False
         else:
             title, _path, count = info
             title_html = html.escape(title)
             art = _cover_art(gateway, title)
-            move = action_bits(key, True)
-            href = "/ui/book/%s" % quote(title)
+            show_move = True
         page_ok = not isinstance(page, bool) and isinstance(page, int)
         if page_ok and count is not None:
             page_text = "page %d of %d" % (page + 1, count)
@@ -640,13 +686,13 @@ def profile_body(gateway, token, name):
             meter = '<span class="meter"><i style="width:0%"></i></span>'
         when_text = _utc(when) if when else "-"
         cover = art
-        if href:
-            cover = '<a class="tile" href="%s">%s</a>' % (html.escape(href), art)
+        if isinstance(key, str) and store._hex_key(key):
+            cover = '<a href="#b-%s">%s</a>' % (html.escape(key), art)
+            modals.append(book_modal(key, title, art, page_text, when_text, show_move))
         row = (
             '<div class="tile">%s%s<span class="ttl">%s</span>'
-            '<span class="muted">%s</span>'
-            '<span class="muted">%s</span>%s</div>'
-        ) % (cover, meter, title_html, html.escape(page_text), html.escape(when_text), move)
+            '<span class="muted">%s</span></div>'
+        ) % (cover, meter, title_html, html.escape(page_text))
         done = info is not None and page_ok and page >= count - 1
         (finished if done else progress).append((when, row))
     progress.sort(key=lambda item: item[0], reverse=True)
@@ -700,6 +746,9 @@ def profile_body(gateway, token, name):
     ]
     if delete:
         parts.append(_modal("delete", "Delete", delete, need=True))
+    if asks:
+        parts.append("<style>%s</style>" % asks)
+    parts.extend(modals)
     return "".join(parts)
 
 
