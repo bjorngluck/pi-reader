@@ -788,6 +788,9 @@ def make_handler(gateway):
             if hasattr(self.server, "maybe_reload"):
                 self.server.maybe_reload()
             path = self._path()
+            if path == "/":
+                self._send(302, b"", "text/plain", (("Location", "/ui"),))
+                return
             if path == "/health":
                 self._send(200, b"", "text/plain")
                 return
@@ -854,6 +857,12 @@ def make_handler(gateway):
                 self._send(200, body, "application/octet-stream")
                 return
             self._send(404, b"", "text/plain")
+
+        def do_HEAD(self):
+            if self._path() == "/":
+                self._send(302, b"", "text/plain", (("Location", "/ui"),))
+                return
+            self.send_error(501, "Unsupported method (%r)" % self.command)
 
         def do_POST(self):
             if hasattr(self.server, "maybe_reload"):
