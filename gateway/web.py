@@ -23,6 +23,71 @@ _WINDOW = 300
 _LIMIT = 5
 _fails = {}
 _BOOK = re.compile(r"^(.+)\.s(\d+)\.epbk$")
+_STYLE = (
+    "*{box-sizing:border-box}"
+    "body{margin:0;background:#e8edf3;color:#111827;"
+    "font-family:system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif;"
+    "font-size:16px;line-height:1.45}"
+    "nav{display:flex;flex-wrap:wrap;gap:0.25rem;align-items:center;"
+    "background:#dce3ed;border-bottom:1px solid #a8b2c0;padding:0.4rem 0.75rem;"
+    "overflow-x:auto;-webkit-overflow-scrolling:touch}"
+    "nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 0.75rem;"
+    "color:#111827;text-decoration:none;border-radius:0.5rem;white-space:nowrap}"
+    "nav a.active{color:#e60012;font-weight:600;background:rgba(0,166,81,0.10)}"
+    "nav a[href=\"/ui/logout\"]{color:#dc2626;margin-left:auto}"
+    "main{max-width:64rem;margin:0 auto;padding:1rem}"
+    "h1{font-size:1.5rem;margin:0 0 1rem}"
+    "h2{font-size:1.15rem;margin:0 0 0.75rem}"
+    ".card{background:#fff;border:1px solid #a8b2c0;border-radius:0.75rem;"
+    "padding:1rem;margin:0 0 1rem}"
+    "p{margin:0 0 0.75rem}"
+    ".muted,p.none{color:#5b6472}"
+    "a{color:#111827}"
+    "table a{display:inline-flex;align-items:center;min-height:44px}"
+    "table{width:100%;border-collapse:collapse}"
+    "td,th{border-bottom:1px solid #a8b2c0;padding:0.55rem 0.6rem;text-align:left;vertical-align:middle}"
+    "th{color:#5b6472;font-weight:600}"
+    "img{max-width:100%;height:auto;border-radius:0.4rem}"
+    "label{display:block;margin:0 0 0.75rem}"
+    "input,select,button{font:inherit}"
+    "input:not([type=checkbox]),select{width:100%;min-height:44px;padding:0.4rem 0.6rem;"
+    "border:1px solid #a8b2c0;border-radius:0.5rem;background:#fff;color:#111827}"
+    "input[type=file]{padding:0.45rem 0.5rem}"
+    "input[type=checkbox]{width:1.15rem;height:1.15rem;min-height:0;margin-right:0.4rem}"
+    "button{min-height:44px;padding:0.45rem 0.9rem;border:0;border-radius:0.5rem;"
+    "background:#e60012;color:#fff;font-weight:600;cursor:pointer}"
+    "button.danger{background:#dc2626}"
+    "td form{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0.4rem;margin:0.15rem 0.4rem 0.15rem 0}"
+    "td select{width:auto;min-width:7rem}"
+    ".banner{padding:0.75rem 0.9rem;border-radius:0.6rem;border:1px solid;margin:0 0 1rem}"
+    ".banner.error,p:has(>b){background:#fee2e2;border-color:#fecaca;color:#991b1b}"
+    ".banner.note{background:#dbeafe;border-color:#93c5fd;color:#1e40af}"
+    ".banner.ok{background:#d1fae5;border-color:#a7f3d0;color:#065f46}"
+    "p:has(>b) b{font-weight:600}"
+    ":focus{outline:2px solid #00a651;outline-offset:2px}"
+    "@media (max-width:639px){"
+    "main{padding:0.75rem}"
+    "table,thead,tbody,tr,th,td{display:block;width:100%}"
+    "thead,tr:has(>th){display:none}"
+    "tr{background:#fff;border:1px solid #a8b2c0;border-radius:0.75rem;"
+    "padding:0.75rem;margin:0 0 0.75rem}"
+    "td,th{border:0;padding:0.2rem 0}"
+    "td:first-child{font-weight:600;font-size:1.05rem}"
+    "td:last-child{display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;margin-top:0.4rem}"
+    "td form{margin:0}"
+    "td select{flex:1;min-width:0}"
+    "}"
+)
+
+
+def _card(inner):
+    return '<div class="card">%s</div>' % inner
+
+
+def _banner(message, kind="error"):
+    if not message:
+        return ""
+    return '<p class="banner %s">%s</p>' % (html.escape(kind), html.escape(message))
 
 
 def _field(data, name, nbytes):
@@ -160,34 +225,31 @@ def page(title, active, body, refresh=0):
         nav.append('<a class="%s" href="%s">%s</a>' % (
             html.escape(kind), html.escape(href), html.escape(label)))
     nav.append('<a href="/ui/logout">%s</a>' % html.escape("Log out"))
-    style = (
-        "body{font-family:sans-serif;margin:2rem}"
-        "nav a{margin-right:1rem}"
-        "table{border-collapse:collapse}"
-        "td,th{border:1px solid #ccc;padding:0.3rem 0.6rem;text-align:left}"
-    )
     fresh = '<meta http-equiv="refresh" content="%d">' % int(refresh) if refresh else ""
     return (
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">%s"
-        "<title>%s</title><style>%s</style></head><body><nav>%s</nav><h1>%s</h1>%s"
-        "</body></html>"
-    ) % (fresh, html.escape(title), style, "".join(nav), html.escape(title), body)
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        + fresh
+        + "<title>" + html.escape(title) + "</title><style>" + _STYLE
+        + "</style></head><body><nav>" + "".join(nav) + "</nav>"
+        + "<main><h1>" + html.escape(title) + "</h1>" + body
+        + "</main></body></html>"
+    )
 
 
 def login_page(error=""):
-    note = "<p>%s</p>" % html.escape(error) if error else ""
+    note = _banner(error)
     return (
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>%s</title>"
-        "<style>body{font-family:sans-serif;margin:2rem}</style></head><body>"
-        "<h1>%s</h1>%s<form method=\"post\" action=\"/ui/login\">"
-        "<label>%s <input type=\"password\" name=\"password\"></label> "
-        "<button type=\"submit\">%s</button></form></body></html>"
-    ) % (
-        html.escape("Log in"),
-        html.escape("Log in"),
-        note,
-        html.escape("Password"),
-        html.escape("Log in"),
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        "<title>" + html.escape("Log in") + "</title><style>" + _STYLE
+        + "</style></head><body><main><h1>" + html.escape("Log in") + "</h1>"
+        + note + "<div class=\"card\">"
+        "<form method=\"post\" action=\"/ui/login\">"
+        "<label>" + html.escape("Password")
+        + " <input type=\"password\" name=\"password\"></label> "
+        "<button type=\"submit\">" + html.escape("Log in")
+        + "</button></form></div></main></body></html>"
     )
 
 
@@ -234,7 +296,7 @@ def books_body(gateway):
             cover, link, html.escape(size), html.escape(kb), html.escape(ident)))
     head = "<tr><th></th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
         html.escape("Title"), html.escape("Text size px"), html.escape("File size"), html.escape("Id"))
-    return "<table>%s%s</table>" % (head, "".join(rows))
+    return _card("<table>%s%s</table>" % (head, "".join(rows)))
 
 
 def _picture_tag(gateway, name, width):
@@ -251,7 +313,7 @@ def _picture_tag(gateway, name, width):
 
 
 def profiles_body(gateway, token, message=""):
-    note = "<p><b>%s</b></p>" % html.escape(message) if message else ""
+    note = _banner(message)
     stored = store._read_json(store.progress_path(gateway.data_dir))
     profiles = stored.get("profiles") if isinstance(stored.get("profiles"), dict) else {}
     rows = []
@@ -275,7 +337,11 @@ def profiles_body(gateway, token, message=""):
         html.escape("Picture, optional (png or jpg, up to 2 MB)"),
         html.escape("Create"),
     )
-    return "%s<table>%s%s</table>%s" % (note, head, "".join(rows), form)
+    return "%s%s%s" % (
+        note,
+        _card("<table>%s%s</table>" % (head, "".join(rows))),
+        _card(form),
+    )
 
 
 def profile_body(gateway, token, name):
@@ -326,7 +392,7 @@ def profile_body(gateway, token, name):
             '<input type="hidden" name="action" value="remove">'
             '<input type="hidden" name="name" value="%s">'
             '<input type="hidden" name="book" value="%s">'
-            '<button type="submit">%s</button></form>'
+            '<button class="danger" type="submit">%s</button></form>'
         ) % (
             html.escape(token), html.escape(name), html.escape(book),
             html.escape("Remove")))
@@ -365,7 +431,7 @@ def profile_body(gateway, token, name):
 
     def table(rows):
         if not rows:
-            return "<p>%s</p>" % html.escape("None.")
+            return "<p class=\"none\">%s</p>" % html.escape("None.")
         head = "<tr><th>%s</th><th>%s</th><th>%s</th><th></th></tr>" % (
             html.escape("Title"), html.escape("Page"), html.escape("Last read"))
         return "<table>%s%s</table>" % (head, "".join(item[1] for item in rows))
@@ -398,14 +464,20 @@ def profile_body(gateway, token, name):
             '<input type="hidden" name="action" value="delete">'
             '<input type="hidden" name="name" value="%s">'
             '<p><label><input type="checkbox" name="sure" value="1"> %s</label></p>'
-            '<p><button type="submit">%s</button></p></form>'
+            '<p><button class="danger" type="submit">%s</button></p></form>'
         ) % (
             html.escape(token), html.escape(name),
             html.escape("Delete this profile and its reading progress"),
             html.escape("Delete"))
-    return "%s%s<h2>%s</h2>%s<h2>%s</h2>%s%s" % (
-        shown, edit, html.escape("In progress"), table(progress),
-        html.escape("Finished"), table(finished), delete)
+    parts = []
+    if shown:
+        parts.append(_card(shown))
+    parts.append(_card(edit))
+    parts.append(_card("<h2>%s</h2>%s" % (html.escape("In progress"), table(progress))))
+    parts.append(_card("<h2>%s</h2>%s" % (html.escape("Finished"), table(finished))))
+    if delete:
+        parts.append(_card(delete))
+    return "".join(parts)
 
 
 def check_profile(form):
@@ -477,7 +549,7 @@ def check_profile_action(form):
 def devices_body(gateway):
     card = store.saved_card(gateway.data_dir)
     if card is None:
-        return "<p>%s</p>" % html.escape("No reader has posted yet.")
+        return _card(_banner("No reader has posted yet.", "note"))
     try:
         synced = _utc(os.path.getmtime(store.progress_path(gateway.data_dir)))
     except OSError:
@@ -507,9 +579,9 @@ def devices_body(gateway):
         html.escape("File"), html.escape("Size"), html.escape("Id"))
     lines.append("<table>%s%s</table>" % (head, "".join(rows)))
     lines.append("<p>%s</p>" % html.escape("Firmware: not reported yet"))
-    lines.append("<p>%s</p>" % html.escape(
+    lines.append("<p class=\"muted\">%s</p>" % html.escape(
         "Readers share one code, so this is the last card any reader posted."))
-    return "".join(lines)
+    return _card("".join(lines))
 
 
 def firmware_body(gateway):
@@ -519,17 +591,17 @@ def firmware_body(gateway):
             raise ValueError("manifest")
         when = os.path.getmtime(os.path.join(gateway.publish_dir, "manifest.json"))
     except (OSError, ValueError):
-        return "<p>%s</p>" % html.escape("Nothing published.")
+        return _card(_banner("Nothing published.", "note"))
     files = data.get("files")
     count = len(files) if isinstance(files, list) else 0
     version = data.get("version")
     channel = data.get("channel")
-    return "<p>%s</p><p>%s</p><p>%s</p><p>%s</p>" % (
+    return _card("<p>%s</p><p>%s</p><p>%s</p><p>%s</p>" % (
         html.escape("Version %s" % version),
         html.escape("Channel %s" % channel),
         html.escape("%d files" % count),
         html.escape(_utc(when)),
-    )
+    ))
 
 
 def parse_form(ctype, body):
@@ -582,7 +654,7 @@ def check_upload(form):
 
 def upload_body(gateway, token, message="", limit_mb=32):
     if not books.renderer_ready():
-        return "<p>%s</p>" % html.escape("The renderer is not installed in this gateway.")
+        return _card(_banner("The renderer is not installed in this gateway."))
     folder = os.path.join(gateway.publish_dir, "books")
     if not os.path.isdir(folder):
         try:
@@ -590,24 +662,25 @@ def upload_body(gateway, token, message="", limit_mb=32):
         except OSError:
             pass
     if not os.access(folder, os.W_OK | os.X_OK):
-        return "<p>%s</p>" % html.escape("The books folder is not writable by the gateway.")
-    note = "<p><b>%s</b></p>" % html.escape(message) if message else ""
+        return _card(_banner("The books folder is not writable by the gateway."))
+    note = _banner(message)
     options = "".join(
         '<option value="%d"%s>%d</option>' % (n, " selected" if n == 17 else "", n)
         for n in jobs.SIZES)
     return (
-        "%s<form method=\"post\" action=\"/ui/upload?t=%s\" enctype=\"multipart/form-data\">"
+        "%s<div class=\"card\"><form method=\"post\" action=\"/ui/upload?t=%s\" enctype=\"multipart/form-data\">"
         "<p><label>Book (epub, pdf with text, or txt; up to %d MB) <input type=\"file\" name=\"book\" required></label></p>"
         "<p><label>Title <input name=\"title\" maxlength=\"80\"></label></p>"
         "<p><label>Text size px <select name=\"size\">%s</select></label></p>"
         "<p><label>Cover, optional (png or jpg, up to 2 MB) <input type=\"file\" name=\"cover\"></label></p>"
         "<p><button type=\"submit\">Convert</button></p></form>"
+        "</div>"
     ) % (note, html.escape(token), limit_mb, options)
 
 
 def jobs_body(rows):
     if not rows:
-        return "<p>%s</p>" % html.escape("No uploads yet.")
+        return _card(_banner("No uploads yet.", "note"))
     out = []
     for job in rows[:50]:
         when = job.get("finished") or job.get("started") or job.get("created") or 0
@@ -617,7 +690,7 @@ def jobs_body(rows):
             html.escape(_utc(when))))
     head = "<tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>" % (
         "Title", "Text size px", "State", "Error", "Time")
-    return "<table>%s%s</table>" % (head, "".join(out))
+    return _card("<table>%s%s</table>" % (head, "".join(out)))
 
 
 def _book_form(token, title, action, inner):
@@ -633,7 +706,7 @@ def book_body(gateway, token, title, message=""):
     files = books.title_files(folder, title)
     if not files:
         return None
-    note = "<p><b>%s</b></p>" % html.escape(message) if message else ""
+    note = _banner(message)
     shown = ""
     if jobs.cover_path(gateway.data_dir, title):
         shown = '<p><img src="/ui/cover/%s" alt="" width="96"></p>' % html.escape(quote(title))
@@ -644,7 +717,7 @@ def book_body(gateway, token, title, message=""):
         gone = _book_form(token, title, "delete", (
             '<input type="hidden" name="name" value="%s">'
             '<label><input type="checkbox" name="sure" value="1" required> Delete</label> '
-            '<button type="submit">Delete</button>') % html.escape(name))
+            '<button class="danger" type="submit">Delete</button>') % html.escape(name))
         try:
             nbytes = size_text(os.path.getsize(path))
         except OSError:
@@ -665,8 +738,8 @@ def book_body(gateway, token, title, message=""):
             '<p><label>Add text size px <select name="size">%s</select></label> '
             '<button type="submit">Convert</button></p>') % options)
     else:
-        again = "<p>%s</p>" % html.escape("The original file was not kept, so another text size needs a new upload.")
-    return note + shown + table + rename + cover + again
+        again = "<p class=\"muted\">%s</p>" % html.escape("The original file was not kept, so another text size needs a new upload.")
+    return note + _card(shown + table) + _card(rename) + _card(cover) + _card(again)
 
 
 def check_book(form):
